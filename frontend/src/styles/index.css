@@ -1,0 +1,216 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/sora';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Registered custom properties so background colour transitions animate
+ * when the day phase changes (spec section 5.3).
+ */
+@property --bg-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #071a22;
+}
+@property --bg-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0a2230;
+}
+@property --bg-3 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #061219;
+}
+@property --glow-1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(56, 200, 170, 0.28);
+}
+@property --glow-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(255, 181, 71, 0.16);
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: 'Sora Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  /* shadcn "accent" surface (hover/skeleton) derives from the brand amber
+     at low opacity, so bg-accent stays a subtle wash on the dark theme. */
+  --color-accent: color-mix(in srgb, var(--accent) 16%, transparent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Design tokens (dark palettes for every phase in Phase 0) */
+  --bg-1: #071a22;
+  --bg-2: #0a2230;
+  --bg-3: #061219;
+  --glow-1: rgba(56, 200, 170, 0.28);
+  --glow-2: rgba(255, 181, 71, 0.16);
+  --accent: #ffb547;
+  --accent-fg: #1a1206;
+  --accent-2: #7de3cb;
+  --danger: #ff8a8a;
+  --text: #eaf4f2;
+  --text-muted: #c3d6d8;
+  --text-subtle: #a7c1c6;
+  --text-faint: #88a6ae;
+  /* Translucent dark panels without backdrop blur: cheap alpha compositing
+     only, so the animated background never forces a per-frame re-blur. */
+  --glass-bg: rgba(9, 30, 40, 0.72);
+  --glass-bg-strong: rgba(7, 26, 34, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-track: rgba(255, 255, 255, 0.1);
+  --net-line: #7de3cb;
+  --net-node: #c9fff1;
+  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.28);
+  --shadow-raised: 0 18px 50px rgba(0, 0, 0, 0.35);
+  --radius-panel: 24px;
+  --radius-nav: 14px;
+  --radius-chat: 20px;
+
+  /* shadcn semantic tokens mapped onto the Life OS tokens above. */
+  --background: var(--bg-2);
+  --foreground: var(--text);
+  --card: var(--bg-2);
+  --card-foreground: var(--text);
+  --popover: var(--bg-2);
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-fg);
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: var(--text);
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: var(--text-muted);
+  --accent-foreground: var(--accent-fg);
+  --destructive: var(--danger);
+  --border: var(--glass-border);
+  --input: var(--glass-border);
+  --ring: var(--accent);
+  --chart-1: var(--accent-2);
+  --chart-2: var(--accent);
+  --chart-3: var(--text-muted);
+  --chart-4: var(--danger);
+  --chart-5: var(--text-faint);
+  --radius: 0.625rem;
+  --sidebar: var(--glass-bg-strong);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--accent);
+  --sidebar-primary-foreground: var(--accent-fg);
+  --sidebar-accent: var(--glass-bg);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--glass-border);
+  --sidebar-ring: var(--accent);
+}
+
+/* Day phases: all dark variants in Phase 0 (light palettes come later). */
+:root[data-phase='night'] {
+  --bg-1: #040f16;
+  --bg-2: #071820;
+  --bg-3: #030b10;
+  --glow-1: rgba(56, 200, 170, 0.14);
+  --glow-2: rgba(255, 181, 71, 0.06);
+  --net-line: #63c9b4;
+}
+
+:root[data-phase='morning'] {
+  --bg-1: #0a212c;
+  --bg-2: #0e2a37;
+  --bg-3: #081922;
+  --glow-1: rgba(56, 200, 170, 0.3);
+  --glow-2: rgba(255, 181, 71, 0.26);
+}
+
+:root[data-phase='afternoon'] {
+  --bg-1: #0b2836;
+  --bg-2: #123341;
+  --bg-3: #0a1f2a;
+  --glow-1: rgba(56, 200, 170, 0.34);
+  --glow-2: rgba(255, 181, 71, 0.2);
+}
+
+:root[data-phase='evening'] {
+  --bg-1: #071a22;
+  --bg-2: #0a2230;
+  --bg-3: #061219;
+  --glow-1: rgba(56, 200, 170, 0.28);
+  --glow-2: rgba(255, 181, 71, 0.16);
+  --net-line: #7de3cb;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply font-sans;
+    /* Smooth 2s palette change when the phase flips; the initial value is
+       applied before first paint, so there is no flash or animation. */
+    transition:
+      --bg-1 2s ease,
+      --bg-2 2s ease,
+      --bg-3 2s ease,
+      --glow-1 2s ease,
+      --glow-2 2s ease;
+  }
+
+  body {
+    font-size: 15px;
+    background-color: var(--bg-2);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition: none;
+  }
+}

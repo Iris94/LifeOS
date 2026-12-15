@@ -1,0 +1,78 @@
+{
+  "summary": {
+    "finance": {
+      "balance": 4820.5,
+      "currency": "BAM",
+      "monthIn": 3200,
+      "monthOut": 1946,
+      "trend30d": [4100, 4180, 4050, 4300, 4260, 4450, 4400, 4620, 4820.5],
+      "goal": { "name": "Car fund", "current": 8750, "target": 10000, "deadline": "2027-06-01" }
+    },
+    "health": {
+      "steps": { "value": 8420, "goal": 10000 },
+      "weight": { "value": 82.4, "unit": "kg", "deltaWeek": -0.6 },
+      "nextWorkout": { "title": "Push day", "durationMin": 45, "at": "2026-12-15T18:00:00" }
+    },
+    "car": { "nextServiceKm": 1200, "registrationDue": "2027-01-28", "fuelThisMonth": 186 },
+    "jobs": { "newLeads": 2, "draftsReady": 2, "topScore": 86 },
+    "today": [
+      { "time": "08:30", "title": "Morning briefing played", "status": "done" },
+      { "time": "11:00", "title": "Client portal · standup", "status": "done" },
+      { "time": "14:20", "title": "Bank SMS parsed · 46 KM groceries", "status": "done" },
+      { "time": "18:00", "title": "Push day · 45 min", "status": "current" },
+      { "time": "21:00", "title": "Journal entry", "status": "upcoming" }
+    ]
+  },
+  "briefing": {
+    "agent": "neuro",
+    "message": "You have one call tomorrow at 10:00 and a push session at 18:00. Spending is 12% under plan, and 2 new leads have drafted replies.",
+    "suggestions": ["Weekly spending", "Plan tomorrow", "Review leads"],
+    "generatedAt": "2026-12-15T17:55:00"
+  },
+  "transactions": [
+    {
+      "id": "t1",
+      "date": "2026-12-15",
+      "merchant": "Bingo",
+      "category": "Groceries",
+      "amount": -46.2,
+      "source": "sms"
+    },
+    {
+      "id": "t2",
+      "date": "2026-12-14",
+      "merchant": "Client payment",
+      "category": "Freelance",
+      "amount": 1200,
+      "source": "manual"
+    },
+    {
+      "id": "t3",
+      "date": "2026-12-13",
+      "merchant": "Corner shop",
+      "category": "Groceries",
+      "amount": -18.4,
+      "source": "sms"
+    },
+    {
+      "id": "t4",
+      "date": "2026-12-12",
+      "merchant": "Fuel station",
+      "category": "Car",
+      "amount": -62,
+      "source": "sms"
+    },
+    {
+      "id": "t5",
+      "date": "2026-12-10",
+      "merchant": "Gym membership",
+      "category": "Health",
+      "amount": -60,
+      "source": "manual"
+    }
+  ],
+  "chatReply": {
+    "reply": "Mock reply from Neuro. In the live build I would read the latest agent reports and answer in context — for now, this confirms the mock chat endpoint is wired up.",
+    "agent": "neuro"
+  }
+}
