@@ -31,11 +31,19 @@ LifeOS/
 
 ## Running locally (daily)
 
-You need **two terminals**: the backend API (port 8000) and the frontend
-dev server (port 5173). The header briefing is mocked (MSW); chat and the
-Settings page talk to the real backend.
+From the repo root, one command starts both the backend API (port 8000)
+and the frontend dev server (port 5173) — same on Windows and Linux via
+`scripts/dev.mjs` (uses `backend/.venv` when present). Ctrl+C stops both.
 
-**Terminal 1 — backend:**
+```bash
+npm run dev        # backend + frontend
+npm run server     # backend only
+```
+
+The header briefing is mocked (MSW); chat and the Settings page talk to
+the real backend.
+
+Manual alternative (two terminals) — backend:
 
 ```bash
 cd backend
@@ -43,7 +51,7 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 uvicorn app.main:app --reload --port 8000
 ```
 
-**Terminal 2 — frontend:**
+Frontend, second terminal:
 
 ```bash
 cd frontend

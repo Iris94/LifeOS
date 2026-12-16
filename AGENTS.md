@@ -77,10 +77,19 @@ on Windows and `.venv/bin/...` on Linux/macOS (activation there is
 
 ### Daily run (both OS)
 
-Two terminals: backend `uvicorn app.main:app --reload --port 8000` from
-`backend/` with the venv active, and frontend `npm run dev` from
-`frontend/`. App: http://localhost:5173, Settings: `/settings`,
-health: http://localhost:8000/health, API docs: `/docs`.
+Shortcut from the repo root (same command on Windows and Linux, via
+`scripts/dev.mjs`; uses `backend/.venv` when present, Ctrl+C stops both):
+
+```bash
+npm run dev        # backend + frontend
+npm run server     # backend only
+```
+
+Manual alternative — two terminals: backend
+`uvicorn app.main:app --reload --port 8000` from `backend/` with the venv
+active, and frontend `npm run dev` from `frontend/`. App:
+http://localhost:5173, Settings: `/settings`, health:
+http://localhost:8000/health, API docs: `/docs`.
 
 If Vite refuses to start with "Found another Vite dev process …
 (PID …)", a dev server for this project is already running — open
