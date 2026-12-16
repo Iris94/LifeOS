@@ -25,7 +25,7 @@ const PADDING = {
  * here; no per-component surface styles.
  */
 const VARIANTS: Record<GlassPanelVariant, string> = {
-  wrap: 'rounded-[14px] border border-(--edge) bg-(--surface-wrap) shadow-[var(--highlight)]',
+  wrap: 'rounded-[14px] border border-(--edge) bg-(--surface-wrap) shadow-[var(--highlight)] backdrop-blur-md',
   card: 'rounded-[10px] border border-(--edge) bg-(--surface-card) shadow-[var(--highlight),var(--shadow-card)]',
   side: 'rounded-[12px] border border-(--edge) bg-(--surface-side) shadow-[var(--highlight)] backdrop-blur-md',
   pop: 'rounded-[12px] border border-(--edge) bg-(--surface-pop) shadow-[var(--highlight),var(--shadow-pop)]',

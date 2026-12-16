@@ -130,7 +130,7 @@
 @property --net-line {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(138, 143, 153, 0.35);
+  initial-value: rgba(138, 143, 153, 0.26);
 }
 @property --net-node {
   syntax: '<color>';
@@ -145,17 +145,17 @@
 @property --surface-wrap {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(160deg, rgba(32, 34, 38, 0.4), rgba(14, 15, 17, 0.22));
+  initial-value: linear-gradient(160deg, rgba(34, 36, 40, 0.82), rgba(15, 16, 18, 0.68));
 }
 @property --surface-side {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(180deg, rgba(30, 32, 36, 0.58), rgba(16, 17, 19, 0.46));
+  initial-value: linear-gradient(180deg, rgba(32, 34, 38, 0.8), rgba(17, 18, 20, 0.68));
 }
 @property --surface-card {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(155deg, rgba(42, 44, 49, 0.8), rgba(24, 25, 28, 0.84));
+  initial-value: linear-gradient(155deg, rgba(44, 46, 51, 0.92), rgba(26, 27, 30, 0.94));
 }
 @property --surface-pop {
   syntax: '*';
@@ -268,9 +268,9 @@
   color-scheme: dark;
 
   --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(32, 34, 38, 0.4), rgba(14, 15, 17, 0.22));
-  --surface-side: linear-gradient(180deg, rgba(30, 32, 36, 0.58), rgba(16, 17, 19, 0.46));
-  --surface-card: linear-gradient(155deg, rgba(42, 44, 49, 0.8), rgba(24, 25, 28, 0.84));
+  --surface-wrap: linear-gradient(160deg, rgba(34, 36, 40, 0.82), rgba(15, 16, 18, 0.68));
+  --surface-side: linear-gradient(180deg, rgba(32, 34, 38, 0.8), rgba(17, 18, 20, 0.68));
+  --surface-card: linear-gradient(155deg, rgba(44, 46, 51, 0.92), rgba(26, 27, 30, 0.94));
   --surface-pop: linear-gradient(160deg, #26282d, #18191c);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --edge: rgba(255, 255, 255, 0.06);
@@ -293,7 +293,7 @@
   --focus: #c9a14a;
   --track: #2a2c30;
 
-  --net-line: rgba(138, 143, 153, 0.35);
+  --net-line: rgba(138, 143, 153, 0.26);
   --net-node: #c9a14a;
 
   /* Legacy aliases */
@@ -316,9 +316,9 @@
   color-scheme: light;
 
   --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.2), transparent 65%), radial-gradient(900px 640px at 0% 110%, rgba(52, 58, 70, 0.2), transparent 62%), linear-gradient(165deg, #e7e7e5 0%, #d5d6d7 55%, #c4c6c9 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.08));
-  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.55), rgba(220, 221, 222, 0.4));
-  --surface-card: linear-gradient(155deg, rgba(248, 248, 246, 0.86), rgba(224, 225, 225, 0.8));
+  --surface-wrap: linear-gradient(160deg, rgba(244, 245, 243, 0.78), rgba(219, 220, 221, 0.62));
+  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.84), rgba(224, 225, 226, 0.7));
+  --surface-card: linear-gradient(155deg, rgba(250, 250, 248, 0.94), rgba(232, 233, 233, 0.9));
   --surface-pop: linear-gradient(160deg, #f2f2f0, #dfe0e0);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   --edge: rgba(20, 22, 26, 0.08);
@@ -341,7 +341,7 @@
   --focus: #7a5c18;
   --track: #cfd0d1;
 
-  --net-line: rgba(90, 96, 107, 0.35);
+  --net-line: rgba(90, 96, 107, 0.2);
   --net-node: #9a7426;
 
   /* Legacy aliases */

@@ -37,9 +37,11 @@
   container may change.
 - Performance policy: no blurred/animated background blobs anywhere; the
   background is the static `--bg` gradient plus the neural network.
-  Exception: the HUD surfaces (sidebar, agent header box, chat composer)
-  intentionally use `backdrop-blur-md` over their translucent gradient
-  surfaces — do not "fix" those back. Wrap/card/pop surfaces use no blur.
+  Exception: the HUD surfaces (sidebar, agent header box, chat composer,
+  and the content wrap) intentionally use `backdrop-blur-md` over their
+  translucent gradient surfaces so the network behind them frosts instead
+  of bleeding through — do not "fix" those back. Card/pop surfaces use
+  no blur.
 
 ## Local setup — two laptops (Linux here, Windows there)
 

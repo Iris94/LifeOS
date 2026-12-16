@@ -11,10 +11,9 @@ import { CONTENT_CONTAINER_CLASS } from './container'
 import { NAV_GROUPS } from './nav-config'
 
 /**
- * Fixed header inside the same centered max-width container as the main
- * region. On desktop it contains only the Neuro dialog box (the logo lives
- * at the top of the sidebar); below lg it shows the logo/date (and the
- * greeting line on mobile).
+ * Full-width header row inside the same centered max-width container as the
+ * middle row and chat footer: LIFE OS logo on the left at every size, Neuro
+ * dialog box on the right (desktop). Date/greeting lines show below lg.
  */
 export function AppHeader() {
   const { greeting, now } = useDayPhase()
@@ -26,8 +25,8 @@ export function AppHeader() {
   return (
     <header className="relative z-10 shrink-0">
       <div className={cn(CONTENT_CONTAINER_CLASS, 'flex items-center gap-4 pt-4')}>
-        {/* Logo/date: mobile and tablet only (desktop logo is in the sidebar). */}
-        <div className="flex items-center gap-3 lg:hidden">
+        {/* Logo at every size; date/greeting only below lg. */}
+        <div className="flex items-center gap-3">
           <MobileNav groups={NAV_GROUPS} />
           <div>
             <div className="flex items-center gap-2.5">
@@ -41,7 +40,7 @@ export function AppHeader() {
                 LIFE OS
               </p>
             </div>
-            <p className="mt-0.5 text-[13px] leading-tight text-(--text-muted)">
+            <p className="mt-0.5 text-[13px] leading-tight text-(--text-muted) lg:hidden">
               {formatLongDate(now)}
             </p>
             <p className="mt-0.5 text-sm text-(--text-muted) md:hidden">{greeting}.</p>

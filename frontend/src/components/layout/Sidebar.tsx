@@ -1,7 +1,6 @@
 import { NavLink, useLocation } from 'react-router'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { TriangleMark } from '@/components/brand/TriangleMark'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { cn } from '@/lib/utils'
 import type { NavGroup } from './nav-config'
@@ -53,30 +52,6 @@ export function Sidebar({ groups, collapsed = false, className }: SidebarProps) 
       aria-label="Main"
       className={cn('flex h-full flex-col overflow-hidden p-4', className)}
     >
-      {/* Logo row: outline triangle pointing down next to the wordmark. */}
-      {collapsed ? (
-        <div className="flex justify-center pt-1 pb-4">
-          <TriangleMark
-            direction="down"
-            variant="outline"
-            size={18}
-            className="text-(--gold-text)"
-          />
-        </div>
-      ) : (
-        <div className="flex items-center gap-2.5 px-2 pt-1 pb-4">
-          <TriangleMark
-            direction="down"
-            variant="outline"
-            size={18}
-            className="shrink-0 text-(--gold-text)"
-          />
-          <span className="font-heading text-[20px] leading-none font-semibold tracking-[0.24em] text-(--text)">
-            LIFE OS
-          </span>
-        </div>
-      )}
-
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {groups.map((group, groupIndex) => (
           <div key={group.title} className={groupIndex > 0 ? 'mt-2' : undefined}>
