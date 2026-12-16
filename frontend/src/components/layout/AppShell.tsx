@@ -10,7 +10,7 @@ const NeuralBackground = lazy(() =>
     default: m.NeuralBackground,
   })),
 )
-import { useBriefingQuery, useChatMutation } from '@/features/dashboard/api'
+import { useChatMutation } from '@/features/dashboard/api'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
@@ -20,14 +20,14 @@ import { CONTENT_CONTAINER_CLASS } from './container'
 import { NAV_GROUPS } from './nav-config'
 import { Sidebar } from './Sidebar'
 
-const DEFAULT_SUGGESTIONS = ['Weekly spending', 'Plan tomorrow', 'Review leads']
-
 /**
  * Fixed dashboard shell: a full-width header row on top (logo left, Neuro
- * dialog right), then a middle row with the floating sidebar panel and the
- * scrolling content region side by side (same top and bottom edges, both
- * ending above the chat footer). Routing swaps just the content inside the
- * Outlet — the chrome never re-mounts or moves.
+ * dialog right, transparent background), then a middle row where the
+ * floating sidebar panel sticks to the left edge (outside the centered
+ * content container) and the routed content sits in a centered
+ * max-width 1920px, 12-column grid. Only the main region scrolls, and
+ * routing swaps just the content inside the Outlet — the chrome never
+ * re-mounts or moves.
  */
 export function AppShell() {
   const agentMessage = useUiStore((state) => state.agentMessage)
@@ -35,7 +35,6 @@ export function AppShell() {
   const setAgentMessage = useUiStore((state) => state.setAgentMessage)
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const isBelowDesktop = useMediaQuery('(max-width: 1023px)')
-  const briefingQuery = useBriefingQuery()
   const chatMutation = useChatMutation()
   const { pathname } = useLocation()
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
@@ -60,23 +59,25 @@ export function AppShell() {
 
       <AppHeader />
 
-      {/* Middle row: sidebar and content panels share top/bottom edges and
-          end above the chat footer. Only the main region scrolls; the inner
-          column is full-height so PageContainer routes can use h-full with
-          their own internal scroll. */}
-      <div className={cn(CONTENT_CONTAINER_CLASS, 'relative z-10 flex min-h-0 flex-1 gap-4 pt-4')}>
-        <div
-          className={cn(
-            'hidden shrink-0 md:block',
-            collapsed ? 'lg:w-18' : 'lg:w-[232px]',
-            'md:w-18',
-          )}
-        >
-          <Sidebar groups={NAV_GROUPS} collapsed={collapsed} />
+      {/* Middle row: sidebar pinned to the left edge (outside the centered
+          content container), routed content in the max-width 12-column grid
+          next to it. Both end above the chat footer; only main scrolls. */}
+      <div className="relative z-10 flex min-h-0 flex-1 gap-4 pt-4">
+        <div className="hidden shrink-0 pl-4 sm:pl-6 md:block lg:pl-8">
+          <Sidebar
+            groups={NAV_GROUPS}
+            collapsed={collapsed}
+            className={collapsed ? 'md:w-18' : 'md:w-18 lg:w-[232px]'}
+          />
         </div>
 
         <main className="min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
-          <div className="flex h-full flex-col pb-6">
+          <div
+            className={cn(
+              CONTENT_CONTAINER_CLASS,
+              'grid h-full grid-cols-12 gap-4 pt-1 pb-6',
+            )}
+          >
             <Outlet />
           </div>
         </main>
@@ -113,13 +114,7 @@ export function AppShell() {
                 </Button>
               </div>
             )}
-            <ChatComposer
-              agentName="Neuro"
-              variant="dock"
-              suggestions={briefingQuery.data?.suggestions ?? DEFAULT_SUGGESTIONS}
-              onSend={handleSend}
-              isSending={chatMutation.isPending}
-            />
+            <ChatComposer agentName="Neuro" variant="dock" onSend={handleSend} isSending={chatMutation.isPending} />
           </div>
         </div>
       </footer>

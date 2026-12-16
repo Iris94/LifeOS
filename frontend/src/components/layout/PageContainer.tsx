@@ -18,7 +18,7 @@ export function PageContainer({ className, children, ...props }: PageContainerPr
     <GlassPanel
       variant="wrap"
       padding="none"
-      className={cn('h-full w-full overflow-y-auto p-5', className)}
+      className={cn('col-span-full h-full w-full overflow-y-auto p-5', className)}
       {...props}
     >
       {children}
