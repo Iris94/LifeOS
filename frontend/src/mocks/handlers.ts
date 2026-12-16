@@ -1,34 +1,18 @@
 import { delay, http, HttpResponse } from 'msw'
 import dashboardFixture from './fixtures/dashboard.json'
 
-/** Artificial 300-600ms latency so loading skeletons are visible (spec 11.1). */
+/** Artificial 300-600ms latency so loading skeletons are visible. */
 async function mockDelay() {
   await delay(300 + Math.random() * 300)
 }
 
+// Only the briefing is mocked. Chat (POST /api/chat) and the Phase 1
+// Settings endpoints intentionally have no handler here: with
+// onUnhandledFrame: 'bypass' they go to the real backend (Vite proxy in
+// dev, VITE_API_URL otherwise).
 export const handlers = [
-  http.get('/api/dashboard/summary', async () => {
-    await mockDelay()
-    return HttpResponse.json(dashboardFixture.summary)
-  }),
-
   http.get('/api/dashboard/briefing', async () => {
     await mockDelay()
     return HttpResponse.json(dashboardFixture.briefing)
-  }),
-
-  http.get('/api/transactions', async ({ request }) => {
-    await mockDelay()
-    const limitParam = new URL(request.url).searchParams.get('limit')
-    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined
-    const transactions = dashboardFixture.transactions
-    return HttpResponse.json(
-      Number.isNaN(limit) || limit === undefined ? transactions : transactions.slice(0, limit),
-    )
-  }),
-
-  http.post('/api/chat', async () => {
-    await mockDelay()
-    return HttpResponse.json(dashboardFixture.chatReply)
   }),
 ]

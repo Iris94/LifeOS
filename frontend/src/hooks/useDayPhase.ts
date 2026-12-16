@@ -10,18 +10,13 @@ export interface DayPhaseInfo {
 export const DayPhaseContext = createContext<DayPhaseInfo | null>(null)
 
 const GREETINGS: Record<DayPhase, string> = {
+  day: 'Good day',
   night: 'Good night',
-  morning: 'Good morning',
-  afternoon: 'Good afternoon',
-  evening: 'Good evening',
 }
 
-/** Phase for a local hour of day (0-23). */
+/** Phase for a local hour of day (0-23): day is 06:00-17:59, night otherwise. */
 export function getPhaseForHour(hour: number): DayPhase {
-  if (hour < 5) return 'night'
-  if (hour < 12) return 'morning'
-  if (hour < 18) return 'afternoon'
-  return 'evening'
+  return hour >= 6 && hour < 18 ? 'day' : 'night'
 }
 
 export function getGreetingForPhase(phase: DayPhase): string {
@@ -29,12 +24,12 @@ export function getGreetingForPhase(phase: DayPhase): string {
 }
 
 export function isDayPhase(value: string | null): value is DayPhase {
-  return value === 'night' || value === 'morning' || value === 'afternoon' || value === 'evening'
+  return value === 'day' || value === 'night'
 }
 
 /**
- * Resolution priority (spec section 5.2):
- * 1. URL `?phase=` 2. store override 3. automatic from local time.
+ * Resolution priority:
+ * 1. URL `?phase=day|night` 2. store override 3. automatic from local time.
  */
 export function resolvePhase(
   date: Date,
@@ -42,6 +37,15 @@ export function resolvePhase(
   storeOverride: DayPhase | null,
 ): DayPhase {
   return urlPhase ?? storeOverride ?? getPhaseForHour(date.getHours())
+}
+
+/**
+ * Reads a persisted store override defensively: older persisted values
+ * (from the previous four-phase scheme) are not valid DayPhases anymore
+ * and must fall back to automatic instead of selecting a missing palette.
+ */
+function validOverride(value: DayPhase | null): DayPhase | null {
+  return isDayPhase(value) ? value : null
 }
 
 function readUrlPhase(): DayPhase | null {
@@ -65,7 +69,7 @@ export function useComputedDayPhase(): DayPhaseInfo {
     }
   }, [refresh])
 
-  const phase = resolvePhase(now, readUrlPhase(), phaseOverride)
+  const phase = resolvePhase(now, readUrlPhase(), validOverride(phaseOverride))
   return { phase, greeting: getGreetingForPhase(phase), now }
 }
 

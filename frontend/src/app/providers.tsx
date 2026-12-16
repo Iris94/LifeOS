@@ -2,7 +2,6 @@ import { useLayoutEffect, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { DayPhaseContext, useComputedDayPhase } from '@/hooks/useDayPhase'
-import { useUiStore } from '@/stores/ui-store'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,23 +11,20 @@ const queryClient = new QueryClient({
   },
 })
 
-/** Applies the current day phase to <html data-phase="..."> for the CSS palettes. */
+/**
+ * Applies the current phase to <html>: `data-phase="day|night"` selects the
+ * CSS palette, and the `dark` class enables shadcn `dark:` variants at night.
+ */
 export function DayPhaseProvider({ children }: { children: ReactNode }) {
   const { phase, greeting, now } = useComputedDayPhase()
-  const themeMode = useUiStore((state) => state.themeMode)
-
-  // Phase 0: every palette is dark, so all theme modes use the phase palette.
-  const effectivePhase = phase
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.phase = effectivePhase
-    document.documentElement.dataset.themeMode = themeMode
-  }, [effectivePhase, themeMode])
+    document.documentElement.dataset.phase = phase
+    document.documentElement.classList.toggle('dark', phase === 'night')
+  }, [phase])
 
   return (
-    <DayPhaseContext.Provider value={{ phase: effectivePhase, greeting, now }}>
-      {children}
-    </DayPhaseContext.Provider>
+    <DayPhaseContext.Provider value={{ phase, greeting, now }}>{children}</DayPhaseContext.Provider>
   )
 }
 

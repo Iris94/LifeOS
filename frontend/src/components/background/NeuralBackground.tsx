@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Particles, { ParticlesProvider } from '@tsparticles/react'
 import { loadLinksPreset } from '@tsparticles/preset-links'
 import type { Container, Engine, ISourceOptions } from '@tsparticles/engine'
+import { useDayPhase } from '@/hooks/useDayPhase'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 
 interface NeuralBackgroundProps {
@@ -12,7 +13,6 @@ interface NeuralBackgroundProps {
 interface ParticleColors {
   line: string
   node: string
-  accent: string
 }
 
 const LINK_DISTANCE = 160
@@ -29,7 +29,6 @@ function readColors(): ParticleColors {
   return {
     line: readCssColor('--net-line'),
     node: readCssColor('--net-node'),
-    accent: readCssColor('--accent'),
   }
 }
 
@@ -40,12 +39,14 @@ async function initParticles(engine: Engine): Promise<void> {
 
 /**
  * Neural network background powered by the tsParticles links preset.
- * Colours come from the design tokens (--net-line / --net-node / --accent)
- * and are reloaded when the day phase flips the palette. Reduced-motion
- * renders a static frame (speed 0, no mouse interaction).
+ * Colours come from the design tokens (--net-line / --net-node); the tokens
+ * carry their own alpha, so link/paint opacity stays at 1 and the rendered
+ * colour matches the palette exactly. Colours are reloaded when the phase
+ * flips. Reduced-motion renders a static frame (speed 0, no interaction).
  */
 export function NeuralBackground({ density = 1, paused = false }: NeuralBackgroundProps) {
   const reducedMotion = useReducedMotion()
+  const { phase } = useDayPhase()
   const containerRef = useRef<Container | null>(null)
   const pausedRef = useRef(paused)
   const [colors, setColors] = useState<ParticleColors>(() => readColors())
@@ -58,23 +59,21 @@ export function NeuralBackground({ density = 1, paused = false }: NeuralBackgrou
     else container.play()
   }, [paused])
 
-  // Re-read token colours when the day phase changes the palette.
+  // Re-read token colours when the phase flips. The CSS palette crossfades
+  // over 2s (unless reduced-motion disables it), so read after the
+  // transition settles instead of catching the still-old starting values.
   useEffect(() => {
-    const observer = new MutationObserver((mutations) => {
-      if (!mutations.some((m) => m.attributeName === 'data-phase')) return
-      const next = readColors()
-      setColors((prev) =>
-        prev.line === next.line && prev.node === next.node && prev.accent === next.accent
-          ? prev
-          : next,
-      )
-    })
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-phase'],
-    })
-    return () => observer.disconnect()
-  }, [])
+    const timer = window.setTimeout(
+      () => {
+        setColors((prev) => {
+          const next = readColors()
+          return prev.line === next.line && prev.node === next.node ? prev : next
+        })
+      },
+      reducedMotion ? 0 : 2100,
+    )
+    return () => window.clearTimeout(timer)
+  }, [phase, reducedMotion])
 
   const initial = useMemo(() => {
     const width = window.innerWidth
@@ -104,12 +103,12 @@ export function NeuralBackground({ density = 1, paused = false }: NeuralBackgrou
         shape: { type: 'circle' },
         size: { value: { min: 1.1, max: 2.3 } },
         paint: {
-          fill: { color: { value: colors.node }, opacity: 0.85 },
+          fill: { color: { value: colors.node }, opacity: 1 },
         },
         links: {
           enable: true,
           distance: LINK_DISTANCE,
-          opacity: 0.3,
+          opacity: 1,
           width: 1,
           color: colors.line,
           triangles: { enable: false },
@@ -130,7 +129,7 @@ export function NeuralBackground({ density = 1, paused = false }: NeuralBackgrou
           resize: true,
         },
         modes: {
-          grab: { distance: LINK_DISTANCE, links: { opacity: 0.6 } },
+          grab: { distance: LINK_DISTANCE, links: { opacity: 1 } },
         },
       },
     }),

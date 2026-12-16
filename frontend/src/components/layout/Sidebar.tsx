@@ -1,11 +1,13 @@
-import { ChevronsLeft, ChevronsRight } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { NavLink, useLocation } from 'react-router'
 import { Separator } from '@/components/ui/separator'
-import { useUiStore } from '@/stores/ui-store'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { GlassPanel } from '@/components/widgets/GlassPanel'
 import type { NavGroup } from './nav-config'
+import { SETTINGS_NAV_ITEM } from './nav-config'
 import { NavItem } from './NavItem'
+import { SidebarClock } from './SidebarClock'
+
+const SettingsGlyph = SETTINGS_NAV_ITEM.icon
 
 interface SidebarProps {
   groups: NavGroup[]
@@ -14,27 +16,58 @@ interface SidebarProps {
 }
 
 export function Sidebar({ groups, collapsed = false, className }: SidebarProps) {
-  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed)
-  const toggleSidebar = useUiStore((state) => state.toggleSidebar)
+  const { pathname } = useLocation()
+  const settingsActive = pathname === SETTINGS_NAV_ITEM.to
+
+  // Flattened 1-based indexes for the active item's HUD marker (01, 02, ...).
+  const indexedGroups = groups.map((group, groupIndex) => {
+    const groupOffset = groups
+      .slice(0, groupIndex)
+      .reduce((sum, earlier) => sum + earlier.items.length, 0)
+    return {
+      ...group,
+      items: group.items.map((item, itemIndex) => ({
+        ...item,
+        index: groupOffset + itemIndex + 1,
+      })),
+    }
+  })
+
+  // Plain-string className (not NavLink's callback form): inside a Tooltip
+  // trigger the callback form loses display:flex through the Radix Slot
+  // merge, leaving the icon stuck at the top of its box instead of centered.
+  const settingsLink = (
+    <Tooltip delayDuration={0}>
+      <TooltipTrigger asChild>
+        <NavLink
+          to={SETTINGS_NAV_ITEM.to}
+          aria-label={SETTINGS_NAV_ITEM.label}
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center rounded-(--radius-nav) transition-colors',
+            settingsActive
+              ? 'bg-(--accent)/12 text-(--accent)'
+              : 'text-(--text-muted) hover:bg-(--glass-bg) hover:text-(--text)',
+          )}
+        >
+          <SettingsGlyph className="size-5" aria-hidden="true" />
+        </NavLink>
+      </TooltipTrigger>
+      <TooltipContent side="right">{SETTINGS_NAV_ITEM.label}</TooltipContent>
+    </Tooltip>
+  )
 
   return (
-    <GlassPanel
-      as="nav"
-      variant="strong"
-      padding="sm"
+    <nav
       aria-label="Main"
-      className={cn('flex h-full flex-col gap-1 rounded-none border-y-0 border-l-0', className)}
+      className={cn(
+        'flex h-full flex-col overflow-hidden rounded-2xl border border-(--accent)/25 bg-(--surface-firm) p-4 shadow-[var(--shadow-panel)] backdrop-blur-md',
+        className,
+      )}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {groups.map((group, groupIndex) => (
+        {indexedGroups.map((group, groupIndex) => (
           <div key={group.title} className={groupIndex > 0 ? 'mt-2' : undefined}>
-            {collapsed ? (
-              groupIndex > 0 && <Separator className="mx-1 mb-2 bg-(--glass-border)" />
-            ) : (
-              <p className="px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-(--text-faint) uppercase">
-                {group.title}
-              </p>
-            )}
+            {collapsed && groupIndex > 0 && <Separator className="mx-1 mb-2 bg-(--glass-border)" />}
             <div className="flex flex-col gap-1">
               {group.items.map((item) => (
                 <NavItem key={item.to} {...item} collapsed={collapsed} />
@@ -44,20 +77,21 @@ export function Sidebar({ groups, collapsed = false, className }: SidebarProps) 
         ))}
       </div>
 
-      {/* Collapse toggle only makes sense where the full sidebar can show. */}
-      <div className="hidden shrink-0 pt-4 lg:block">
-        <Separator className="mb-2 bg-(--glass-border)" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={cn('w-full', collapsed && 'mx-auto')}
-        >
-          {sidebarCollapsed ? <ChevronsRight /> : <ChevronsLeft />}
-        </Button>
+      {/* Settings icon + clock pinned at the bottom while the nav list scrolls. */}
+      <div className="shrink-0 pt-4">
+        <Separator className={cn('mb-3 bg-(--accent)/20', collapsed && 'mx-1')} />
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-3">
+            {settingsLink}
+            <SidebarClock collapsed />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 px-3">
+            {settingsLink}
+            <SidebarClock />
+          </div>
+        )}
       </div>
-    </GlassPanel>
+    </nav>
   )
 }

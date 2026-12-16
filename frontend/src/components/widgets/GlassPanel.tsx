@@ -13,7 +13,11 @@ const PADDING = {
   lg: 'p-6',
 } as const
 
-/** Base wrapper for every panel: glass background, border and blur. */
+/**
+ * Base wrapper for every panel: translucent card surface, border and shadow.
+ * The strong variant uses the firm HUD surface (--surface-firm) with backdrop
+ * blur, matching the sidebar, InfoLink header and chat dialog.
+ */
 export function GlassPanel({
   as: Tag = 'div',
   variant = 'default',
@@ -26,7 +30,7 @@ export function GlassPanel({
     <Tag
       className={cn(
         'rounded-(--radius-panel) border border-(--glass-border) shadow-[var(--shadow-panel)]',
-        variant === 'strong' ? 'bg-(--glass-bg-strong)' : 'bg-(--glass-bg)',
+        variant === 'strong' ? 'bg-(--surface-firm) backdrop-blur-md' : 'bg-(--glass-bg)',
         PADDING[padding],
         className,
       )}

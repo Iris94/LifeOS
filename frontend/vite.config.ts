@@ -10,6 +10,13 @@ export default defineConfig(({ mode }) => {
   const useMocks = env.VITE_USE_MOCKS === 'true'
 
   return {
+    // Dev only: forward API calls to the FastAPI backend on localhost:8000.
+    // In production the built app calls VITE_API_URL directly instead.
+    server: {
+      proxy: {
+        '/api': 'http://localhost:8000',
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -21,8 +28,8 @@ export default defineConfig(({ mode }) => {
           name: 'Life OS',
           short_name: 'Life OS',
           display: 'standalone',
-          background_color: '#0A2230',
-          theme_color: '#0A2230',
+          background_color: '#0A0A0B',
+          theme_color: '#0A0A0B',
           icons: [
             { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

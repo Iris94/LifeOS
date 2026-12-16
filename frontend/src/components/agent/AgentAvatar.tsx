@@ -8,64 +8,115 @@ interface AgentAvatarProps {
   className?: string
 }
 
-/** Neuro avatar: inline SVG head in a rounded square with a token gradient. */
-export function AgentAvatar({ state = 'idle', size = 84, className }: AgentAvatarProps) {
+const CENTER = 46
+
+/** Radial tick marks around the outer ring (12 divisions, tactical HUD style). */
+const RING_TICKS = Array.from({ length: 12 }, (_, index) => {
+  const angle = (index * Math.PI) / 6
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  return {
+    key: index,
+    x1: CENTER + cos * 41,
+    y1: CENTER + sin * 41,
+    x2: CENTER + cos * 44.5,
+    y2: CENTER + sin * 44.5,
+  }
+})
+
+const HEXAGON_POINTS = '46,22 66.8,34 66.8,58 46,70 25.2,58 25.2,34'
+
+/** Five equalizer bars inside the hexagon: x start, animation duration/delay. */
+const BARS = [
+  { x: 30, duration: 1.05, delay: 0 },
+  { x: 37, duration: 0.85, delay: -0.3 },
+  { x: 44, duration: 1.25, delay: -0.55 },
+  { x: 51, duration: 0.95, delay: -0.2 },
+  { x: 58, duration: 1.15, delay: -0.7 },
+]
+
+/**
+ * Neuro's geometric AI core: a slowly counter-rotating HUD ring assembly
+ * around a hexagon, with a five-bar equalizer at its centre. The bars
+ * animate only while speaking; in idle they rest as a low line. All motion
+ * stops under prefers-reduced-motion (see styles/index.css).
+ */
+export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvatarProps) {
+  const barsActive = state === 'speaking'
+
   return (
-    <div
+    <svg
+      viewBox="0 0 92 92"
+      width={size}
+      height={size}
       role="img"
       aria-label="Neuro"
-      className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-[22px] border border-(--glass-border)',
-        className,
-      )}
-      style={{
-        width: size,
-        height: size,
-        background:
-          'linear-gradient(140deg, var(--glass-bg-strong), var(--glass-bg)), radial-gradient(circle at 30% 20%, var(--glow-1), transparent 65%)',
-      }}
+      className={cn('shrink-0', className)}
     >
-      <svg viewBox="0 0 84 84" width={size} height={size} aria-hidden="true" className="block">
-        {/* Head outline */}
-        <path
-          d="M42 12c11 0 19 8.4 19 20 0 8.9-4.4 15.4-10.4 19.1-2.6 1.6-5.6 2.5-8.6 2.5s-6-.9-8.6-2.5C27.4 47.4 23 40.9 23 32c0-11.6 8-20 19-20Z"
+      {/* Outer ring: dashed circle + tick marks, clockwise 24s */}
+      <g className="ai-core-ring ai-core-ring-outer">
+        <circle
+          cx={CENTER}
+          cy={CENTER}
+          r={37}
           fill="none"
-          stroke="var(--accent-2)"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
+          stroke="var(--text-muted)"
+          strokeWidth={1}
+          strokeDasharray="3 5"
+          opacity={0.4}
         />
-        {/* Neck / shoulders */}
-        <path
-          d="M30 68c3.2-4.6 7.2-7 12-7s8.8 2.4 12 7"
+        {RING_TICKS.map((tick) => (
+          <line
+            key={tick.key}
+            x1={tick.x1}
+            y1={tick.y1}
+            x2={tick.x2}
+            y2={tick.y2}
+            stroke="var(--text-muted)"
+            strokeWidth={1.2}
+            opacity={0.4}
+          />
+        ))}
+      </g>
+
+      {/* Middle ring: dashed gold arcs, counter-clockwise 16s */}
+      <g className="ai-core-ring ai-core-ring-inner">
+        <circle
+          cx={CENTER}
+          cy={CENTER}
+          r={29}
           fill="none"
-          stroke="var(--accent-2)"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        {/* Eyes */}
-        <circle cx="34.5" cy="34" r="2.2" fill="var(--net-node)" />
-        <circle cx="49.5" cy="34" r="2.2" fill="var(--net-node)" />
-        {/* Neural lines inside the head */}
-        <g
-          className={state === 'speaking' ? 'animate-pulse' : undefined}
           stroke="var(--accent)"
-          strokeWidth="1.4"
-        >
-          <path d="M33 44l9-5 8 4" fill="none" />
-          <path d="M42 39v8" fill="none" />
-          <circle cx="33" cy="44" r="1.8" fill="var(--accent)" stroke="none" />
-          <circle cx="42" cy="39" r="1.8" fill="var(--accent)" stroke="none" />
-          <circle cx="50" cy="43" r="1.8" fill="var(--accent)" stroke="none" />
-          <circle cx="42" cy="47" r="1.8" fill="var(--accent)" stroke="none" />
-        </g>
-      </svg>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'absolute right-2 bottom-2 size-3 rounded-full border-2 border-(--bg-2)',
-          state === 'thinking' ? 'animate-pulse bg-(--accent)' : 'bg-(--accent-2)',
-        )}
+          strokeWidth={2}
+          strokeDasharray="16 9"
+          opacity={0.85}
+        />
+      </g>
+
+      {/* Inner frame: sharp hexagon */}
+      <polygon
+        points={HEXAGON_POINTS}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={1.5}
+        strokeLinejoin="miter"
       />
-    </div>
+
+      {/* Centre equalizer: five bars anchored on a common baseline (y=56) */}
+      <line x1={28} y1={56} x2={64} y2={56} stroke="var(--accent)" strokeWidth={1} opacity={0.5} />
+      {BARS.map((bar) => (
+        <rect
+          key={bar.x}
+          className={cn('ai-core-bar', barsActive && 'ai-core-bar-active')}
+          x={bar.x}
+          y={barsActive ? 36 : 50}
+          width={4}
+          height={barsActive ? 20 : 6}
+          rx={1}
+          fill="var(--accent)"
+          style={{ animationDuration: `${bar.duration}s`, animationDelay: `${bar.delay}s` }}
+        />
+      ))}
+    </svg>
   )
 }

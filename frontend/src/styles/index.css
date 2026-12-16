@@ -6,33 +6,73 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Registered custom properties so background colour transitions animate
- * when the day phase changes (spec section 5.3).
+ * Registered custom properties so the whole theme transitions smoothly
+ * when the phase flips (day <-> night). Initial values are the night palette.
  */
 @property --bg-1 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #071a22;
+  initial-value: #0a0a0b;
 }
 @property --bg-2 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #0a2230;
+  initial-value: #212329;
 }
-@property --bg-3 {
+@property --bg-wash-gold {
   syntax: '<color>';
   inherits: true;
-  initial-value: #061219;
+  initial-value: rgba(207, 163, 85, 0.18);
 }
-@property --glow-1 {
+@property --bg-wash-neutral {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(56, 200, 170, 0.28);
+  initial-value: rgba(255, 255, 255, 0.06);
 }
-@property --glow-2 {
+@property --accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(255, 181, 71, 0.16);
+  initial-value: #cfa355;
+}
+@property --accent-fg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #111214;
+}
+@property --text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f4f4f5;
+}
+@property --text-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #8e929b;
+}
+@property --glass-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(24, 25, 28, 0.88);
+}
+@property --glass-bg-strong {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(34, 36, 41, 0.92);
+}
+@property --glass-border {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(39, 41, 46, 0.85);
+}
+@property --net-line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(255, 255, 255, 0.12);
+}
+@property --net-node {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(207, 163, 85, 0.5);
 }
 
 @theme inline {
@@ -46,17 +86,12 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
-  /* shadcn "accent" surface (hover/skeleton) derives from the brand amber
-     at low opacity, so bg-accent stays a subtle wash on the dark theme. */
+  /* shadcn "accent" surface (hover/skeleton) derives from the gold accent
+     at low opacity, so bg-accent stays a subtle wash in both themes. */
   --color-accent: color-mix(in srgb, var(--accent) 16%, transparent);
   --color-accent-foreground: var(--accent-foreground);
   --color-muted-foreground: var(--muted-foreground);
@@ -80,60 +115,35 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Shared tokens: radii and shadcn semantics mapped onto the phase tokens. */
 :root {
-  color-scheme: dark;
-
-  /* Design tokens (dark palettes for every phase in Phase 0) */
-  --bg-1: #071a22;
-  --bg-2: #0a2230;
-  --bg-3: #061219;
-  --glow-1: rgba(56, 200, 170, 0.28);
-  --glow-2: rgba(255, 181, 71, 0.16);
-  --accent: #ffb547;
-  --accent-fg: #1a1206;
-  --accent-2: #7de3cb;
-  --danger: #ff8a8a;
-  --text: #eaf4f2;
-  --text-muted: #c3d6d8;
-  --text-subtle: #a7c1c6;
-  --text-faint: #88a6ae;
-  /* Translucent dark panels without backdrop blur: cheap alpha compositing
-     only, so the animated background never forces a per-frame re-blur. */
-  --glass-bg: rgba(9, 30, 40, 0.72);
-  --glass-bg-strong: rgba(7, 26, 34, 0.9);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-track: rgba(255, 255, 255, 0.1);
-  --net-line: #7de3cb;
-  --net-node: #c9fff1;
-  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.28);
-  --shadow-raised: 0 18px 50px rgba(0, 0, 0, 0.35);
   --radius-panel: 24px;
   --radius-nav: 14px;
   --radius-chat: 20px;
+  /* Firm HUD surface (sidebar, InfoLink header, chat dialog): --bg-1 at
+     ~91% opacity, nudged a touch toward --text so it sits slightly lighter
+     than the raw background. In Day this is a light smokey gray derived
+     from #E4E5E7; in Night a near-black derived from #0A0A0B. The network
+     behind the panels does not bleed through text and icons. */
+  --surface-firm: color-mix(in srgb, var(--bg-1) 88%, var(--text) 3%);
 
-  /* shadcn semantic tokens mapped onto the Life OS tokens above. */
-  --background: var(--bg-2);
+  --background: var(--bg-1);
   --foreground: var(--text);
-  --card: var(--bg-2);
+  --card: var(--glass-bg);
   --card-foreground: var(--text);
-  --popover: var(--bg-2);
+  --popover: var(--glass-bg);
   --popover-foreground: var(--text);
   --primary: var(--accent);
   --primary-foreground: var(--accent-fg);
-  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary: var(--glass-bg-strong);
   --secondary-foreground: var(--text);
-  --muted: rgba(255, 255, 255, 0.06);
+  --muted: var(--glass-bg-strong);
   --muted-foreground: var(--text-muted);
   --accent-foreground: var(--accent-fg);
-  --destructive: var(--danger);
+  --destructive: var(--accent);
   --border: var(--glass-border);
   --input: var(--glass-border);
   --ring: var(--accent);
-  --chart-1: var(--accent-2);
-  --chart-2: var(--accent);
-  --chart-3: var(--text-muted);
-  --chart-4: var(--danger);
-  --chart-5: var(--text-faint);
   --radius: 0.625rem;
   --sidebar: var(--glass-bg-strong);
   --sidebar-foreground: var(--text);
@@ -145,39 +155,104 @@
   --sidebar-ring: var(--accent);
 }
 
-/* Day phases: all dark variants in Phase 0 (light palettes come later). */
+/*
+ * Night palette (dark). Also the :root fallback before JS sets data-phase,
+ * so first paint at night never flashes the light theme.
+ * --text-faint intentionally mirrors --text-muted: this two-tone text
+ * palette has no lighter tertiary tone that still passes contrast.
+ */
+:root,
 :root[data-phase='night'] {
-  --bg-1: #040f16;
-  --bg-2: #071820;
-  --bg-3: #030b10;
-  --glow-1: rgba(56, 200, 170, 0.14);
-  --glow-2: rgba(255, 181, 71, 0.06);
-  --net-line: #63c9b4;
+  color-scheme: dark;
+
+  --bg-1: #0a0a0b;
+  --bg-2: #212329;
+  --bg-wash-gold: rgba(207, 163, 85, 0.18);
+  --bg-wash-neutral: rgba(255, 255, 255, 0.06);
+  --accent: #cfa355;
+  --accent-fg: #111214;
+  --text: #f4f4f5;
+  --text-muted: #8e929b;
+  --text-faint: var(--text-muted);
+  /* Translucent surfaces (solid spec colours at alpha) so the layered
+     background and neural network stay visible through panels. */
+  --glass-bg: rgba(24, 25, 28, 0.88);
+  --glass-bg-strong: rgba(34, 36, 41, 0.92);
+  --glass-border: rgba(39, 41, 46, 0.85);
+  --net-line: rgba(255, 255, 255, 0.12);
+  --net-node: rgba(207, 163, 85, 0.5);
+  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.35);
+  --shadow-raised: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 
-:root[data-phase='morning'] {
-  --bg-1: #0a212c;
-  --bg-2: #0e2a37;
-  --bg-3: #081922;
-  --glow-1: rgba(56, 200, 170, 0.3);
-  --glow-2: rgba(255, 181, 71, 0.26);
+/* Day palette (light). */
+:root[data-phase='day'] {
+  color-scheme: light;
+
+  --bg-1: #e4e5e7;
+  --bg-2: #c6c8cc;
+  --bg-wash-gold: rgba(158, 116, 40, 0.14);
+  --bg-wash-neutral: rgba(255, 255, 255, 0.45);
+  --accent: #9e7428;
+  --accent-fg: #f5f6f7;
+  --text: #111214;
+  --text-muted: #5a5d64;
+  --text-faint: var(--text-muted);
+  --glass-bg: rgba(245, 246, 247, 0.88);
+  --glass-bg-strong: rgba(234, 236, 239, 0.92);
+  --glass-border: rgba(208, 210, 214, 0.85);
+  --net-line: rgba(17, 18, 20, 0.14);
+  --net-node: rgba(158, 116, 40, 0.5);
+  --shadow-panel: 0 18px 50px rgba(17, 18, 20, 0.1);
+  --shadow-raised: 0 18px 50px rgba(17, 18, 20, 0.14);
 }
 
-:root[data-phase='afternoon'] {
-  --bg-1: #0b2836;
-  --bg-2: #123341;
-  --bg-3: #0a1f2a;
-  --glow-1: rgba(56, 200, 170, 0.34);
-  --glow-2: rgba(255, 181, 71, 0.2);
+/*
+ * InfoLink AI core animations (AgentAvatar). Rings counter-rotate slowly;
+ * equalizer bars only animate while speaking (ai-core-bar-active).
+ * Everything stops under prefers-reduced-motion.
+ */
+.ai-core-ring {
+  transform-box: fill-box;
+  transform-origin: center;
 }
-
-:root[data-phase='evening'] {
-  --bg-1: #071a22;
-  --bg-2: #0a2230;
-  --bg-3: #061219;
-  --glow-1: rgba(56, 200, 170, 0.28);
-  --glow-2: rgba(255, 181, 71, 0.16);
-  --net-line: #7de3cb;
+.ai-core-ring-outer {
+  animation: ai-core-spin 24s linear infinite;
+}
+.ai-core-ring-inner {
+  animation: ai-core-spin-reverse 16s linear infinite;
+}
+.ai-core-bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.ai-core-bar-active {
+  animation: ai-core-bar 1s ease-in-out infinite alternate;
+}
+@keyframes ai-core-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-core-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes ai-core-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-core-ring-outer,
+  .ai-core-ring-inner,
+  .ai-core-bar-active {
+    animation: none;
+  }
 }
 
 @layer base {
@@ -192,14 +267,22 @@
     transition:
       --bg-1 2s ease,
       --bg-2 2s ease,
-      --bg-3 2s ease,
-      --glow-1 2s ease,
-      --glow-2 2s ease;
+      --bg-wash-gold 2s ease,
+      --bg-wash-neutral 2s ease,
+      --accent 2s ease,
+      --accent-fg 2s ease,
+      --text 2s ease,
+      --text-muted 2s ease,
+      --glass-bg 2s ease,
+      --glass-bg-strong 2s ease,
+      --glass-border 2s ease,
+      --net-line 2s ease,
+      --net-node 2s ease;
   }
 
   body {
     font-size: 15px;
-    background-color: var(--bg-2);
+    background-color: var(--bg-1);
     color: var(--text);
   }
 

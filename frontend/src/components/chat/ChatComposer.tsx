@@ -86,7 +86,7 @@ export function ChatComposer({
         <GlassPanel
           variant="strong"
           padding="sm"
-          className="flex items-end gap-2 rounded-(--radius-chat) p-2.5"
+          className="flex items-center gap-2 rounded-(--radius-chat) p-2.5"
         >
           <label htmlFor={inputId} className="sr-only">
             Message to {agentName}

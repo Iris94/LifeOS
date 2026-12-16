@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { Bot, X } from 'lucide-react'
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { DayGradient } from '@/components/background/DayGradient'
@@ -28,7 +28,6 @@ const DEFAULT_SUGGESTIONS = ['Weekly spending', 'Plan tomorrow', 'Review leads']
  * chrome never re-mounts or moves.
  */
 export function AppShell() {
-  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed)
   const agentMessage = useUiStore((state) => state.agentMessage)
   const agentMessageAt = useUiStore((state) => state.agentMessageAt)
   const setAgentMessage = useUiStore((state) => state.setAgentMessage)
@@ -36,12 +35,14 @@ export function AppShell() {
   const isBelowDesktop = useMediaQuery('(max-width: 1023px)')
   const briefingQuery = useBriefingQuery()
   const chatMutation = useChatMutation()
+  const { pathname } = useLocation()
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
 
-  const collapsed = !isDesktop || sidebarCollapsed
+  // Icon-only below lg; full sidebar on desktop (no manual collapse toggle).
+  const collapsed = !isDesktop
 
   const handleSend = async (text: string) => {
-    const response = await chatMutation.mutateAsync(text)
+    const response = await chatMutation.mutateAsync({ message: text, currentRoute: pathname })
     setDismissedAt(null)
     setAgentMessage(response.reply)
   }
@@ -55,11 +56,11 @@ export function AppShell() {
         <NeuralBackground />
       </Suspense>
 
-      {/* Sidebar: flush to the left edge, full viewport height. */}
+      {/* Sidebar: floating HUD panel offset from the viewport edges. */}
       <div
         className={cn(
-          'relative z-10 hidden h-full shrink-0 md:block',
-          collapsed ? 'lg:w-18' : 'lg:w-57',
+          'relative z-10 hidden shrink-0 md:m-4 md:block md:h-[calc(100dvh-2rem)]',
+          collapsed ? 'lg:w-18' : 'lg:w-[232px]',
           'md:w-18',
         )}
       >
@@ -69,9 +70,11 @@ export function AppShell() {
       <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
         <AppHeader />
 
-        {/* Center region: takes the remaining space and scrolls on its own. */}
+        {/* Center region: takes the remaining space and scrolls on its own.
+            The inner column is full-height so PageContainer routes can
+            use h-full with their own internal scroll. */}
         <main className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
-          <div className={cn(CONTENT_CONTAINER_CLASS, 'pt-5 pb-6')}>
+          <div className={cn(CONTENT_CONTAINER_CLASS, 'flex h-full flex-col pt-5 pb-6')}>
             <Outlet />
           </div>
         </main>
@@ -90,7 +93,7 @@ export function AppShell() {
                   role="status"
                   className="mb-2.5 flex items-start gap-2.5 rounded-(--radius-chat) border border-(--glass-border) bg-(--glass-bg-strong) p-3.5 text-sm text-(--text) shadow-[var(--shadow-raised)]"
                 >
-                  <Bot className="mt-0.5 size-4 shrink-0 text-(--accent-2)" aria-hidden="true" />
+                  <Bot className="mt-0.5 size-4 shrink-0 text-(--accent)" aria-hidden="true" />
                   <p className="flex-1 leading-snug">
                     <span className="font-semibold">Neuro: </span>
                     {agentMessage}

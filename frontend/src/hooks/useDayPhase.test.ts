@@ -4,13 +4,13 @@ import { getGreetingForPhase, getPhaseForHour, resolvePhase } from './useDayPhas
 describe('getPhaseForHour boundaries', () => {
   it.each([
     [0, 'night'],
-    [4, 'night'],
-    [5, 'morning'],
-    [11, 'morning'],
-    [12, 'afternoon'],
-    [17, 'afternoon'],
-    [18, 'evening'],
-    [23, 'evening'],
+    [5, 'night'],
+    [6, 'day'],
+    [11, 'day'],
+    [12, 'day'],
+    [17, 'day'],
+    [18, 'night'],
+    [23, 'night'],
   ] as const)('hour %i -> %s', (hour, phase) => {
     expect(getPhaseForHour(hour)).toBe(phase)
   })
@@ -18,25 +18,23 @@ describe('getPhaseForHour boundaries', () => {
 
 describe('getGreetingForPhase', () => {
   it('maps every phase to its greeting', () => {
+    expect(getGreetingForPhase('day')).toBe('Good day')
     expect(getGreetingForPhase('night')).toBe('Good night')
-    expect(getGreetingForPhase('morning')).toBe('Good morning')
-    expect(getGreetingForPhase('afternoon')).toBe('Good afternoon')
-    expect(getGreetingForPhase('evening')).toBe('Good evening')
   })
 })
 
 describe('resolvePhase priority', () => {
-  const eveningDate = new Date(2026, 11, 15, 20, 0, 0)
+  const nightDate = new Date(2026, 11, 15, 20, 0, 0)
 
   it('prefers the URL phase over store override and local time', () => {
-    expect(resolvePhase(eveningDate, 'night', 'morning')).toBe('night')
+    expect(resolvePhase(nightDate, 'day', 'night')).toBe('day')
   })
 
   it('prefers the store override over local time', () => {
-    expect(resolvePhase(eveningDate, null, 'morning')).toBe('morning')
+    expect(resolvePhase(nightDate, null, 'day')).toBe('day')
   })
 
   it('falls back to local time', () => {
-    expect(resolvePhase(eveningDate, null, null)).toBe('evening')
+    expect(resolvePhase(nightDate, null, null)).toBe('night')
   })
 })

@@ -1,0 +1,71 @@
+import { z } from 'zod'
+
+export const providerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  base_url: z.string(),
+  default_model: z.string(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+export type Provider = z.infer<typeof providerSchema>
+
+export const providersSchema = z.array(providerSchema)
+
+export const createProviderBodySchema = z.object({
+  name: z.string().min(1),
+  base_url: z.string().min(1),
+  api_key: z.string().min(1),
+  default_model: z.string().min(1),
+  is_active: z.boolean().default(true),
+})
+
+export type CreateProviderBody = z.infer<typeof createProviderBodySchema>
+
+export const updateProviderBodySchema = z.object({
+  name: z.string().min(1).optional(),
+  base_url: z.string().min(1).optional(),
+  api_key: z.string().min(1).optional(),
+  default_model: z.string().min(1).optional(),
+  is_active: z.boolean().optional(),
+})
+
+export type UpdateProviderBody = z.infer<typeof updateProviderBodySchema>
+
+export const testConnectionSchema = z.object({
+  ok: z.boolean(),
+  provider_id: z.string(),
+  model: z.string(),
+  latency_ms: z.number().nullable(),
+  error: z.string().nullable(),
+})
+
+export type TestConnectionResult = z.infer<typeof testConnectionSchema>
+
+export const agentSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  role: z.string(),
+  md_spec_path: z.string(),
+  provider_id: z.string().nullable(),
+  model_override: z.string().nullable(),
+  allowed_tools: z.array(z.string()),
+  cron_schedule: z.string().nullable(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+export type Agent = z.infer<typeof agentSchema>
+
+export const agentsSchema = z.array(agentSchema)
+
+export const updateAgentBodySchema = z.object({
+  provider_id: z.string().nullable().optional(),
+  model_override: z.string().nullable().optional(),
+})
+
+export type UpdateAgentBody = z.infer<typeof updateAgentBodySchema>

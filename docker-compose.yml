@@ -1,0 +1,29 @@
+services:
+  api:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./agents_specs:/agents_specs:ro
+    # depends_on:
+    #   - db
+
+  # Optional local Postgres for development without Supabase.
+  # Uncomment this service (and depends_on above), then set in backend/.env:
+  # DATABASE_URL=postgresql+asyncpg://lifeos:lifeos@db:5432/lifeos
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: lifeos
+  #     POSTGRES_PASSWORD: lifeos
+  #     POSTGRES_DB: lifeos
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - db_data:/var/lib/postgresql/data
+
+# volumes:
+#   db_data:

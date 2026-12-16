@@ -73,8 +73,8 @@ export function AgentSpeech({
   }, [message, instant])
 
   return (
-    <div className={cn('min-w-0 text-right', className)}>
-      {/* Text wrapper: the block grows with the text and wraps when needed. */}
+    <div className={cn('min-w-0 text-left', className)}>
+      {/* Left-aligned transcript block inside the InfoLink wrapper. */}
       <div className="min-w-0">
         <p className="text-[15px] font-semibold text-(--text)">{title}</p>
         <div aria-live="polite" aria-atomic="true">

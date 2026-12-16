@@ -565,3 +565,21 @@ Mock handleri dodaju umjetno kašnjenje 300–600 ms, da se vide skeletoni.
 - Glasovni unos i Neuro audio brifing.
 - Auth ekran.
 - Ostale stranice (Finances, Health, Car…).
+
+---
+
+## 17. Amandman (2026-12-16): Sporedne rute i PageContainer
+
+Trajna pravila za sve sporedne rute (`/settings`, `/health`, `/finances`,
+itd.) — vrijede i nakon Faze 0:
+
+- **Nikad veliki `<h1>` naslov stranice** na sporednim rutama. Aktivni
+  item u sidebaru već pokazuje gdje se korisnik nalazi; sekcije unutar
+  stranice koriste sitne monospace natpise.
+- Svaka sporedna ruta koristi reusable **`<PageContainer>`** wrapper:
+  100% širine i 100% preostale visine do ChatDock-a (`h-full`,
+  `overflow-y-auto` sa unutrašnjim skrolom), zaobljeni uglovi
+  (`rounded-2xl`), tanki border `var(--accent)` sa 25% opacityja i ista
+  čvrsta mat pozadina kao Sidebar i InfoLink header (`--surface-firm`).
+- Kartice na glavnoj dashboard ruti drže se manje prozirne
+  (`--glass-bg` sa višim opacityjem) radi čitljivosti.
