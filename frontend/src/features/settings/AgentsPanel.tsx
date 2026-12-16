@@ -12,16 +12,16 @@ function AgentCard({ agent, providers }: { agent: Agent; providers: Provider[] }
   const modelChanged = modelOverride.trim() !== (agent.model_override ?? '')
 
   return (
-    <GlassPanel className="flex h-full flex-col gap-3" padding="sm">
+    <GlassPanel variant="card" className="flex h-full flex-col gap-3" padding="sm">
       <div className="flex items-baseline justify-between gap-2">
         <p className="truncate font-medium text-(--text)">{agent.name}</p>
         <p className="shrink-0 font-mono text-[11px] text-(--text-muted)">{agent.slug}</p>
       </div>
-      <p className="truncate font-mono text-[11px] text-(--text-faint)" title={agent.md_spec_path}>
+      <p className="truncate font-mono text-[11px] text-(--text-muted)" title={agent.md_spec_path}>
         {agent.md_spec_path} • {agent.role}
       </p>
 
-      <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
         Provider
         <select
           value={agent.provider_id ?? ''}
@@ -32,7 +32,7 @@ function AgentCard({ agent, providers }: { agent: Agent; providers: Provider[] }
               body: { provider_id: event.target.value || null },
             })
           }
-          className="h-11 w-full rounded-(--radius-nav) border border-(--glass-border) bg-(--glass-bg) px-3 text-(--text) outline-none focus-visible:ring-2 focus-visible:ring-(--accent)"
+          className="h-10 w-full rounded-none border-0 border-b border-(--edge) bg-(--field) px-3 text-sm text-(--text) outline-none focus-visible:border-b-2 focus-visible:border-(--gold)"
         >
           <option value="">No provider assigned</option>
           {providers.map((provider) => (
@@ -43,7 +43,7 @@ function AgentCard({ agent, providers }: { agent: Agent; providers: Provider[] }
         </select>
       </label>
 
-      <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
         Model override (optional)
         <Input
           value={modelOverride}
@@ -54,7 +54,7 @@ function AgentCard({ agent, providers }: { agent: Agent; providers: Provider[] }
       </label>
 
       {updateMutation.isError && (
-        <p role="alert" className="text-sm text-(--accent)">
+        <p role="alert" className="text-sm text-(--gold-text)">
           Could not save ({updateMutation.error.message}).
         </p>
       )}
@@ -83,17 +83,17 @@ export function AgentsPanel() {
 
   return (
     <section aria-label="Agents" className="mt-8">
-      <h2 className="font-mono text-[11px] font-semibold tracking-[0.18em] text-(--text-muted)">
+      <h2 className="section-label">
         AGENTS
       </h2>
 
       {agentsQuery.isPending || providersQuery.isPending ? (
         <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
-          <Skeleton className="h-[210px] w-full bg-(--glass-bg)" />
-          <Skeleton className="h-[210px] w-full bg-(--glass-bg)" />
+          <Skeleton className="h-[210px] w-full bg-(--secondary)" />
+          <Skeleton className="h-[210px] w-full bg-(--secondary)" />
         </div>
       ) : agentsQuery.isError || providersQuery.isError ? (
-        <p role="alert" className="mt-3 text-sm text-(--accent)">
+        <p role="alert" className="mt-3 text-sm text-(--gold-text)">
           Could not load agents. Is the backend running?
         </p>
       ) : agentsQuery.data.length === 0 ? (

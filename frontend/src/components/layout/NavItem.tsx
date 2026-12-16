@@ -1,14 +1,13 @@
 import type { LucideIcon } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TriangleMark } from '@/components/brand/TriangleMark'
 import { cn } from '@/lib/utils'
 
 export interface NavItemProps {
   to: string
   label: string
   icon: LucideIcon
-  /** 1-based position in the flattened nav, shown as a HUD marker when active. */
-  index?: number
   collapsed?: boolean
   onClick?: () => void
 }
@@ -17,7 +16,6 @@ export function NavItem({
   to,
   label,
   icon: Icon,
-  index,
   collapsed = false,
   onClick,
 }: NavItemProps) {
@@ -34,31 +32,27 @@ export function NavItem({
       end={end}
       onClick={onClick}
       aria-label={collapsed ? label : undefined}
+      aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'relative flex min-h-11 items-center gap-3 rounded-(--radius-nav) px-3 text-[15px] transition-colors',
+        'relative flex min-h-11 items-center gap-3 px-3 text-sm transition-colors duration-150',
         collapsed && 'justify-center px-0',
+        // Solid gold active state (never a translucent wash); inactive hover
+        // is the anchor rule: text darkens + solid gold underline.
         isActive
-          ? 'rounded-xl bg-(--accent)/12 font-semibold text-(--accent)'
-          : 'text-(--text-muted) hover:bg-(--glass-bg) hover:text-(--text)',
+          ? 'cut-sm bg-(--gold) font-semibold text-(--on-gold)'
+          : 'rounded-[6px] text-(--text-muted) hover:text-(--text) hover:underline hover:decoration-(--underline) hover:decoration-2 hover:underline-offset-[5px]',
       )}
     >
-      {isActive && (
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-(--accent)"
-        />
-      )}
-      <Icon className="size-5 shrink-0" aria-hidden="true" />
+      <Icon className="size-[18px] shrink-0" aria-hidden="true" />
       {!collapsed && (
         <>
           <span className="truncate">{label}</span>
-          {isActive && index !== undefined && (
-            <span
-              aria-hidden="true"
-              className="ml-auto font-mono text-[11px] tracking-[0.08em] text-(--accent)"
-            >
-              {String(index).padStart(2, '0')}
-            </span>
+          {isActive && (
+            <TriangleMark
+              direction="left"
+              size={8}
+              className="ml-auto shrink-0 text-(--on-gold)"
+            />
           )}
         </>
       )}

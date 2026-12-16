@@ -17,7 +17,7 @@ export function ProvidersPanel() {
   return (
     <div className="mt-4">
       {deleteMutation.isError && (
-        <p role="alert" className="mb-3 text-sm text-(--accent)">
+        <p role="alert" className="mb-3 text-sm text-(--gold-text)">
           Could not delete the provider ({deleteMutation.error.message}). It may still be assigned
           to an agent.
         </p>
@@ -26,16 +26,16 @@ export function ProvidersPanel() {
       {providersQuery.isPending ? (
         <div className={GRID_CLASS} aria-busy="true">
           {[0, 1, 2, 3].map((index) => (
-            <Skeleton key={index} className="h-[150px] w-full bg-(--glass-bg)" />
+            <Skeleton key={index} className="h-[150px] w-full bg-(--secondary)" />
           ))}
         </div>
       ) : providersQuery.isError ? (
-        <p className="text-sm text-(--accent)">
+        <p className="text-sm text-(--gold-text)">
           Could not load providers ({providersQuery.error.message}). Is the backend running?
         </p>
       ) : providersQuery.data.length === 0 ? (
         <p className="text-sm text-(--text-muted)">
-          No providers yet. Use the + button above to add your first one.
+          No providers yet. Use Add provider above to add your first one.
         </p>
       ) : (
         <div className={GRID_CLASS}>
@@ -43,7 +43,12 @@ export function ProvidersPanel() {
             const result = testResults[provider.id]
             const testingThis = testMutation.isPending && testMutation.variables === provider.id
             return (
-              <GlassPanel key={provider.id} className="flex h-full flex-col gap-2" padding="sm">
+              <GlassPanel
+                key={provider.id}
+                variant="card"
+                className="flex h-full flex-col gap-2"
+                padding="sm"
+              >
                 <div className="min-w-0">
                   <p className="truncate font-medium text-(--text)">
                     {provider.name}
@@ -54,7 +59,7 @@ export function ProvidersPanel() {
                   <p className="truncate font-mono text-xs text-(--text-muted)">
                     {provider.default_model}
                   </p>
-                  <p className="truncate font-mono text-[11px] text-(--text-faint)">
+                  <p className="truncate font-mono text-[11px] text-(--text-muted)">
                     {provider.base_url}
                   </p>
                   <p className="mt-1 font-mono text-xs text-(--text-muted)">
@@ -65,7 +70,7 @@ export function ProvidersPanel() {
                 <div className="mt-auto flex items-center gap-2 pt-1">
                   <Button
                     type="button"
-                    variant="glass"
+                    variant="secondary"
                     size="sm"
                     className="flex-1"
                     disabled={testMutation.isPending}
@@ -82,7 +87,7 @@ export function ProvidersPanel() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-10 shrink-0 rounded-xl text-(--accent)"
+                    className="shrink-0"
                     aria-label={`Delete ${provider.name}`}
                     disabled={deleteMutation.isPending}
                     onClick={() => deleteMutation.mutate(provider.id)}
@@ -93,9 +98,9 @@ export function ProvidersPanel() {
 
                 {result &&
                   (result.ok ? (
-                    <p className="text-xs text-(--accent)">Connected in {result.latency_ms}ms</p>
+                    <p className="text-xs text-(--gold-text)">Connected in {result.latency_ms}ms</p>
                   ) : (
-                    <p className="text-xs text-(--accent)">Failed: {result.error}</p>
+                    <p className="text-xs text-(--gold-text)">Failed: {result.error}</p>
                   ))}
               </GlassPanel>
             )

@@ -29,7 +29,7 @@ describe('AgentAvatar (AI core)', () => {
 })
 
 describe('AgentInfoLink', () => {
-  it('renders the greeting title, message, core and name caption in one wrapper', () => {
+  it('renders the greeting title, message, core and NEURO chip in one wrapper', () => {
     render(
       <AgentInfoLink
         title="Good night."
@@ -39,7 +39,7 @@ describe('AgentInfoLink', () => {
     )
 
     expect(screen.queryByText(/INFOLINK/)).not.toBeInTheDocument()
-    expect(screen.getByText('Neuro')).toBeInTheDocument()
+    expect(screen.getByText('NEURO')).toBeInTheDocument()
     expect(screen.getByText('Good night.')).toBeInTheDocument()
     // Screen-reader copy plus the visible transcript render the same text.
     expect(screen.getAllByText('You have one call tomorrow at 10:00.')).toHaveLength(2)

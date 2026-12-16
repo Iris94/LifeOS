@@ -13,6 +13,7 @@ const NeuralBackground = lazy(() =>
 import { useBriefingQuery, useChatMutation } from '@/features/dashboard/api'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
+import { stripEmoji } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { AppHeader } from './AppHeader'
 import { CONTENT_CONTAINER_CLASS } from './container'
@@ -91,12 +92,12 @@ export function AppShell() {
               {showToast && agentMessage && (
                 <div
                   role="status"
-                  className="mb-2.5 flex items-start gap-2.5 rounded-(--radius-chat) border border-(--glass-border) bg-(--glass-bg-strong) p-3.5 text-sm text-(--text) shadow-[var(--shadow-raised)]"
+                  className="mb-2.5 flex items-start gap-2.5 rounded-[12px] border border-(--edge) bg-(--surface-pop) p-3.5 text-sm text-(--text) shadow-[var(--highlight),var(--shadow-pop)]"
                 >
-                  <Bot className="mt-0.5 size-4 shrink-0 text-(--accent)" aria-hidden="true" />
+                  <Bot className="mt-0.5 size-4 shrink-0 text-(--gold-text)" aria-hidden="true" />
                   <p className="flex-1 leading-snug">
                     <span className="font-semibold">Neuro: </span>
-                    {agentMessage}
+                    {stripEmoji(agentMessage)}
                   </p>
                   <Button
                     type="button"

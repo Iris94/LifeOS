@@ -50,7 +50,7 @@ function ThemeToggle({ className }: { className?: string }) {
       role="group"
       aria-label="Theme phase"
       className={cn(
-        'flex shrink-0 gap-1 rounded-(--radius-nav) border border-(--glass-border) bg-(--glass-bg-strong) p-1',
+        'cut-sm flex shrink-0 gap-1 bg-(--secondary) p-1 shadow-[var(--highlight)]',
         className,
       )}
     >
@@ -79,13 +79,13 @@ function ThemeToggle({ className }: { className?: string }) {
 /**
  * Settings route. No big page <h1> (permanent rule: the active sidebar
  * item already shows where the user is) — the content lives in the
- * shared PageContainer with mono section labels instead.
+ * shared PageContainer with Saira section labels instead.
  */
 export function SettingsPage() {
   return (
     <PageContainer>
-      <div className="flex items-center gap-3">
-        <h2 className="font-mono text-[11px] font-semibold tracking-[0.18em] text-(--text-muted)">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="section-label">
           AI PROVIDERS
         </h2>
         <AddProviderDialog />

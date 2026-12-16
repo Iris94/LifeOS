@@ -45,11 +45,11 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
       <Tooltip delayDuration={0}>
         <TooltipTrigger asChild>
           <div className="flex flex-col items-center gap-1">
-            <Clock className="size-4 text-(--accent)" aria-hidden="true" />
+            <Clock className="size-4 text-(--gold-text)" aria-hidden="true" />
             <time
               dateTime={now.toISOString()}
               aria-label={fullLabel}
-              className="text-center font-mono text-[13px] leading-tight font-semibold text-(--text) tabular-nums"
+              className="text-center font-heading text-[13px] leading-tight font-semibold text-(--text) tabular-nums"
             >
               <span className="block">{hours}</span>
               <span className="block">{minutes}</span>
@@ -66,11 +66,11 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
       <time
         dateTime={now.toISOString()}
         aria-label={fullLabel}
-        className="block font-mono text-xl leading-tight font-bold text-(--text) tabular-nums"
+        className="block font-heading text-[22px] leading-tight font-semibold text-(--text) tabular-nums"
       >
         {time}
       </time>
-      <p className="truncate font-mono text-xs tracking-[0.08em] text-(--text-faint)">
+      <p className="text-xs leading-snug text-(--text-muted)">
         {formatLongDate(now)}
       </p>
     </div>

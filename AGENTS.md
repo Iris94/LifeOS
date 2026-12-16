@@ -22,13 +22,24 @@
   big `<h1>` page title — the active sidebar item already shows where the
   user is. Every secondary route uses the reusable `PageContainer`
   wrapper (100% width, `h-full` remaining height above the ChatDock with
-  internal `overflow-y-auto` scroll, `rounded-2xl`, 1px border in
-  `var(--accent)` at 25% opacity, `--surface-firm` background). Dashboard
-  cards (`--glass-bg`) stay at higher opacity for readability.
-- Performance policy: no blurred/animated background blobs anywhere
-  (translucent solid tokens instead). Single exception: the firm HUD
-  surfaces (sidebar, InfoLink header, chat dialog) intentionally use
-  `backdrop-blur-md` over `--surface-firm` — do not "fix" those back.
+  internal `overflow-y-auto` scroll, `GlassPanel` `wrap` variant:
+  `--surface-wrap` gradient, 14px radius, 1px `--edge` border, no shadow).
+  Dashboard cards use the `card` variant (`--surface-card` gradient) so
+  they stay readable over the background.
+- Visual design is "Graphite & Gold" (tokens in
+  `frontend/src/styles/index.css`): interactive states (hover, active,
+  selected, focus) are always SOLID tokens — never translucent gold or
+  opacity variants; translucency lives only in surface tokens and the
+  dialog overlay. Gold means state or action. All surfaces go through
+  `GlassPanel` variants (`wrap`/`card`/`side`/`pop`); chamfered small
+  elements use `.cut-sm`; the triangle motif is the single
+  `TriangleMark` component. `AgentAvatar` is never restyled — only its
+  container may change.
+- Performance policy: no blurred/animated background blobs anywhere; the
+  background is the static `--bg` gradient plus the neural network.
+  Exception: the HUD surfaces (sidebar, agent header box, chat composer)
+  intentionally use `backdrop-blur-md` over their translucent gradient
+  surfaces — do not "fix" those back. Wrap/card/pop surfaces use no blur.
 
 ## Local setup — two laptops (Linux here, Windows there)
 

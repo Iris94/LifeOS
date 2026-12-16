@@ -1,83 +1,186 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/sora';
+@import '@fontsource-variable/saira';
+@import '@fontsource-variable/inter';
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Registered custom properties so the whole theme transitions smoothly
- * when the phase flips (day <-> night). Initial values are the night palette.
+ * Registered custom properties so the palette transitions smoothly when
+ * the phase flips (day <-> night). Initial values are the night palette.
+ * Gradient/shadow surface tokens use the universal syntax: they swap
+ * instantly at the flip while the colours around them crossfade.
  */
 @property --bg-1 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #0a0a0b;
+  initial-value: #0b0c0e;
 }
 @property --bg-2 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #212329;
-}
-@property --bg-wash-gold {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: rgba(207, 163, 85, 0.18);
-}
-@property --bg-wash-neutral {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: rgba(255, 255, 255, 0.06);
+  initial-value: #131518;
 }
 @property --accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: #cfa355;
+  initial-value: #b8914a;
 }
 @property --accent-fg {
   syntax: '<color>';
   inherits: true;
-  initial-value: #111214;
+  initial-value: #16171a;
 }
 @property --text {
   syntax: '<color>';
   inherits: true;
-  initial-value: #f4f4f5;
+  initial-value: #eceae5;
 }
 @property --text-muted {
   syntax: '<color>';
   inherits: true;
-  initial-value: #8e929b;
+  initial-value: #a3a09a;
+}
+@property --text-faint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #a3a09a;
 }
 @property --glass-bg {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(24, 25, 28, 0.88);
+  initial-value: #222429;
 }
 @property --glass-bg-strong {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(34, 36, 41, 0.92);
+  initial-value: #26282d;
 }
 @property --glass-border {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(39, 41, 46, 0.85);
+  initial-value: rgba(255, 255, 255, 0.06);
+}
+@property --surface-firm {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #26282d;
+}
+@property --gold-text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c9a14a;
+}
+@property --gold {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b8914a;
+}
+@property --gold-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c9a35c;
+}
+@property --on-gold {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #16171a;
+}
+@property --secondary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #25272b;
+}
+@property --secondary-hover {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2e3035;
+}
+@property --underline {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c9a14a;
+}
+@property --focus {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c9a14a;
+}
+@property --track {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2a2c30;
+}
+@property --field {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #141518;
+}
+@property --edge {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(255, 255, 255, 0.06);
+}
+@property --overlay {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(0, 0, 0, 0.55);
 }
 @property --net-line {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(255, 255, 255, 0.12);
+  initial-value: rgba(138, 143, 153, 0.35);
 }
 @property --net-node {
   syntax: '<color>';
   inherits: true;
-  initial-value: rgba(207, 163, 85, 0.5);
+  initial-value: #c9a14a;
+}
+@property --bg {
+  syntax: '*';
+  inherits: true;
+  initial-value: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
+}
+@property --surface-wrap {
+  syntax: '*';
+  inherits: true;
+  initial-value: linear-gradient(160deg, rgba(32, 34, 38, 0.4), rgba(14, 15, 17, 0.22));
+}
+@property --surface-side {
+  syntax: '*';
+  inherits: true;
+  initial-value: linear-gradient(180deg, rgba(30, 32, 36, 0.58), rgba(16, 17, 19, 0.46));
+}
+@property --surface-card {
+  syntax: '*';
+  inherits: true;
+  initial-value: linear-gradient(155deg, rgba(42, 44, 49, 0.8), rgba(24, 25, 28, 0.84));
+}
+@property --surface-pop {
+  syntax: '*';
+  inherits: true;
+  initial-value: linear-gradient(160deg, #26282d, #18191c);
+}
+@property --highlight {
+  syntax: '*';
+  inherits: true;
+  initial-value: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+@property --shadow-card {
+  syntax: '*';
+  inherits: true;
+  initial-value: 0 14px 34px rgba(0, 0, 0, 0.38);
+}
+@property --shadow-pop {
+  syntax: '*';
+  inherits: true;
+  initial-value: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Sora Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Saira Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -90,9 +193,9 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
-  /* shadcn "accent" surface (hover/skeleton) derives from the gold accent
-     at low opacity, so bg-accent stays a subtle wash in both themes. */
-  --color-accent: color-mix(in srgb, var(--accent) 16%, transparent);
+  /* shadcn "accent" surface (skeleton, muted hovers) is the solid
+     secondary surface now — states never use translucent gold. */
+  --color-accent: var(--secondary);
   --color-accent-foreground: var(--accent-foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
@@ -106,6 +209,12 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-gold: var(--gold);
+  --color-gold-hover: var(--gold-hover);
+  --color-gold-text: var(--gold-text);
+  --color-on-gold: var(--on-gold);
+  --color-track: var(--track);
+  --color-field: var(--field);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -117,94 +226,135 @@
 
 /* Shared tokens: radii and shadcn semantics mapped onto the phase tokens. */
 :root {
-  --radius-panel: 24px;
-  --radius-nav: 14px;
-  --radius-chat: 20px;
-  /* Firm HUD surface (sidebar, InfoLink header, chat dialog): --bg-1 at
-     ~91% opacity, nudged a touch toward --text so it sits slightly lighter
-     than the raw background. In Day this is a light smokey gray derived
-     from #E4E5E7; in Night a near-black derived from #0A0A0B. The network
-     behind the panels does not bleed through text and icons. */
-  --surface-firm: color-mix(in srgb, var(--bg-1) 88%, var(--text) 3%);
+  --radius-panel: 14px;
+  --radius-nav: 12px;
+  --radius-chat: 10px;
 
   --background: var(--bg-1);
   --foreground: var(--text);
   --card: var(--glass-bg);
   --card-foreground: var(--text);
-  --popover: var(--glass-bg);
+  --popover: var(--glass-bg-strong);
   --popover-foreground: var(--text);
-  --primary: var(--accent);
-  --primary-foreground: var(--accent-fg);
-  --secondary: var(--glass-bg-strong);
+  --primary: var(--gold);
+  --primary-foreground: var(--on-gold);
   --secondary-foreground: var(--text);
-  --muted: var(--glass-bg-strong);
+  --muted: var(--secondary);
   --muted-foreground: var(--text-muted);
-  --accent-foreground: var(--accent-fg);
-  --destructive: var(--accent);
-  --border: var(--glass-border);
-  --input: var(--glass-border);
-  --ring: var(--accent);
+  --accent-foreground: var(--on-gold);
+  --destructive: var(--gold-text);
+  --border: var(--edge);
+  --input: var(--edge);
+  --ring: var(--focus);
   --radius: 0.625rem;
   --sidebar: var(--glass-bg-strong);
   --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--accent);
-  --sidebar-primary-foreground: var(--accent-fg);
-  --sidebar-accent: var(--glass-bg);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: var(--on-gold);
+  --sidebar-accent: var(--secondary);
   --sidebar-accent-foreground: var(--text);
-  --sidebar-border: var(--glass-border);
-  --sidebar-ring: var(--accent);
+  --sidebar-border: var(--edge);
+  --sidebar-ring: var(--focus);
 }
 
 /*
- * Night palette (dark). Also the :root fallback before JS sets data-phase,
- * so first paint at night never flashes the light theme.
- * --text-faint intentionally mirrors --text-muted: this two-tone text
- * palette has no lighter tertiary tone that still passes contrast.
+ * Night palette (dark) — "Graphite & Gold". Also the :root fallback before
+ * JS sets data-phase, so first paint at night never flashes the light theme.
+ * Legacy aliases (--accent, --glass-*, --shadow-*) keep older components and
+ * the (untouched) AgentAvatar strokes working on the new palette.
  */
 :root,
 :root[data-phase='night'] {
   color-scheme: dark;
 
-  --bg-1: #0a0a0b;
-  --bg-2: #212329;
-  --bg-wash-gold: rgba(207, 163, 85, 0.18);
-  --bg-wash-neutral: rgba(255, 255, 255, 0.06);
-  --accent: #cfa355;
-  --accent-fg: #111214;
-  --text: #f4f4f5;
-  --text-muted: #8e929b;
+  --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
+  --surface-wrap: linear-gradient(160deg, rgba(32, 34, 38, 0.4), rgba(14, 15, 17, 0.22));
+  --surface-side: linear-gradient(180deg, rgba(30, 32, 36, 0.58), rgba(16, 17, 19, 0.46));
+  --surface-card: linear-gradient(155deg, rgba(42, 44, 49, 0.8), rgba(24, 25, 28, 0.84));
+  --surface-pop: linear-gradient(160deg, #26282d, #18191c);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --edge: rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.38);
+  --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --field: #141518;
+  --overlay: rgba(0, 0, 0, 0.55);
+
+  --text: #eceae5;
+  --text-muted: #a3a09a;
   --text-faint: var(--text-muted);
-  /* Translucent surfaces (solid spec colours at alpha) so the layered
-     background and neural network stay visible through panels. */
-  --glass-bg: rgba(24, 25, 28, 0.88);
-  --glass-bg-strong: rgba(34, 36, 41, 0.92);
-  --glass-border: rgba(39, 41, 46, 0.85);
-  --net-line: rgba(255, 255, 255, 0.12);
-  --net-node: rgba(207, 163, 85, 0.5);
-  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.35);
-  --shadow-raised: 0 18px 50px rgba(0, 0, 0, 0.45);
+  --gold-text: #c9a14a;
+
+  --gold: #b8914a;
+  --gold-hover: #c9a35c;
+  --on-gold: #16171a;
+  --secondary: #25272b;
+  --secondary-hover: #2e3035;
+  --underline: #c9a14a;
+  --focus: #c9a14a;
+  --track: #2a2c30;
+
+  --net-line: rgba(138, 143, 153, 0.35);
+  --net-node: #c9a14a;
+
+  /* Legacy aliases */
+  --bg-1: #0b0c0e;
+  --bg-2: #131518;
+  --accent: #b8914a;
+  --accent-fg: #16171a;
+  --glass-bg: #222429;
+  --glass-bg-strong: #26282d;
+  --glass-border: rgba(255, 255, 255, 0.06);
+  --surface-firm: #26282d;
+  --shadow-panel: 0 14px 34px rgba(0, 0, 0, 0.38);
+  --shadow-raised: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
-/* Day palette (light). */
+/* Day palette (light). Not white: cards are the lightest layer, the
+   background runs from platinum to mid grey. Gold text darkens to
+   #7a5c18 to keep >= 4.5:1 contrast on light surfaces. */
 :root[data-phase='day'] {
   color-scheme: light;
 
-  --bg-1: #e4e5e7;
-  --bg-2: #c6c8cc;
-  --bg-wash-gold: rgba(158, 116, 40, 0.14);
-  --bg-wash-neutral: rgba(255, 255, 255, 0.45);
-  --accent: #9e7428;
-  --accent-fg: #f5f6f7;
-  --text: #111214;
-  --text-muted: #5a5d64;
+  --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.2), transparent 65%), radial-gradient(900px 640px at 0% 110%, rgba(52, 58, 70, 0.2), transparent 62%), linear-gradient(165deg, #e7e7e5 0%, #d5d6d7 55%, #c4c6c9 100%);
+  --surface-wrap: linear-gradient(160deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.08));
+  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.55), rgba(220, 221, 222, 0.4));
+  --surface-card: linear-gradient(155deg, rgba(248, 248, 246, 0.86), rgba(224, 225, 225, 0.8));
+  --surface-pop: linear-gradient(160deg, #f2f2f0, #dfe0e0);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --edge: rgba(20, 22, 26, 0.08);
+  --shadow-card: 0 14px 34px rgba(30, 33, 40, 0.14);
+  --shadow-pop: 0 24px 60px rgba(30, 33, 40, 0.22);
+  --field: #f4f4f2;
+  --overlay: rgba(27, 29, 33, 0.35);
+
+  --text: #17181b;
+  --text-muted: #4e5157;
   --text-faint: var(--text-muted);
-  --glass-bg: rgba(245, 246, 247, 0.88);
-  --glass-bg-strong: rgba(234, 236, 239, 0.92);
-  --glass-border: rgba(208, 210, 214, 0.85);
-  --net-line: rgba(17, 18, 20, 0.14);
-  --net-node: rgba(158, 116, 40, 0.5);
-  --shadow-panel: 0 18px 50px rgba(17, 18, 20, 0.1);
-  --shadow-raised: 0 18px 50px rgba(17, 18, 20, 0.14);
+  --gold-text: #7a5c18;
+
+  --gold: #b8914a;
+  --gold-hover: #a8843f;
+  --on-gold: #16171a;
+  --secondary: #ededeb;
+  --secondary-hover: #e1e2e1;
+  --underline: #7a5c18;
+  --focus: #7a5c18;
+  --track: #cfd0d1;
+
+  --net-line: rgba(90, 96, 107, 0.35);
+  --net-node: #9a7426;
+
+  /* Legacy aliases */
+  --bg-1: #e7e7e5;
+  --bg-2: #d5d6d7;
+  --accent: #b8914a;
+  --accent-fg: #16171a;
+  --glass-bg: #ededeb;
+  --glass-bg-strong: #f2f2f0;
+  --glass-border: rgba(20, 22, 26, 0.08);
+  --surface-firm: #f2f2f0;
+  --shadow-panel: 0 14px 34px rgba(30, 33, 40, 0.14);
+  --shadow-raised: 0 24px 60px rgba(30, 33, 40, 0.22);
 }
 
 /*
@@ -255,6 +405,27 @@
   }
 }
 
+@layer utilities {
+  /* Chamfered corners for small elements (buttons, chips, active nav item,
+     NEURO chip). clip-path cuts box-shadow, so chamfered elements use only
+     the inset --highlight, never an outer shadow. */
+  .cut-sm {
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+}
+
+@layer components {
+  /* Section label inside cards and nav groups: Saira, tracked uppercase. */
+  .section-label {
+    font-family: var(--font-heading);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -267,12 +438,24 @@
     transition:
       --bg-1 2s ease,
       --bg-2 2s ease,
-      --bg-wash-gold 2s ease,
-      --bg-wash-neutral 2s ease,
       --accent 2s ease,
       --accent-fg 2s ease,
       --text 2s ease,
       --text-muted 2s ease,
+      --text-faint 2s ease,
+      --gold-text 2s ease,
+      --gold 2s ease,
+      --gold-hover 2s ease,
+      --on-gold 2s ease,
+      --secondary 2s ease,
+      --secondary-hover 2s ease,
+      --underline 2s ease,
+      --focus 2s ease,
+      --track 2s ease,
+      --field 2s ease,
+      --edge 2s ease,
+      --overlay 2s ease,
+      --surface-firm 2s ease,
       --glass-bg 2s ease,
       --glass-bg-strong 2s ease,
       --glass-border 2s ease,
@@ -287,7 +470,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }

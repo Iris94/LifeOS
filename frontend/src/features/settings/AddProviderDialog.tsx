@@ -52,14 +52,9 @@ export function AddProviderDialog() {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="glass"
-          size="icon"
-          className="size-10 rounded-xl"
-          aria-label="Add AI provider"
-        >
+        <Button type="button" variant="primary" aria-label="Add AI provider">
           <Plus />
+          Add provider
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -73,7 +68,7 @@ export function AddProviderDialog() {
           </DialogHeader>
 
           <div className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
               Name
               <Input
                 value={form.name}
@@ -82,7 +77,7 @@ export function AddProviderDialog() {
                 autoComplete="off"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
               Base URL
               <Input
                 value={form.base_url}
@@ -91,7 +86,7 @@ export function AddProviderDialog() {
                 autoComplete="off"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
               API key
               <Input
                 type="password"
@@ -101,7 +96,7 @@ export function AddProviderDialog() {
                 autoComplete="off"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm text-(--text-muted)">
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
               Default model
               <Input
                 value={form.default_model}
@@ -113,7 +108,7 @@ export function AddProviderDialog() {
           </div>
 
           {createMutation.isError && (
-            <p role="alert" className="text-sm text-(--accent)">
+            <p role="alert" className="text-sm text-(--gold-text)">
               Could not add the provider ({createMutation.error.message}). Check the details and try
               again.
             </p>

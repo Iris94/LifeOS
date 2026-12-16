@@ -26,7 +26,7 @@ export function MobileNav({ groups }: MobileNavProps) {
     <div className="md:hidden">
       <Button
         type="button"
-        variant="glass"
+        variant="icon"
         size="icon"
         aria-label="Open navigation"
         aria-expanded={open}
@@ -37,14 +37,17 @@ export function MobileNav({ groups }: MobileNavProps) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="left"
-          className="w-70 border-(--glass-border) bg-(--glass-bg-strong) text-(--text)"
+          className="w-70 border-(--edge) bg-(--surface-pop) text-(--text) shadow-[var(--highlight),var(--shadow-pop)]"
         >
           <SheetHeader>
-            <SheetTitle className="text-left text-lg font-bold text-(--text)">Life OS</SheetTitle>
+            <SheetTitle className="text-left font-heading text-[17px] font-semibold tracking-[0.24em] text-(--text) uppercase">
+              Life OS
+            </SheetTitle>
           </SheetHeader>
           <nav aria-label="Main" className="flex flex-col gap-4 px-4 pb-6">
             {groups.map((group) => (
               <div key={group.title}>
+                <div className="section-label px-3 pb-2">{group.title}</div>
                 <div className="flex flex-col gap-1">
                   {group.items.map((item) => (
                     <NavItem key={item.to} {...item} onClick={close} />
@@ -55,7 +58,7 @@ export function MobileNav({ groups }: MobileNavProps) {
 
             {/* Settings icon + clock, mirroring the desktop sidebar footer. */}
             <div>
-              <Separator className="mx-1 mb-3 bg-(--glass-border)" />
+              <Separator className="mx-1 mb-3 bg-(--edge)" />
               <div className="flex items-center gap-2 px-3">
                 <NavLink
                   to={SETTINGS_NAV_ITEM.to}
@@ -63,14 +66,14 @@ export function MobileNav({ groups }: MobileNavProps) {
                   onClick={close}
                   className={({ isActive }) =>
                     cn(
-                      'flex size-11 shrink-0 items-center justify-center rounded-(--radius-nav) transition-colors',
+                      'flex size-11 shrink-0 items-center justify-center transition-colors duration-150',
                       isActive
-                        ? 'bg-(--accent)/12 text-(--accent)'
-                        : 'text-(--text-muted) hover:bg-(--glass-bg) hover:text-(--text)',
+                        ? 'cut-sm bg-(--gold) text-(--on-gold)'
+                        : 'text-(--text-muted) hover:bg-(--secondary-hover) hover:text-(--text)',
                     )
                   }
                 >
-                  <SettingsGlyph className="size-5" aria-hidden="true" />
+                  <SettingsGlyph className="size-[18px]" aria-hidden="true" />
                 </NavLink>
                 <SidebarClock />
               </div>

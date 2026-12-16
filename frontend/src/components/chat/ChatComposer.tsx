@@ -1,5 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react'
-import { Loader2, Mic, SendHorizontal } from 'lucide-react'
+import { Loader2, Mic } from 'lucide-react'
+import { TriangleMark } from '@/components/brand/TriangleMark'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
@@ -84,9 +85,9 @@ export function ChatComposer({
       )}
       <form onSubmit={handleSubmit}>
         <GlassPanel
-          variant="strong"
+          variant="card"
           padding="sm"
-          className="flex items-center gap-2 rounded-(--radius-chat) p-2.5"
+          className="flex items-center gap-2 p-2 pl-[18px] backdrop-blur-md"
         >
           <label htmlFor={inputId} className="sr-only">
             Message to {agentName}
@@ -105,7 +106,7 @@ export function ChatComposer({
             autoFocus={autoFocus}
             rows={1}
             aria-label={`Message to ${agentName}`}
-            className="max-h-30 flex-1 resize-none overflow-y-auto rounded-[14px] border-0 bg-transparent px-2.5 py-2 shadow-none placeholder:text-(--text-faint) focus-visible:bg-transparent focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-30 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-2.5 py-2 shadow-none placeholder:text-(--text-muted) focus-visible:bg-transparent focus-visible:ring-0"
           />
           {onVoice && (
             <Button
@@ -125,12 +126,12 @@ export function ChatComposer({
             size="icon"
             disabled={disabled || isSending || text.trim().length === 0}
             aria-label="Send message"
-            className="shrink-0"
+            className="h-11 w-[46px] shrink-0"
           >
             {isSending && !reducedMotion ? (
               <Loader2 className="animate-spin" aria-hidden="true" />
             ) : (
-              <SendHorizontal aria-hidden="true" />
+              <TriangleMark size={14} className="text-(--on-gold)" />
             )}
           </Button>
         </GlassPanel>
