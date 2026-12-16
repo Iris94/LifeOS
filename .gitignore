@@ -15,8 +15,18 @@ npm-debug.log*
 
 # OS and editors
 .DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
 .vscode/
 .idea/
+
+# Python artifacts (also in backend/.gitignore; kept at root so runs
+# from the repo root on either OS stay clean)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # OpenChamber tooling output (screenshots, session data)
 .openchamber/

@@ -1,0 +1,12 @@
+# Cross-platform line endings: LF in the repo and working tree on both
+# Windows (Git for Windows defaults to core.autocrlf=true) and Linux.
+* text=auto eol=lf
+
+# Tracked binaries (frontend icons) must never be EOL-normalised.
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.woff binary
+*.woff2 binary
