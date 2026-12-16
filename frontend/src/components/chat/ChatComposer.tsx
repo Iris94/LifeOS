@@ -1,9 +1,8 @@
 import { useCallback, useId, useRef, useState } from 'react'
-import { Loader2, Mic } from 'lucide-react'
+import { Mic } from 'lucide-react'
 import { TriangleMark } from '@/components/brand/TriangleMark'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { cn } from '@/lib/utils'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { SuggestionChips } from './SuggestionChips'
@@ -37,7 +36,6 @@ export function ChatComposer({
   const [text, setText] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const inputId = useId()
-  const reducedMotion = useReducedMotion()
 
   const autoResize = useCallback(() => {
     const textarea = textareaRef.current
@@ -87,7 +85,15 @@ export function ChatComposer({
         <GlassPanel
           variant="card"
           padding="sm"
-          className="flex items-center gap-2 p-2 pl-[18px] backdrop-blur-md"
+          className={cn(
+            'flex items-center gap-2 p-2 pl-[18px] backdrop-blur-md',
+            // The desktop dock floats over the content: faded until it is used.
+            // Opacity sits on the panel itself, a faded parent would turn off
+            // its backdrop blur.
+            variant === 'dock' &&
+              'transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none',
+            variant === 'dock' && !isSending && text.length === 0 && 'lg:opacity-60',
+          )}
         >
           <label htmlFor={inputId} className="sr-only">
             Message to {agentName}
@@ -105,8 +111,10 @@ export function ChatComposer({
             disabled={disabled || isSending}
             autoFocus={autoFocus}
             rows={1}
+            spellCheck={false}
+            autoCorrect="off"
             aria-label={`Message to ${agentName}`}
-            className="max-h-30 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-2.5 py-2 shadow-none placeholder:text-(--text-muted) focus-visible:bg-transparent focus-visible:ring-0"
+            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-(--gold) lg:not-focus:placeholder:text-(--text-muted)"
           />
           {onVoice && (
             <Button
@@ -128,11 +136,7 @@ export function ChatComposer({
             aria-label="Send message"
             className="h-11 w-[46px] shrink-0"
           >
-            {isSending && !reducedMotion ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : (
-              <TriangleMark size={14} className="text-(--on-gold)" />
-            )}
+            <TriangleMark size={14} className="text-(--on-gold)" />
           </Button>
         </GlassPanel>
       </form>

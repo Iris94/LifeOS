@@ -57,6 +57,20 @@ def test_update_rotates_key_only_when_provided(client, fake_session):
     assert decrypt_api_key(stored.api_key_encrypted) == "sk-rotated"
 
 
+def test_pasted_whitespace_around_the_key_is_removed(client, fake_session):
+    created = client.post(
+        "/api/providers", json={**CREATE_PAYLOAD, "api_key": " sk-live-secret\n"}
+    ).json()
+    stored: AiProvider = fake_session.store[AiProvider][0]
+    assert decrypt_api_key(stored.api_key_encrypted) == "sk-live-secret"
+
+    client.patch(f"/api/providers/{created['id']}", json={"api_key": "sk-rotated "})
+    assert decrypt_api_key(stored.api_key_encrypted) == "sk-rotated"
+
+    blank = client.patch(f"/api/providers/{created['id']}", json={"api_key": "  "})
+    assert blank.status_code == 422
+
+
 def test_delete_blocked_while_assigned_then_succeeds(client, fake_session):
     created = client.post("/api/providers", json=CREATE_PAYLOAD).json()
     provider_id = created["id"]

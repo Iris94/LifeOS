@@ -17,6 +17,7 @@ describe('SidebarClock', () => {
     render(<SidebarClock />)
 
     expect(screen.getByText('23:45:12')).toBeInTheDocument()
+    expect(screen.getByText('Tue, 15 Dec')).toBeInTheDocument()
     expect(screen.getByText('Tuesday, 15 December')).toBeInTheDocument()
   })
 

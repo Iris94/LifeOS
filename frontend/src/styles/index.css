@@ -90,12 +90,12 @@
 @property --secondary {
   syntax: '<color>';
   inherits: true;
-  initial-value: #25272b;
+  initial-value: #31343a;
 }
 @property --secondary-hover {
   syntax: '<color>';
   inherits: true;
-  initial-value: #2e3035;
+  initial-value: #3d4047;
 }
 @property --underline {
   syntax: '<color>';
@@ -110,12 +110,18 @@
 @property --track {
   syntax: '<color>';
   inherits: true;
-  initial-value: #2a2c30;
+  initial-value: #35383e;
 }
 @property --field {
   syntax: '<color>';
   inherits: true;
   initial-value: #141518;
+}
+
+@property --placeholder {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #4c4f57;
 }
 @property --edge {
   syntax: '<color>';
@@ -145,12 +151,12 @@
 @property --surface-wrap {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(160deg, rgba(34, 36, 40, 0.82), rgba(15, 16, 18, 0.68));
+  initial-value: linear-gradient(160deg, rgba(34, 36, 40, 0.7), rgba(15, 16, 18, 0.6));
 }
 @property --surface-side {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(180deg, rgba(32, 34, 38, 0.8), rgba(17, 18, 20, 0.68));
+  initial-value: linear-gradient(180deg, rgba(32, 34, 38, 0.7), rgba(17, 18, 20, 0.6));
 }
 @property --surface-card {
   syntax: '*';
@@ -268,15 +274,17 @@
   color-scheme: dark;
 
   --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(34, 36, 40, 0.82), rgba(15, 16, 18, 0.68));
-  --surface-side: linear-gradient(180deg, rgba(32, 34, 38, 0.8), rgba(17, 18, 20, 0.68));
+  --surface-wrap: linear-gradient(160deg, rgba(34, 36, 40, 0.7), rgba(15, 16, 18, 0.6));
+  --surface-side: linear-gradient(180deg, rgba(32, 34, 38, 0.7), rgba(17, 18, 20, 0.6));
   --surface-card: linear-gradient(155deg, rgba(44, 46, 51, 0.92), rgba(26, 27, 30, 0.94));
   --surface-pop: linear-gradient(160deg, #26282d, #18191c);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --edge: rgba(255, 255, 255, 0.06);
+  --rule: rgba(255, 255, 255, 0.1);
   --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.38);
   --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
   --field: #141518;
+  --placeholder: #4c4f57;
   --overlay: rgba(0, 0, 0, 0.55);
 
   --text: #eceae5;
@@ -287,14 +295,23 @@
   --gold: #b8914a;
   --gold-hover: #c9a35c;
   --on-gold: #16171a;
-  --secondary: #25272b;
-  --secondary-hover: #2e3035;
+  --secondary: #31343a;
+  --secondary-hover: #3d4047;
+  /* Secondary button: always the opposite of the theme. */
+  --btn-2: #cbc9c3;
+  --btn-2-hover: #e0ded8;
+  --on-btn-2: #16171a;
+  --btn-2-off: #55575c;
+  --on-btn-2-off: #b9b7b2;
   --underline: #c9a14a;
   --focus: #c9a14a;
-  --track: #2a2c30;
+  --track: #35383e;
 
   --net-line: rgba(138, 143, 153, 0.26);
   --net-node: #c9a14a;
+
+  /* Agent avatar: outer ring and ticks (the rest is --gold). */
+  --core-ring: #a3a09a;
 
   /* Legacy aliases */
   --bg-1: #0b0c0e;
@@ -309,45 +326,58 @@
   --shadow-raised: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
-/* Day palette (light). Not white: cards are the lightest layer, the
-   background runs from platinum to mid grey. Gold text darkens to
-   #7a5c18 to keep >= 4.5:1 contrast on light surfaces. */
+/* Day palette (light). Not white: the background falls from warm platinum to
+   mid grey, and every surface layer runs light to grey as well, so panels
+   read as layers. Gold text darkens to #654a0e to keep >= 4.5:1 contrast;
+   one solid --gold for buttons, logo and avatar, deeper and more saturated
+   than at night so it neither fades nor turns to bronze on grey. */
 :root[data-phase='day'] {
   color-scheme: light;
 
-  --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.2), transparent 65%), radial-gradient(900px 640px at 0% 110%, rgba(52, 58, 70, 0.2), transparent 62%), linear-gradient(165deg, #e7e7e5 0%, #d5d6d7 55%, #c4c6c9 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(244, 245, 243, 0.78), rgba(219, 220, 221, 0.62));
-  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.84), rgba(224, 225, 226, 0.7));
-  --surface-card: linear-gradient(155deg, rgba(250, 250, 248, 0.94), rgba(232, 233, 233, 0.9));
-  --surface-pop: linear-gradient(160deg, #f2f2f0, #dfe0e0);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --edge: rgba(20, 22, 26, 0.08);
-  --shadow-card: 0 14px 34px rgba(30, 33, 40, 0.14);
-  --shadow-pop: 0 24px 60px rgba(30, 33, 40, 0.22);
-  --field: #f4f4f2;
+  --bg: radial-gradient(1000px 560px at 88% -8%, rgba(206, 160, 62, 0.28), transparent 65%), radial-gradient(1100px 760px at 0% 110%, rgba(44, 50, 62, 0.3), transparent 64%), linear-gradient(165deg, #f0eeea 0%, #d2d4d7 46%, #adb2b8 100%);
+  --surface-wrap: linear-gradient(160deg, rgba(250, 250, 248, 0.66), rgba(214, 217, 221, 0.62));
+  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.7), rgba(212, 215, 219, 0.66));
+  --surface-card: linear-gradient(155deg, rgba(255, 255, 253, 0.97), rgba(227, 229, 231, 0.95));
+  --surface-pop: linear-gradient(160deg, #fcfcfa, #e2e4e6);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --edge: rgba(20, 22, 26, 0.07);
+  --rule: rgba(20, 22, 26, 0.2);
+  --shadow-card: 0 14px 34px rgba(30, 33, 40, 0.2);
+  --shadow-pop: 0 24px 60px rgba(30, 33, 40, 0.3);
+  --field: #fafaf8;
+  --placeholder: #b3b6bb;
   --overlay: rgba(27, 29, 33, 0.35);
 
   --text: #17181b;
-  --text-muted: #4e5157;
+  --text-muted: #3f4248;
   --text-faint: var(--text-muted);
-  --gold-text: #7a5c18;
+  --gold-text: #654a0e;
 
-  --gold: #b8914a;
-  --gold-hover: #a8843f;
+  --gold: #ad7b14;
+  --gold-hover: #c48f24;
   --on-gold: #16171a;
-  --secondary: #ededeb;
-  --secondary-hover: #e1e2e1;
-  --underline: #7a5c18;
-  --focus: #7a5c18;
-  --track: #cfd0d1;
+  --secondary: #d2d5d9;
+  --secondary-hover: #c1c5ca;
+  /* Secondary button: always the opposite of the theme. */
+  --btn-2: #2b2e33;
+  --btn-2-hover: #3d4148;
+  --on-btn-2: #f2f1ee;
+  --btn-2-off: #7a7e85;
+  --on-btn-2-off: #f2f1ee;
+  --underline: #654a0e;
+  --focus: #654a0e;
+  --track: #bfc2c6;
 
-  --net-line: rgba(90, 96, 107, 0.2);
-  --net-node: #9a7426;
+  --net-line: rgba(70, 76, 88, 0.26);
+  --net-node: #ad7b14;
+
+  /* Agent avatar: outer ring and ticks (the rest is --gold). */
+  --core-ring: #17181b;
 
   /* Legacy aliases */
-  --bg-1: #e7e7e5;
-  --bg-2: #d5d6d7;
-  --accent: #b8914a;
+  --bg-1: #f0eeea;
+  --bg-2: #d2d4d7;
+  --accent: #ad7b14;
   --accent-fg: #16171a;
   --glass-bg: #ededeb;
   --glass-bg-strong: #f2f2f0;
@@ -397,7 +427,38 @@
     transform: scaleY(1);
   }
 }
+
+/* CoreLoader: a signal runs around the hexagon, nodes light as it passes. */
+.core-loader-signal {
+  stroke-dasharray: 34 110;
+  animation: core-loader-signal 1.8s linear infinite;
+}
+.core-loader-node {
+  animation: core-loader-node 1.8s linear infinite;
+}
+@keyframes core-loader-signal {
+  from {
+    stroke-dashoffset: 34;
+  }
+  to {
+    stroke-dashoffset: -110;
+  }
+}
+@keyframes core-loader-node {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  60%,
+  92% {
+    opacity: 0.2;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .core-loader-signal,
+  .core-loader-node {
+    animation: none;
+  }
   .ai-core-ring-outer,
   .ai-core-ring-inner,
   .ai-core-bar-active {
@@ -415,6 +476,71 @@
 }
 
 @layer components {
+  /* Divider between page sections: <hr className="rule-fade" />. Barely
+     visible, fades out at both ends; its colour follows the theme. */
+  .rule-fade {
+    height: 1px;
+    border: 0;
+    background: linear-gradient(90deg, transparent, var(--rule) 20%, var(--rule) 80%, transparent);
+  }
+
+  /* Form fields: every input, select and textarea wears .field, its label
+     .field-label (text above, field below). Underline field with no box; the
+     line turns into a 2px gold one on focus. Utilities can still override. */
+  .field {
+    width: 100%;
+    min-width: 0;
+    height: 2.5rem;
+    padding-inline: 0.75rem;
+    border: 0 solid var(--edge);
+    border-bottom-width: 1px;
+    border-radius: 0;
+    background-color: var(--field);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--text);
+    outline: none;
+    transition: border-color 150ms ease;
+  }
+
+  .field:focus-visible {
+    border-bottom-width: 2px;
+    border-color: var(--gold);
+    outline: none;
+  }
+
+  .field:disabled {
+    cursor: not-allowed;
+    color: var(--text-muted);
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: var(--gold-text);
+  }
+
+  /* An example, not a value: barely visible so it never reads as typed text. */
+  .field::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+  }
+
+  textarea.field {
+    height: auto;
+    min-height: 4rem;
+    padding-block: 0.5rem;
+    field-sizing: content;
+  }
+
+  .field-label {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.375rem;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
   /* Section label inside cards and nav groups: Saira, tracked uppercase. */
   .section-label {
     font-family: var(--font-heading);
@@ -424,11 +550,25 @@
     text-transform: uppercase;
     color: var(--text-muted);
   }
+
+  /* Workout card grid: never more than 4 in a row; at 15rem per card it
+     steps down to 3, 2, then 1 on its own, with no media queries. */
+  .card-grid-4 {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, max(15rem, (100% - 3rem) / 4)), 1fr)
+    );
+  }
 }
 
 @layer base {
   * {
     @apply border-border;
+    /* Thin, theme-coloured scrollbars instead of the system ones. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--track) transparent;
   }
 
   html {
@@ -453,6 +593,7 @@
       --focus 2s ease,
       --track 2s ease,
       --field 2s ease,
+      --placeholder 2s ease,
       --edge 2s ease,
       --overlay 2s ease,
       --surface-firm 2s ease,

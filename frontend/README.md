@@ -1,6 +1,6 @@
 # Life OS — Frontend
 
-App shell built section by section: sidebar (Overview, Health, Settings icon
+App shell built section by section: sidebar (Overview, Body, Settings icon
 
 - clock at the bottom), Neuro header placeholder, chat dock, neural-network
   background and blank section pages. All data comes from MSW mocks — there is

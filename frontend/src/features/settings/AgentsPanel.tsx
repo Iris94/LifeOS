@@ -1,98 +1,120 @@
 import { useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageSection } from '@/components/layout/PageSection'
+import { Card } from '@/components/widgets/Card'
+import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
-import { useAgentsQuery, useProvidersQuery, useUpdateAgentMutation } from './api'
-import type { Agent, Provider } from './schemas'
+import { AGENT_GRID_CLASS } from './card-grid'
+import {
+  useAgentsQuery,
+  useDeleteAgentMutation,
+  useDomainsQuery,
+  useProvidersQuery,
+} from './api'
+import { AgentForm } from './AgentForm'
+import type { Agent, DomainOption, Provider } from './schemas'
 
-function AgentCard({ agent, providers }: { agent: Agent; providers: Provider[] }) {
-  const updateMutation = useUpdateAgentMutation()
-  const [modelOverride, setModelOverride] = useState(agent.model_override ?? '')
-  const modelChanged = modelOverride.trim() !== (agent.model_override ?? '')
+function isNeuro(agent: Agent): boolean {
+  return agent.role === 'orchestrator' || agent.slug === 'neuro'
+}
+
+interface AgentCardProps {
+  agent: Agent
+  providers: Provider[]
+  domains: DomainOption[]
+  deletePending: boolean
+  onDelete: (slug: string) => void
+  onEdit: (slug: string) => void
+}
+
+function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit }: AgentCardProps) {
+  const provider = providers.find((entry) => entry.id === agent.provider_id)
+  const domainLabel =
+    agent.domain !== null
+      ? (domains.find((entry) => entry.key === agent.domain)?.label ?? agent.domain)
+      : null
 
   return (
-    <GlassPanel variant="card" className="flex h-full flex-col gap-3" padding="sm">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="truncate font-medium text-(--text)">{agent.name}</p>
-        <p className="shrink-0 font-mono text-[11px] text-(--text-muted)">{agent.slug}</p>
-      </div>
-      <p className="truncate font-mono text-[11px] text-(--text-muted)" title={agent.md_spec_path}>
-        {agent.md_spec_path} • {agent.role}
+    <Card
+      title={agent.name}
+      badge={
+        <span className="flex shrink-0 items-center gap-2">
+          {domainLabel && (
+            <span className="cut-sm bg-(--secondary) px-2 py-0.5 font-mono text-[11px] text-(--text)">
+              {domainLabel}
+            </span>
+          )}
+          <span className="font-mono text-[11px] text-(--text-muted)">{agent.slug}</span>
+        </span>
+      }
+      lines={[
+        agent.md_spec_path ? `${agent.md_spec_path} • ${agent.role}` : agent.role,
+      ]}
+      className="@container"
+      footer={
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="-ml-2 shrink-0"
+            aria-label={`Edit ${agent.name}`}
+            onClick={() => onEdit(agent.slug)}
+          >
+            <Pencil />
+          </Button>
+          {!isNeuro(agent) && (
+            <ConfirmButton
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label={`Delete ${agent.name}`}
+              confirmLabel="Delete agent and its reports?"
+              disabled={deletePending}
+              onConfirm={() => onDelete(agent.slug)}
+            >
+              <Trash2 />
+            </ConfirmButton>
+          )}
+        </div>
+      }
+    >
+      <p className="truncate text-sm text-(--text-muted)">
+        {provider
+          ? `${provider.name} — ${agent.model_override ?? provider.default_model}`
+          : 'No provider assigned'}
       </p>
-
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
-        Provider
-        <select
-          value={agent.provider_id ?? ''}
-          disabled={updateMutation.isPending}
-          onChange={(event) =>
-            updateMutation.mutate({
-              slug: agent.slug,
-              body: { provider_id: event.target.value || null },
-            })
-          }
-          className="h-10 w-full rounded-none border-0 border-b border-(--edge) bg-(--field) px-3 text-sm text-(--text) outline-none focus-visible:border-b-2 focus-visible:border-(--gold)"
-        >
-          <option value="">No provider assigned</option>
-          {providers.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.name} — {provider.default_model}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-(--text)">
-        Model override (optional)
-        <Input
-          value={modelOverride}
-          onChange={(event) => setModelOverride(event.target.value)}
-          placeholder={providers.find((p) => p.id === agent.provider_id)?.default_model ?? ''}
-          autoComplete="off"
-        />
-      </label>
-
-      {updateMutation.isError && (
-        <p role="alert" className="text-sm text-(--gold-text)">
-          Could not save ({updateMutation.error.message}).
-        </p>
-      )}
-
-      <div className="mt-auto">
-        <Button
-          type="button"
-          disabled={updateMutation.isPending || !modelChanged}
-          onClick={() =>
-            updateMutation.mutate({
-              slug: agent.slug,
-              body: { model_override: modelOverride.trim() || null },
-            })
-          }
-        >
-          {updateMutation.isPending ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </GlassPanel>
+    </Card>
   )
 }
 
 export function AgentsPanel() {
   const agentsQuery = useAgentsQuery()
   const providersQuery = useProvidersQuery()
+  const domainsQuery = useDomainsQuery()
+  const deleteMutation = useDeleteAgentMutation()
+  const [editingSlug, setEditingSlug] = useState<string | null>(null)
+
+  const loading =
+    agentsQuery.isPending || providersQuery.isPending || domainsQuery.isPending
+  const failed = agentsQuery.isError || providersQuery.isError || domainsQuery.isError
 
   return (
-    <section aria-label="Agents" className="mt-8">
-      <h2 className="section-label">
-        AGENTS
-      </h2>
+    <PageSection title="Agents">
+      {deleteMutation.isError && (
+        <p role="alert" className="mb-3 text-sm text-(--gold-text)">
+          Could not delete the agent ({deleteMutation.error.message}).
+        </p>
+      )}
 
-      {agentsQuery.isPending || providersQuery.isPending ? (
-        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+      {loading ? (
+        <div className={AGENT_GRID_CLASS} aria-busy="true">
           <Skeleton className="h-[210px] w-full bg-(--secondary)" />
           <Skeleton className="h-[210px] w-full bg-(--secondary)" />
         </div>
-      ) : agentsQuery.isError || providersQuery.isError ? (
+      ) : failed ? (
         <p role="alert" className="mt-3 text-sm text-(--gold-text)">
           Could not load agents. Is the backend running?
         </p>
@@ -101,16 +123,31 @@ export function AgentsPanel() {
           No agents yet. Run <span className="font-mono">python -m app.seed</span> in backend/.
         </p>
       ) : (
-        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {agentsQuery.data.map((agent) => (
-            <AgentCard
-              key={`${agent.id}-${agent.updated_at}`}
-              agent={agent}
-              providers={providersQuery.data ?? []}
-            />
-          ))}
+        <div className={AGENT_GRID_CLASS}>
+          {agentsQuery.data.map((agent) =>
+            agent.slug === editingSlug ? (
+              <GlassPanel key={agent.id} variant="card" padding="md" className="@container">
+                <AgentForm
+                  agent={agent}
+                  providers={providersQuery.data ?? []}
+                  domains={domainsQuery.data ?? []}
+                  onClose={() => setEditingSlug(null)}
+                />
+              </GlassPanel>
+            ) : (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                providers={providersQuery.data ?? []}
+                domains={domainsQuery.data ?? []}
+                deletePending={deleteMutation.isPending}
+                onDelete={(slug) => deleteMutation.mutate(slug)}
+                onEdit={(slug) => setEditingSlug(slug)}
+              />
+            ),
+          )}
         </div>
       )}
-    </section>
+    </PageSection>
   )
 }

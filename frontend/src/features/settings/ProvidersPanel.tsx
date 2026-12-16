@@ -1,61 +1,89 @@
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageSection } from '@/components/layout/PageSection'
+import { Card } from '@/components/widgets/Card'
+import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
-import { useDeleteProviderMutation, useProvidersQuery, useTestProviderMutation } from './api'
+import { cn } from '@/lib/utils'
+import {
+  failedTest,
+  useDeleteProviderMutation,
+  useProvidersQuery,
+  useTestProviderMutation,
+} from './api'
+import { PROVIDER_GRID_CLASS } from './card-grid'
+import { ProviderForm } from './ProviderForm'
 import type { TestConnectionResult } from './schemas'
 
-const GRID_CLASS = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'
+interface ProvidersPanelProps {
+  testResults: Record<string, TestConnectionResult>
+  onTested: (providerId: string, result: TestConnectionResult) => void
+}
 
-export function ProvidersPanel() {
+/** Saved AI providers as cards; testing and editing happen inside the card. */
+export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
   const providersQuery = useProvidersQuery()
   const deleteMutation = useDeleteProviderMutation()
   const testMutation = useTestProviderMutation()
-  const [testResults, setTestResults] = useState<Record<string, TestConnectionResult>>({})
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   return (
-    <div className="mt-4">
+    <PageSection title="AI providers">
+
       {deleteMutation.isError && (
-        <p role="alert" className="mb-3 text-sm text-(--gold-text)">
+        <p role="alert" className="mt-3 text-sm text-(--gold-text)">
           Could not delete the provider ({deleteMutation.error.message}). It may still be assigned
           to an agent.
         </p>
       )}
 
       {providersQuery.isPending ? (
-        <div className={GRID_CLASS} aria-busy="true">
+        <div className={PROVIDER_GRID_CLASS} aria-busy="true">
           {[0, 1, 2, 3].map((index) => (
             <Skeleton key={index} className="h-[150px] w-full bg-(--secondary)" />
           ))}
         </div>
       ) : providersQuery.isError ? (
-        <p className="text-sm text-(--gold-text)">
+        <p className="mt-3 text-sm text-(--gold-text)">
           Could not load providers ({providersQuery.error.message}). Is the backend running?
         </p>
       ) : providersQuery.data.length === 0 ? (
-        <p className="text-sm text-(--text-muted)">
-          No providers yet. Use Add provider above to add your first one.
+        <p className="mt-3 text-sm text-(--text-muted)">
+          No providers yet. Add your first one above.
         </p>
       ) : (
-        <div className={GRID_CLASS}>
+        <div className={cn(PROVIDER_GRID_CLASS, editingId && 'items-start')}>
           {providersQuery.data.map((provider) => {
             const result = testResults[provider.id]
             const testingThis = testMutation.isPending && testMutation.variables === provider.id
+            if (provider.id === editingId) {
+              return (
+                <GlassPanel key={provider.id} variant="card" padding="md">
+                  <ProviderForm
+                    provider={provider}
+                    onTested={onTested}
+                    onClose={() => setEditingId(null)}
+                  />
+                </GlassPanel>
+              )
+            }
             return (
-              <GlassPanel
+              <Card
                 key={provider.id}
-                variant="card"
-                className="flex h-full flex-col gap-2"
-                padding="sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-(--text)">
+                title={
+                  <>
                     {provider.name}
                     {!provider.is_active && (
                       <span className="text-(--text-muted)"> (inactive)</span>
                     )}
-                  </p>
+                  </>
+                }
+                className="gap-2"
+                busyLabel={testingThis ? 'Establishing connection' : undefined}
+              >
+                <div className="min-w-0">
                   <p className="truncate font-mono text-xs text-(--text-muted)">
                     {provider.default_model}
                   </p>
@@ -76,37 +104,48 @@ export function ProvidersPanel() {
                     disabled={testMutation.isPending}
                     onClick={() =>
                       testMutation.mutate(provider.id, {
-                        onSuccess: (data) =>
-                          setTestResults((prev) => ({ ...prev, [provider.id]: data })),
+                        onSuccess: (data) => onTested(provider.id, data),
+                        onError: (error) => onTested(provider.id, failedTest(provider.id, error)),
                       })
                     }
                   >
-                    {testingThis ? 'Testing…' : 'Test'}
+                    Test
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
+                    className="-mr-2 shrink-0"
+                    aria-label={`Edit ${provider.name}`}
+                    onClick={() => setEditingId(provider.id)}
+                  >
+                    <Pencil />
+                  </Button>
+                  <ConfirmButton
+                    variant="ghost"
+                    size="icon"
                     className="shrink-0"
                     aria-label={`Delete ${provider.name}`}
+                    confirmLabel="Delete provider?"
                     disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate(provider.id)}
+                    onConfirm={() => deleteMutation.mutate(provider.id)}
                   >
                     <Trash2 />
-                  </Button>
+                  </ConfirmButton>
                 </div>
 
                 {result &&
                   (result.ok ? (
                     <p className="text-xs text-(--gold-text)">Connected in {result.latency_ms}ms</p>
                   ) : (
-                    <p className="text-xs text-(--gold-text)">Failed: {result.error}</p>
+                    <p className="text-xs break-words text-(--gold-text)">Failed: {result.error}</p>
                   ))}
-              </GlassPanel>
+
+              </Card>
             )
           })}
         </div>
       )}
-    </div>
+    </PageSection>
   )
 }

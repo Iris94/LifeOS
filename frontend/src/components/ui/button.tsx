@@ -5,7 +5,8 @@ import { Slot } from "radix-ui"
 
 // Graphite & Gold buttons: solid state tokens only (no translucent gold,
 // no brightness filters, no opacity tricks). Primary is solid gold with the
-// chamfered .cut-sm corners; secondary/chip/icon are solid graphite surfaces
+// chamfered .cut-sm corners; secondary is solid --btn-2, the opposite of the
+// theme (charcoal by day, platinum at night); chip/icon are quiet surfaces
 // with the inset --highlight line. Focus uses the global :focus-visible
 // outline (2px --focus, offset 2px) from styles/index.css.
 const buttonVariants = cva(
@@ -19,11 +20,11 @@ const buttonVariants = cva(
         primary:
           "cut-sm bg-(--gold) font-semibold text-(--on-gold) shadow-[var(--highlight)] hover:bg-(--gold-hover) disabled:bg-(--secondary) disabled:text-(--text-muted) disabled:shadow-none",
         glass:
-          "cut-sm bg-(--secondary) font-medium text-(--text) shadow-[var(--highlight)] hover:bg-(--secondary-hover) disabled:text-(--text-muted)",
+          "cut-sm bg-(--btn-2) font-medium text-(--on-btn-2) hover:bg-(--btn-2-hover) aria-expanded:bg-(--btn-2-hover) disabled:bg-(--btn-2-off) disabled:text-(--on-btn-2-off)",
         outline:
-          "cut-sm bg-(--secondary) font-medium text-(--text) shadow-[var(--highlight)] hover:bg-(--secondary-hover) aria-expanded:bg-(--secondary-hover) disabled:text-(--text-muted)",
+          "cut-sm bg-(--btn-2) font-medium text-(--on-btn-2) hover:bg-(--btn-2-hover) aria-expanded:bg-(--btn-2-hover) disabled:bg-(--btn-2-off) disabled:text-(--on-btn-2-off)",
         secondary:
-          "cut-sm bg-(--secondary) font-medium text-(--text) shadow-[var(--highlight)] hover:bg-(--secondary-hover) aria-expanded:bg-(--secondary-hover) disabled:text-(--text-muted)",
+          "cut-sm bg-(--btn-2) font-medium text-(--on-btn-2) hover:bg-(--btn-2-hover) aria-expanded:bg-(--btn-2-hover) disabled:bg-(--btn-2-off) disabled:text-(--on-btn-2-off)",
         ghost:
           "bg-transparent font-medium text-(--text) hover:bg-(--secondary-hover) disabled:text-(--text-muted)",
         chip:

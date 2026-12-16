@@ -3,14 +3,18 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client'
 import {
   agentSchema,
   agentsSchema,
+  domainsSchema,
   providersSchema,
   providerSchema,
   testConnectionSchema,
   type Agent,
+  type CreateAgentBody,
   type CreateProviderBody,
+  type DomainOption,
   type Provider,
   type TestConnectionResult,
   type UpdateAgentBody,
+  type UpdateProviderBody,
 } from './schemas'
 
 export function useProvidersQuery() {
@@ -29,6 +33,14 @@ export function useCreateProviderMutation() {
   })
 }
 
+export function useUpdateProviderMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<Provider, Error, { id: string; body: UpdateProviderBody }>({
+    mutationFn: ({ id, body }) => apiPatch(`/api/providers/${id}`, body, providerSchema),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['providers'] }),
+  })
+}
+
 export function useDeleteProviderMutation() {
   const queryClient = useQueryClient()
   return useMutation<void, Error, string>({
@@ -43,11 +55,40 @@ export function useTestProviderMutation() {
   })
 }
 
+/** A test request that never reached the provider, in the shape of a result. */
+export function failedTest(providerId: string, error: Error): TestConnectionResult {
+  return { ok: false, provider_id: providerId, model: '', latency_ms: null, error: error.message }
+}
+
 export function useAgentsQuery() {
   return useQuery<Agent[]>({
     queryKey: ['agents'],
     queryFn: ({ signal }) => apiGet('/api/agents', agentsSchema, signal),
     staleTime: 60_000,
+  })
+}
+
+export function useDomainsQuery() {
+  return useQuery<DomainOption[]>({
+    queryKey: ['domains'],
+    queryFn: ({ signal }) => apiGet('/api/domains', domainsSchema, signal),
+    staleTime: 60_000,
+  })
+}
+
+export function useCreateAgentMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<Agent, Error, CreateAgentBody>({
+    mutationFn: (body) => apiPost('/api/agents', body, agentSchema),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['agents'] }),
+  })
+}
+
+export function useDeleteAgentMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<void, Error, string>({
+    mutationFn: (slug) => apiDelete(`/api/agents/${slug}`),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['agents'] }),
   })
 }
 

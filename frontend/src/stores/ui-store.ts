@@ -34,9 +34,17 @@ interface UiState {
   /** Latest Neuro chat reply shown in the header (not persisted). */
   agentMessage: string | null
   agentMessageAt: number | null
+  /** When the message Neuro is answering was sent; null when none is. */
+  agentPendingAt: number | null
+  /** What the pending bubble is waiting for; null shows the default label. */
+  agentPendingLabel: string | null
+  /** The food entry whose running analysis is followed across pages. */
+  watchedFoodId: string | null
   setPhaseOverride: (phase: DayPhase | null) => void
   setMobileNavOpen: (open: boolean) => void
+  beginAgentReply: (label?: string) => void
   setAgentMessage: (message: string | null) => void
+  setWatchedFoodId: (id: string | null) => void
 }
 
 export const useUiStore = create<UiState>()(
@@ -46,10 +54,21 @@ export const useUiStore = create<UiState>()(
       mobileNavOpen: false,
       agentMessage: null,
       agentMessageAt: null,
+      agentPendingAt: null,
+      agentPendingLabel: null,
+      watchedFoodId: null,
       setPhaseOverride: (phase) => set({ phaseOverride: phase }),
       setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
+      beginAgentReply: (label?: string) =>
+        set({ agentPendingAt: Date.now(), agentPendingLabel: label ?? null }),
       setAgentMessage: (message) =>
-        set({ agentMessage: message, agentMessageAt: message ? Date.now() : null }),
+        set({
+          agentMessage: message,
+          agentMessageAt: message ? Date.now() : null,
+          agentPendingAt: null,
+          agentPendingLabel: null,
+        }),
+      setWatchedFoodId: (id) => set({ watchedFoodId: id }),
     }),
     {
       name: 'lifeos-ui',

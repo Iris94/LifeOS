@@ -1,9 +1,14 @@
+import re
+import unicodedata
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.agent import Agent
+from app.models.agent_report import AgentReport
+from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.schemas import (
     AgentCreate,
@@ -38,6 +43,32 @@ async def _check_provider_exists(session: AsyncSession, provider_id) -> None:
             raise HTTPException(status_code=422, detail="provider_id does not exist")
 
 
+def _is_neuro(agent: Agent) -> bool:
+    return agent.role == "orchestrator" or agent.slug == "neuro"
+
+
+def _slugify(name: str) -> str:
+    # đ does not decompose under NFKD, so map it by hand before stripping
+    # the remaining diacritics (čćšž -> ccs z).
+    mapped = name.replace("đ", "d").replace("Đ", "D")
+    decomposed = unicodedata.normalize("NFKD", mapped)
+    ascii_only = decomposed.encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_only.lower()).strip("-")
+    return slug[:90].rstrip("-") or "agent"
+
+
+async def _unique_slug(session: AsyncSession, name: str) -> str:
+    base = _slugify(name)
+    candidate = base
+    suffix = 2
+    while True:
+        existing = await session.execute(select(Agent).where(Agent.slug == candidate))
+        if existing.scalars().first() is None:
+            return candidate
+        candidate = f"{base}-{suffix}"
+        suffix += 1
+
+
 @router.get("", response_model=list[AgentResponse])
 async def list_agents(session: AsyncSession = Depends(get_db)) -> list[Agent]:
     result = await session.execute(select(Agent).order_by(Agent.slug))
@@ -54,10 +85,18 @@ async def create_agent(
     payload: AgentCreate, session: AsyncSession = Depends(get_db)
 ) -> Agent:
     await _check_provider_exists(session, payload.provider_id)
-    existing = await session.execute(select(Agent).where(Agent.slug == payload.slug))
-    if existing.scalars().first() is not None:
-        raise HTTPException(status_code=409, detail=f"Agent slug '{payload.slug}' already exists")
-    agent = Agent(**payload.model_dump())
+    agent = Agent(
+        slug=await _unique_slug(session, payload.name),
+        name=payload.name,
+        role="worker",
+        domain=payload.domain.value,
+        instructions=payload.instructions,
+        md_spec_path=None,
+        provider_id=payload.provider_id,
+        model_override=payload.model_override,
+        allowed_tools=[],
+        is_active=True,
+    )
     session.add(agent)
     await session.commit()
     await session.refresh(agent)
@@ -70,9 +109,25 @@ async def update_agent(
 ) -> Agent:
     agent = await _get_agent_or_404(session, slug)
     data = payload.model_dump(exclude_unset=True)
+    if _is_neuro(agent):
+        if data.get("domain") is not None:
+            raise HTTPException(status_code=409, detail="Neuro cannot be assigned a domain")
+        if data.get("is_active") is False:
+            raise HTTPException(status_code=409, detail="Neuro cannot be deactivated")
+    if (
+        "instructions" in data
+        and data["instructions"] is None
+        and not agent.md_spec_path
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="instructions cannot be cleared: the agent has no spec file",
+        )
     if "provider_id" in data:
         await _check_provider_exists(session, data["provider_id"])
     for field, value in data.items():
+        if field == "domain" and value is not None:
+            value = value.value
         setattr(agent, field, value)
     await session.commit()
     await session.refresh(agent)
@@ -82,6 +137,12 @@ async def update_agent(
 @router.delete("/{slug}", status_code=204)
 async def delete_agent(slug: str, session: AsyncSession = Depends(get_db)) -> Response:
     agent = await _get_agent_or_404(session, slug)
+    if _is_neuro(agent):
+        raise HTTPException(status_code=409, detail="Neuro cannot be deleted")
+    for model in (AgentRun, AgentReport):
+        rows = await session.execute(select(model).where(model.agent_id == agent.id))
+        for row in list(rows.scalars().all()):
+            await session.delete(row)
     await session.delete(agent)
     await session.commit()
     return Response(status_code=204)

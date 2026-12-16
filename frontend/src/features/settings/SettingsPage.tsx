@@ -1,99 +1,65 @@
-import { Clock, Moon, Sun } from 'lucide-react'
-import { useSearchParams } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { useCallback, useState } from 'react'
 import { PageContainer } from '@/components/layout/PageContainer'
-import { isDayPhase } from '@/hooks/useDayPhase'
-import { useUiStore, type DayPhase } from '@/stores/ui-store'
-import { cn } from '@/lib/utils'
-import { AddProviderDialog } from './AddProviderDialog'
+import { PageSection } from '@/components/layout/PageSection'
+import { SideScroller } from '@/components/layout/SideScroller'
+import { AgentForm } from './AgentForm'
 import { AgentsPanel } from './AgentsPanel'
+import { useDomainsQuery, useProvidersQuery } from './api'
+import { ProviderForm } from './ProviderForm'
 import { ProvidersPanel } from './ProvidersPanel'
-
-interface PhaseOption {
-  value: DayPhase | null
-  label: string
-  icon: typeof Sun
-}
-
-const PHASE_OPTIONS: PhaseOption[] = [
-  { value: null, label: 'Auto', icon: Clock },
-  { value: 'day', label: 'Day', icon: Sun },
-  { value: 'night', label: 'Night', icon: Moon },
-]
+import { ThemeToggle } from './ThemeToggle'
+import type { TestConnectionResult } from './schemas'
 
 /**
- * Compact theme toggle for the Settings top bar. Picking a value writes
- * the persisted phase override and clears any `?phase=` URL parameter so
- * the toggle always wins while used here.
- */
-function ThemeToggle({ className }: { className?: string }) {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const phaseOverride = useUiStore((state) => state.phaseOverride)
-  const setPhaseOverride = useUiStore((state) => state.setPhaseOverride)
-
-  const rawUrlPhase = searchParams.get('phase')
-  const urlPhase = isDayPhase(rawUrlPhase) ? rawUrlPhase : null
-  const validOverride = isDayPhase(phaseOverride) ? phaseOverride : null
-  const mode: DayPhase | null = urlPhase ?? validOverride
-
-  const selectPhase = (value: DayPhase | null) => {
-    setPhaseOverride(value)
-    if (searchParams.has('phase')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('phase')
-      setSearchParams(next, { replace: true })
-    }
-  }
-
-  return (
-    <div
-      role="group"
-      aria-label="Theme phase"
-      className={cn(
-        'cut-sm flex shrink-0 gap-1 bg-(--secondary) p-1 shadow-[var(--highlight)]',
-        className,
-      )}
-    >
-      {PHASE_OPTIONS.map((option) => {
-        const Icon = option.icon
-        const pressed = mode === option.value
-        return (
-          <Button
-            key={option.label}
-            type="button"
-            size="sm"
-            variant={pressed ? 'primary' : 'ghost'}
-            aria-pressed={pressed}
-            onClick={() => selectPhase(option.value)}
-            className={cn(pressed && 'pointer-events-none', 'h-9 min-h-9 px-3')}
-          >
-            <Icon aria-hidden="true" />
-            {option.label}
-          </Button>
-        )
-      })}
-    </div>
-  )
-}
-
-/**
- * Settings route. No big page <h1> (permanent rule: the active sidebar
- * item already shows where the user is) — the content lives in the
- * shared PageContainer with Saira section labels instead.
+ * Settings route: the add-provider and add-agent forms on top (6/6 from lg,
+ * stacked below it), then agents and providers. The two lists share the row
+ * on desktop (6/6), stack on tablets and sit side by side in a SideScroller
+ * on phones. Everything is edited in place — no dialogs. No big page <h1>
+ * either (permanent rule: the active nav item shows where the user is).
  */
 export function SettingsPage() {
+  const providersQuery = useProvidersQuery()
+  const domainsQuery = useDomainsQuery()
+  const [testResults, setTestResults] = useState<Record<string, TestConnectionResult>>({})
+
+  const recordTest = useCallback((providerId: string, result: TestConnectionResult) => {
+    setTestResults((previous) => ({ ...previous, [providerId]: result }))
+  }, [])
+
   return (
     <PageContainer>
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="section-label">
-          AI PROVIDERS
-        </h2>
-        <AddProviderDialog />
-        <ThemeToggle className="ml-auto" />
+      <div className="flex flex-col gap-6 lg:flex-row lg:justify-between lg:gap-10">
+        <ThemeToggle className="lg:order-last" />
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-8 lg:grid-cols-2">
+          <PageSection title="Add provider" className="min-w-0">
+            <div className="mt-2 w-full">
+              <ProviderForm onTested={recordTest} />
+            </div>
+          </PageSection>
+          <PageSection title="Add agent" className="min-w-0">
+            <div className="mt-2 w-full">
+              <AgentForm
+                providers={providersQuery.data ?? []}
+                domains={domainsQuery.data ?? []}
+              />
+            </div>
+          </PageSection>
+        </div>
       </div>
 
-      <ProvidersPanel />
-      <AgentsPanel />
+      <hr className="rule-fade my-8" />
+
+      <SideScroller
+        label="Agents and AI providers"
+        className="md:grid md:grid-cols-12 md:gap-x-8 md:gap-y-8"
+      >
+        <div className="w-[88%] shrink-0 snap-start md:col-span-12 md:w-auto lg:col-span-6">
+          <AgentsPanel />
+        </div>
+        <div className="w-[88%] shrink-0 snap-start md:col-span-12 md:w-auto lg:col-span-6">
+          <ProvidersPanel testResults={testResults} onTested={recordTest} />
+        </div>
+      </SideScroller>
     </PageContainer>
   )
 }

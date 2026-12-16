@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentAvatar } from './AgentAvatar'
 import { AgentInfoLink } from './AgentInfoLink'
 
@@ -29,7 +29,9 @@ describe('AgentAvatar (AI core)', () => {
 })
 
 describe('AgentInfoLink', () => {
-  it('renders the greeting title, message, core and NEURO chip in one wrapper', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('renders the greeting title, message, core and NEURO chip', () => {
     render(
       <AgentInfoLink
         title="Good night."
@@ -44,5 +46,48 @@ describe('AgentInfoLink', () => {
     // Screen-reader copy plus the visible transcript render the same text.
     expect(screen.getAllByText('You have one call tomorrow at 10:00.')).toHaveLength(2)
     expect(screen.getByRole('img', { name: 'Neuro' })).toBeInTheDocument()
+  })
+
+  it('shows only the core when there is no message', () => {
+    render(<AgentInfoLink title="Good night." message="" />)
+
+    expect(screen.getByRole('img', { name: 'Neuro' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close Neuro message' })).not.toBeInTheDocument()
+  })
+
+  it('closes by itself, reopens from the core and then stays open', () => {
+    vi.useFakeTimers()
+    render(<AgentInfoLink title="Hi." message="First" messageId={1} typewriter={false} />)
+    expect(screen.getByRole('button', { name: 'Close Neuro message' })).toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(12_000))
+    expect(screen.queryByRole('button', { name: 'Close Neuro message' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Neuro message' }))
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByRole('button', { name: 'Close Neuro message' })).toBeInTheDocument()
+  })
+
+  it('opens again when a new message arrives', () => {
+    const { rerender } = render(
+      <AgentInfoLink title="Hi." message="First" messageId={1} typewriter={false} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Close Neuro message' }))
+    expect(screen.queryByRole('button', { name: 'Close Neuro message' })).not.toBeInTheDocument()
+
+    rerender(<AgentInfoLink title="Hi." message="Second" messageId={2} typewriter={false} />)
+    expect(screen.getAllByText('Second')).toHaveLength(2)
+  })
+
+  it('shows the loader while an answer is awaited, then the answer', () => {
+    const { rerender } = render(
+      <AgentInfoLink title="" message="Old" messageId={1} pendingId={5} typewriter={false} />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Thinking')
+    expect(screen.queryByText('Old')).not.toBeInTheDocument()
+
+    rerender(<AgentInfoLink title="" message="New" messageId={6} typewriter={false} />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getAllByText('New')).toHaveLength(2)
   })
 })

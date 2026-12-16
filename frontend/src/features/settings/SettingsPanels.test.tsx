@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AddProviderDialog } from './AddProviderDialog'
+import { MemoryRouter } from 'react-router'
 import { AgentsPanel } from './AgentsPanel'
-import { ProvidersPanel } from './ProvidersPanel'
+import { SettingsPage } from './SettingsPage'
 
 const PROVIDER = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -16,11 +16,20 @@ const PROVIDER = {
   updated_at: '2026-12-16T00:00:00Z',
 }
 
+const DOMAINS = [
+  { key: 'body', label: 'Body' },
+  { key: 'goals', label: 'Goals' },
+  { key: 'finances', label: 'Finances' },
+  { key: 'car', label: 'Car' },
+]
+
 const NEURO = {
   id: '22222222-2222-4222-8222-222222222222',
   slug: 'neuro',
   name: 'Neuro',
   role: 'orchestrator',
+  domain: null,
+  instructions: null,
   md_spec_path: 'agents_specs/neuro.md',
   provider_id: null,
   model_override: null,
@@ -46,6 +55,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function stubFetch(routes: FetchRoute[]) {
+  // Every Settings render asks for the domain list now.
+  routes = [{ method: 'GET', pathIncludes: '/api/domains', body: DOMAINS }, ...routes]
   const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
     const url =
       typeof input === 'string'
@@ -66,7 +77,11 @@ function stubFetch(routes: FetchRoute[]) {
 
 function renderWithClient(ui: React.ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  )
 }
 
 function fetchCalls(fetchMock: ReturnType<typeof stubFetch>) {
@@ -99,7 +114,7 @@ describe('ProvidersPanel', () => {
       },
     ])
 
-    renderWithClient(<ProvidersPanel />)
+    renderWithClient(<SettingsPage />)
 
     expect(await screen.findByText('DeepSeek')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Test' }))
@@ -110,7 +125,7 @@ describe('ProvidersPanel', () => {
 })
 
 describe('AgentsPanel', () => {
-  it('assigns the selected provider to the neuro agent via PATCH', async () => {
+  it('assigns the selected provider to the neuro agent via the edit form', async () => {
     const user = userEvent.setup()
     const fetchMock = stubFetch([
       { method: 'GET', pathIncludes: '/api/agents', body: [NEURO] },
@@ -124,44 +139,226 @@ describe('AgentsPanel', () => {
 
     renderWithClient(<AgentsPanel />)
 
-    const select = await screen.findByLabelText(/provider/i)
-    await user.selectOptions(select, PROVIDER.id)
+    await user.click(await screen.findByRole('button', { name: 'Edit Neuro' }))
+    const form = within(screen.getByRole('form', { name: 'Edit Neuro' }))
+    await user.selectOptions(form.getByLabelText(/provider/i), PROVIDER.id)
+    await user.click(form.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => {
       const patch = fetchCalls(fetchMock).find((call) => call.method === 'PATCH')
-      expect(patch?.body).toEqual({ provider_id: PROVIDER.id })
+      expect(patch?.body).toEqual({
+        name: 'Neuro',
+        provider_id: PROVIDER.id,
+        model_override: null,
+      })
+    })
+  })
+
+  it('shows no delete button for Neuro, and deletes a worker agent in two clicks', async () => {
+    const user = userEvent.setup()
+    const worker = {
+      ...NEURO,
+      id: '33333333-3333-4333-8333-333333333333',
+      slug: 'body-coach',
+      name: 'Body Coach',
+      role: 'worker',
+      domain: 'body',
+      instructions: 'You coach training and food.',
+      md_spec_path: null,
+    }
+    const fetchMock = stubFetch([
+      { method: 'GET', pathIncludes: '/api/agents', body: [NEURO, worker] },
+      { method: 'GET', pathIncludes: '/api/providers', body: [PROVIDER] },
+      { method: 'DELETE', pathIncludes: '/api/agents/body-coach', body: {} },
+    ])
+
+    renderWithClient(<AgentsPanel />)
+
+    expect(await screen.findByText('Body Coach')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Neuro' })).not.toBeInTheDocument()
+
+    const deleteButton = screen.getByRole('button', { name: 'Delete Body Coach' })
+    await user.click(deleteButton)
+    expect(
+      screen.getByRole('button', { name: 'Delete agent and its reports?' }),
+    ).toBeInTheDocument()
+    expect(fetchCalls(fetchMock).some((call) => call.method === 'DELETE')).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Delete agent and its reports?' }))
+    await waitFor(() => {
+      expect(fetchCalls(fetchMock).some((call) => call.method === 'DELETE')).toBe(true)
     })
   })
 })
 
-describe('AddProviderDialog', () => {
-  it('creates a provider from the modal form and closes on success', async () => {
+describe('ProviderForm', () => {
+  it('saves a provider in place, then tests its connection', async () => {
     const user = userEvent.setup()
     const fetchMock = stubFetch([
+      {
+        method: 'POST',
+        pathIncludes: '/test',
+        body: {
+          ok: true,
+          provider_id: PROVIDER.id,
+          model: 'deepseek-chat',
+          latency_ms: 57,
+          error: null,
+        },
+      },
       { method: 'POST', pathIncludes: '/api/providers', body: PROVIDER },
+      { method: 'GET', pathIncludes: '/api/providers', body: [PROVIDER] },
+      { method: 'GET', pathIncludes: '/api/agents', body: [] },
     ])
 
-    renderWithClient(<AddProviderDialog />)
+    renderWithClient(<SettingsPage />)
 
-    await user.click(screen.getByRole('button', { name: 'Add AI provider' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    const form = within(screen.getByRole('form', { name: 'Add provider' }))
+    const submit = form.getByRole('button', { name: 'Add provider' })
+    expect(submit).toBeDisabled()
 
-    await user.type(screen.getByLabelText(/name/i), 'DeepSeek')
-    await user.type(screen.getByLabelText(/base url/i), 'https://api.deepseek.com/v1')
-    await user.type(screen.getByLabelText(/api key/i), 'sk-live-secret')
-    await user.type(screen.getByLabelText(/default model/i), 'deepseek-chat')
-    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await user.click(form.getByLabelText('Name'))
+    await user.paste('DeepSeek')
+    await user.click(form.getByLabelText('Base URL'))
+    await user.paste('https://api.deepseek.com/v1')
+    await user.click(form.getByLabelText('API key'))
+    await user.paste('sk-live-secret')
+    await user.click(form.getByLabelText('Default model'))
+    await user.paste('deepseek-chat')
+    await user.click(submit)
 
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    const post = fetchCalls(fetchMock).find((call) => call.method === 'POST')
-    expect(post?.body).toEqual({
+    expect(await screen.findByText(/Connected in 57ms/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(form.getByLabelText('API key')).toHaveValue('')
+
+    const posts = fetchCalls(fetchMock).filter((call) => call.method === 'POST')
+    expect(posts.map((call) => call.url)).toEqual([
+      '/api/providers',
+      `/api/providers/${PROVIDER.id}/test`,
+    ])
+    expect(posts[0].body).toEqual({
       name: 'DeepSeek',
       base_url: 'https://api.deepseek.com/v1',
       api_key: 'sk-live-secret',
       default_model: 'deepseek-chat',
       is_active: true,
     })
+  })
+})
+
+describe('editing a provider', () => {
+  it('edits in the card, keeps the stored key when it is left empty and tests again', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubFetch([
+      {
+        method: 'POST',
+        pathIncludes: '/test',
+        body: {
+          ok: false,
+          provider_id: PROVIDER.id,
+          model: 'other-model',
+          latency_ms: null,
+          error: "Model 'other-model' did not answer in time.",
+        },
+      },
+      { method: 'PATCH', pathIncludes: '/api/providers/', body: PROVIDER },
+      { method: 'GET', pathIncludes: '/api/providers', body: [PROVIDER] },
+      { method: 'GET', pathIncludes: '/api/agents', body: [] },
+    ])
+
+    renderWithClient(<SettingsPage />)
+    await user.click(await screen.findByRole('button', { name: 'Edit DeepSeek' }))
+
+    const form = within(screen.getByRole('form', { name: 'Edit DeepSeek' }))
+    expect(form.getByLabelText('API key')).toHaveValue('')
+    await user.clear(form.getByLabelText('Default model'))
+    await user.click(form.getByLabelText('Default model'))
+    await user.paste('other-model')
+    await user.click(form.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText(/did not answer in time/)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Edit DeepSeek' })).not.toBeInTheDocument()
+    const patch = fetchCalls(fetchMock).find((call) => call.method === 'PATCH')
+    expect(patch?.body).toEqual({
+      name: 'DeepSeek',
+      base_url: 'https://api.deepseek.com/v1',
+      default_model: 'other-model',
+    })
+  })
+})
+
+describe('deleting a provider', () => {
+  it('asks twice before the DELETE goes out', async () => {
+    const user = userEvent.setup()
+    const fetchMock = stubFetch([
+      { method: 'GET', pathIncludes: '/api/providers', body: [PROVIDER] },
+      { method: 'GET', pathIncludes: '/api/agents', body: [] },
+      { method: 'DELETE', pathIncludes: `/api/providers/${PROVIDER.id}`, body: {} },
+    ])
+
+    renderWithClient(<SettingsPage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Delete DeepSeek' }))
+    expect(screen.getByRole('button', { name: 'Delete provider?' })).toBeInTheDocument()
+    expect(fetchCalls(fetchMock).some((call) => call.method === 'DELETE')).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Delete provider?' }))
+    await waitFor(() => {
+      expect(fetchCalls(fetchMock).some((call) => call.method === 'DELETE')).toBe(true)
+    })
+  })
+})
+
+describe('AgentForm', () => {
+  it('creates an agent whose instructions come from a loaded .md file', async () => {
+    const user = userEvent.setup()
+    const created = {
+      ...NEURO,
+      id: '44444444-4444-4444-8444-444444444444',
+      slug: 'body-coach',
+      name: 'Body Coach',
+      role: 'worker',
+      domain: 'body',
+      instructions: '# Body Coach\nTrain hard.',
+      md_spec_path: null,
+    }
+    const fetchMock = stubFetch([
+      { method: 'POST', pathIncludes: '/api/agents', body: created },
+      { method: 'GET', pathIncludes: '/api/providers', body: [] },
+      { method: 'GET', pathIncludes: '/api/agents', body: [] },
+    ])
+
+    renderWithClient(<SettingsPage />)
+
+    const form = within(screen.getByRole('form', { name: 'Add agent' }))
+    await user.click(form.getByLabelText('Name'))
+    await user.paste('Body Coach')
+
+    const domain = await form.findByLabelText('Domain')
+    await waitFor(() => expect(domain).toHaveValue('body'))
+
+    const file = new File(['# Body Coach\nTrain hard.'], 'coach.md', {
+      type: 'text/markdown',
+    })
+    fireEvent.change(form.getByLabelText(/Markdown file/), { target: { files: [file] } })
+    await waitFor(() =>
+      expect(form.getByLabelText('Instructions')).toHaveValue('# Body Coach\nTrain hard.'),
+    )
+
+    await user.click(form.getByRole('button', { name: 'Add agent' }))
+
+    await waitFor(() => {
+      const post = fetchCalls(fetchMock).find(
+        (call) => call.method === 'POST' && call.url === '/api/agents',
+      )
+      expect(post?.body).toEqual({
+        name: 'Body Coach',
+        domain: 'body',
+        instructions: '# Body Coach\nTrain hard.',
+        provider_id: null,
+        model_override: null,
+      })
+    })
+    expect(form.getByLabelText('Name')).toHaveValue('')
   })
 })

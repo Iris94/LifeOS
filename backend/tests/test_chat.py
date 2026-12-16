@@ -40,13 +40,13 @@ def test_chat_returns_reply_and_passes_route_context(client, monkeypatch):
     monkeypatch.setattr(chat_module, "AgentEngine", FakeEngine)
 
     response = client.post(
-        "/api/chat", json={"message": "hi", "current_route": "/health"}
+        "/api/chat", json={"message": "hi", "current_route": "/body"}
     )
 
     assert response.status_code == 200
     assert response.json() == {"reply": "Hello from Neuro", "agent": "neuro"}
     assert captured["slug"] == "neuro"
-    assert captured["input"] == {"message": "hi", "current_route": "/health"}
+    assert captured["input"] == {"message": "hi", "current_route": "/body"}
     assert captured["triggered_by"] == "user"
 
 

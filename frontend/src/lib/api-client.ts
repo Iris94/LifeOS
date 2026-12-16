@@ -2,9 +2,22 @@ import type { ZodType } from 'zod'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? ''
 
+/** The reason the backend gave (FastAPI's `detail`), or just the status. */
+async function errorMessage(response: Response): Promise<string> {
+  const fallback = `API request failed with status ${response.status}`
+  try {
+    const { detail } = (await response.json()) as { detail?: unknown }
+    if (typeof detail === 'string' && detail) return detail
+    if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg
+  } catch {
+    // Not JSON (a crashed or unreachable server): the status is all we have.
+  }
+  return fallback
+}
+
 async function parseJson(response: Response): Promise<unknown> {
   if (!response.ok) {
-    throw new Error(`API request failed with status ${response.status}`)
+    throw new Error(await errorMessage(response))
   }
   if (response.status === 204) {
     return undefined
@@ -45,6 +58,16 @@ export async function apiPost<TBody, TResponse>(
   schema?: ZodType<TResponse>,
 ): Promise<TResponse> {
   const json = await request('POST', path, { body })
+  return schema ? schema.parse(json) : (json as TResponse)
+}
+
+/** PUT helper (full replacement of a workout template / log). */
+export async function apiPut<TBody, TResponse>(
+  path: string,
+  body: TBody,
+  schema?: ZodType<TResponse>,
+): Promise<TResponse> {
+  const json = await request('PUT', path, { body })
   return schema ? schema.parse(json) : (json as TResponse)
 }
 

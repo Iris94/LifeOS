@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,13 +12,18 @@ AgentRole = Literal["orchestrator", "worker"]
 
 
 class Agent(Base):
-    """An agent as data: character/rules live in agents_specs/*.md, the row binds
-    the spec to a provider, a model override and the tools it may use."""
+    """An agent as data: character/rules live in agents_specs/*.md (Neuro) or
+    in the `instructions` column (agents added in Settings); the row binds the
+    spec to a domain, a provider, a model override and the tools it may use."""
 
     __tablename__ = "agents"
     __table_args__ = (
         CheckConstraint(
             "role IN ('orchestrator', 'worker')", name="ck_agents_role"
+        ),
+        CheckConstraint(
+            "instructions IS NOT NULL OR md_spec_path IS NOT NULL",
+            name="ck_agents_instructions_or_md_spec_path",
         ),
     )
 
@@ -26,7 +31,9 @@ class Agent(Base):
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     role: Mapped[str] = mapped_column(String(20), default="worker", server_default="worker", nullable=False)
-    md_spec_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    domain: Mapped[str | None] = mapped_column(String(50), index=True, nullable=True)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    md_spec_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     provider_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("ai_providers.id", ondelete="RESTRICT"),

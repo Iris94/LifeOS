@@ -7,13 +7,44 @@ from app.models.agent import Agent
 from app.models.agent_report import AgentReport
 from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
+from app.models.food_entry import FoodEntry
+from app.models.workout_log import WorkoutLog
+from app.models.workout_template import WorkoutTemplate
 
-MODELS = (AiProvider, Agent, AgentRun, AgentReport)
+MODELS = (
+    AiProvider,
+    Agent,
+    AgentRun,
+    AgentReport,
+    WorkoutTemplate,
+    WorkoutLog,
+    FoodEntry,
+)
+
+
+def _matches(row, clause) -> bool:
+    """Evaluates the simple WHERE clauses the app uses: comparisons of a
+    column with a value, AND between them, and JSONB containment (@>)."""
+    parts = getattr(clause, "clauses", None)
+    if parts is not None:
+        return all(_matches(row, part) for part in parts)
+    key = getattr(getattr(clause, "left", None), "key", None)
+    if key is None:
+        return True
+    actual = getattr(row, key, None)
+    expected = getattr(clause.right, "value", None)
+    if getattr(clause.operator, "opstring", None) == "@>":
+        return isinstance(actual, dict) and expected.items() <= actual.items()
+    return bool(clause.operator(actual, expected))
 
 
 class FakeResult:
     def __init__(self, rows):
         self._rows = rows
+
+    def scalar_one(self):
+        (value,) = self._rows
+        return value
 
     def scalars(self):
         return self
@@ -36,17 +67,35 @@ class FakeSession:
         return None
 
     async def execute(self, stmt):
-        entity = stmt.column_descriptions[0]["entity"]
-        rows = list(self.store.get(entity, []))
-        whereclause = stmt.whereclause
-        if whereclause is not None:
-            left = getattr(whereclause, "left", None)
-            right = getattr(whereclause, "right", None)
-            key = getattr(left, "key", None)
-            value = getattr(right, "value", None)
-            if key is not None:
-                rows = [row for row in rows if getattr(row, key, None) == value]
-        return FakeResult(rows)
+        table = stmt.get_final_froms()[0]
+        model = next(model for model in MODELS if model.__tablename__ == table.name)
+        rows = list(self.store[model])
+        if stmt.whereclause is not None:
+            rows = [row for row in rows if _matches(row, stmt.whereclause)]
+
+        selected = list(stmt.selected_columns)
+        if getattr(selected[0], "name", None) == "count":
+            return FakeResult([len(rows)])
+        if stmt._group_by_clauses:  # select(key, max(value)).group_by(key)
+            key = stmt._group_by_clauses[0].key
+            value = next(iter(selected[1].clauses)).key
+            groups: dict = {}
+            for row in rows:
+                groups.setdefault(getattr(row, key), []).append(getattr(row, value))
+            return FakeResult([(name, max(values)) for name, values in groups.items()])
+
+        # Last sort key first: Python's sort is stable.
+        for clause in reversed(stmt._order_by_clauses):
+            column = getattr(clause, "element", clause)
+
+            def sort_key(row, key=column.key):
+                value = getattr(row, key)
+                return (False,) if value is None else (True, value)
+
+            rows.sort(key=sort_key, reverse=column is not clause)
+        start = stmt._offset or 0
+        stop = None if stmt._limit is None else start + stmt._limit
+        return FakeResult(rows[start:stop])
 
     def add(self, obj) -> None:
         rows = self.store[type(obj)]

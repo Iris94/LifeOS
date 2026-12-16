@@ -49,7 +49,9 @@ export const agentSchema = z.object({
   slug: z.string(),
   name: z.string(),
   role: z.string(),
-  md_spec_path: z.string(),
+  domain: z.string().nullable(),
+  instructions: z.string().nullable(),
+  md_spec_path: z.string().nullable(),
   provider_id: z.string().nullable(),
   model_override: z.string().nullable(),
   allowed_tools: z.array(z.string()),
@@ -63,9 +65,32 @@ export type Agent = z.infer<typeof agentSchema>
 
 export const agentsSchema = z.array(agentSchema)
 
-export const updateAgentBodySchema = z.object({
+export const domainSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+})
+
+export type DomainOption = z.infer<typeof domainSchema>
+
+export const domainsSchema = z.array(domainSchema)
+
+export const createAgentBodySchema = z.object({
+  name: z.string().min(1),
+  domain: z.string().min(1),
+  instructions: z.string().min(1).max(20000),
   provider_id: z.string().nullable().optional(),
   model_override: z.string().nullable().optional(),
+})
+
+export type CreateAgentBody = z.infer<typeof createAgentBodySchema>
+
+export const updateAgentBodySchema = z.object({
+  name: z.string().min(1).optional(),
+  domain: z.string().min(1).nullable().optional(),
+  instructions: z.string().min(1).max(20000).optional(),
+  provider_id: z.string().nullable().optional(),
+  model_override: z.string().nullable().optional(),
+  is_active: z.boolean().optional(),
 })
 
 export type UpdateAgentBody = z.infer<typeof updateAgentBodySchema>

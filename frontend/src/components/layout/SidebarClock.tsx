@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Clock } from 'lucide-react'
-import { formatLongDate, formatTimeWithSeconds } from '@/lib/format'
+import { formatLongDate, formatShortDate, formatTimeWithSeconds } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface SidebarClockProps {
@@ -62,16 +62,18 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
   }
 
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 text-right whitespace-nowrap">
       <time
         dateTime={now.toISOString()}
         aria-label={fullLabel}
-        className="block font-heading text-[22px] leading-tight font-semibold text-(--text) tabular-nums"
+        className="block font-heading text-[18px] leading-tight font-semibold text-(--text) tabular-nums min-[150rem]:text-[22px]"
       >
         {time}
       </time>
+      {/* The long date only fits the sidebar at its full width. */}
       <p className="text-xs leading-snug text-(--text-muted)">
-        {formatLongDate(now)}
+        <span className="min-[150rem]:hidden">{formatShortDate(now)}</span>
+        <span className="hidden min-[150rem]:inline">{formatLongDate(now)}</span>
       </p>
     </div>
   )

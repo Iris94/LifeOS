@@ -39,7 +39,7 @@ export function NavItem({
         // Solid gold active state (never a translucent wash); inactive hover
         // is the anchor rule: text darkens + solid gold underline.
         isActive
-          ? 'cut-sm bg-(--gold) font-semibold text-(--on-gold)'
+          ? 'cut-sm bg-(--gold) font-semibold text-(--on-gold) shadow-[var(--highlight)]'
           : 'rounded-[6px] text-(--text-muted) hover:text-(--text) hover:underline hover:decoration-(--underline) hover:decoration-2 hover:underline-offset-[5px]',
       )}
     >

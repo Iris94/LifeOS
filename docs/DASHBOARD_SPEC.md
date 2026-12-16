@@ -216,7 +216,7 @@ Definisati u `styles/index.css` kroz Tailwind v4 `@theme` i CSS varijable. Kompo
 | `≥ lg` | Pun (228px) sa grupama LIFE / WORK | Prikazan (avatar + poruka, max 620px) | Dock na dnu |
 
 - Sidebar nije `sticky` niti `100vh`. Skrola sa stranicom, a na desktopu staje u visinu ekrana bez skrolanja.
-- Navigacija: **LIFE** (Overview, Finances, Health, Car, Journal) i **WORK** (Projects & ideas, Freelance, Agents, Settings). Sve rute osim `/` prikazuju `EmptyState` "Coming in Phase X".
+- Navigacija: **LIFE** (Overview, Finances, Body, Car, Journal) i **WORK** (Projects & ideas, Freelance, Agents, Settings). Sve rute osim `/` prikazuju `EmptyState` "Coming in Phase X".
 
 ---
 
@@ -564,13 +564,13 @@ Mock handleri dodaju umjetno kašnjenje 300–600 ms, da se vide skeletoni.
 - Pravi chat sa streamingom (SSE) iz FastAPI-ja.
 - Glasovni unos i Neuro audio brifing.
 - Auth ekran.
-- Ostale stranice (Finances, Health, Car…).
+- Ostale stranice (Finances, Body, Car…).
 
 ---
 
 ## 17. Amandman (2026-12-16): Sporedne rute i PageContainer
 
-Trajna pravila za sve sporedne rute (`/settings`, `/health`, `/finances`,
+Trajna pravila za sve sporedne rute (`/settings`, `/body`, `/finances`,
 itd.) — vrijede i nakon Faze 0:
 
 - **Nikad veliki `<h1>` naslov stranice** na sporednim rutama. Aktivni
@@ -583,3 +583,71 @@ itd.) — vrijede i nakon Faze 0:
   čvrsta mat pozadina kao Sidebar i InfoLink header (`--surface-firm`).
 - Kartice na glavnoj dashboard ruti drže se manje prozirne
   (`--glass-bg` sa višim opacityjem) radi čitljivosti.
+
+---
+
+## 18. Amandman (2026-12-16): Header, Neuro i chat na desktopu
+
+Zamjenjuje raspored iz poglavlja 6 i 8 od `lg` naviše:
+
+- Bočni padding (`px-4 sm:px-6 lg:px-8`) postoji samo na korijenu
+  `AppShell`-a. Logo počinje gdje i sidebar.
+- Dvije kolone. Lijeva: header (3rem, od 1600px 3.75rem), sidebar i sadržaj.
+  Desna (`AgentColumn`) je samo za avatara: 6rem, od 1920px 8rem i više se ne
+  širi. Sav ostali prostor dobija sadržaj, centriran na max 1920px.
+- Sidebar je širok `clamp(10.5rem, 9.1vw, 14.5rem)`, bez natpisa grupa.
+- Na dnu sidebara su Settings lijevo, a sat i datum desno poravnati. U užem
+  sidebaru (ispod 2400px) datum je kratak: "Wed, 16 Dec".
+- Avatar je 6rem, od 1920px 7rem, bez imena na sebi. Oznaka NEURO stoji samo u
+  oblačiću s porukom. Na hover boje posvijetle uz zlatni sjaj.
+- Neurova poruka je apsolutni oblačić lijevo od avatara, preko sadržaja.
+  Otvara se kad stigne poruka i zatvara se sam 12 s nakon što je ispisana
+  (ne dok je miš ili fokus na njemu, niti dok je proširen). Klik na avatar ga
+  otvara i zatvara.
+- Sadržaj ide do dna ekrana (max širina 1920px) i jedini skrola. Chat lebdi
+  preko njega sa 60% opacityja, a punu jačinu ima na hover, fokus ili kad u
+  njemu ima teksta. Stranica ostavlja donji padding da zadnji element može
+  iznad chata.
+- Ispod `lg` chat ostaje ispod sadržaja (mobilni raspored još nije riješen).
+
+---
+
+## 19. Amandman (2026-12-16): Slojevi i light tema
+
+- Slojevi (`wrap`, `side`, `card`, `pop`) su gradijenti i boje se isključivo sa
+  `bg-origin-border bg-(image:--surface-…)`. Do sada se nisu iscrtavali ni u jednoj temi.
+- Light tema ide od tople platinaste do srednje sive, a isti prelaz imaju i
+  wrapper, sidebar, kartice i prozori.
+- `wrap` i `side` su poluprovidni sa blurom od 3px, da se mreža iza njih jedva
+  nazire.
+- Jedna zlatna po temi (`--gold`) za logo, avatar, primarna dugmad i aktivna
+  stanja: light `#ad7b14`, dark `#b8914a`. Zlatni tekst na light je `#654a0e`. Tekst ima kontrast min. 4.5:1 i na najtamnijem dijelu pozadine.
+- Sekundarno dugme (`--btn-2`) je uvijek suprotno od teme: tamno na light,
+  platinasto na dark.
+
+---
+
+## 20. Amandman (2026-12-16): Settings bez pop-upa i CoreLoader
+
+- Nema pop-up prozora za akcije i forme. Izuzetak su Neurov oblačić i chat.
+- Settings: na vrhu forma "Add provider", uvijek vidljiva, bez kartice, max
+  40rem (Name i Base URL u istom redu, na telefonu jedno ispod drugog), ispod
+  linija `.rule-fade`, pa agenti i provideri u dvije polovine (6/6). Na tabletu
+  idu jedno ispod drugog, na telefonu jedno pored drugog uz side scroll.
+- Agent kartice su široke (dvije u redu od 2400px, inače jedna), provider
+  kartice kompaktne (koliko ih stane, najmanje 13rem, a od
+  2400px tri u redu).
+- `SideScroller`: zlatna traka iznad kartica pokazuje da se može skrolati u
+  stranu. Ostaje na vrhu dok se skrola dole i može se povući ili dodirnuti.
+- Poslije spremanja providera odmah se testira konekcija, a rezultat stoji na
+  njegovoj kartici. Neuspio test ne briše providera.
+- Provider se uređuje u samoj kartici (olovka), ista forma kao za dodavanje.
+  Prazan API key zadržava sačuvani. Poslije spremanja se odmah testira.
+- Test konekcije čeka najviše 20 s, bez ponavljanja, a poruka kaže pravi razlog
+  (model preopterećen, ključ odbijen, model ne postoji, kvota, nema veze).
+- Tema se bira u lebdećoj piluli sa naslovom "Theme switcher": tri standardna
+  dugmeta (Auto, Day, Night) sa ikonom i tekstom.
+- `CoreLoader` je jedini loader: signal kruži oko heksagona avatara. Koristi se
+  preko forme, preko kartice koja se testira i u Neurovom oblačiću dok se čeka
+  odgovor.
+- Ako odgovor ne stigne, oblačić to kaže, a poruka ostaje u polju.

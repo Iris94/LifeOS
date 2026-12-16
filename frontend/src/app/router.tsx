@@ -1,23 +1,21 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
+import { BodyPage } from '@/features/body/BodyPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 
 /**
- * Sections are intentionally blank while the app is rebuilt section by
- * section. Only Overview, Health and Settings routes exist right now;
- * every other path falls through to the dashboard.
+ * Only Overview, Body and Settings routes exist right now; the old /health
+ * address leads to Body and every other path to the dashboard.
  */
-function BlankPage() {
-  return null
-}
 
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
     children: [
       { index: true, element: <DashboardPage /> },
-      { path: 'health', element: <BlankPage /> },
+      { path: 'body', element: <BodyPage /> },
+      { path: 'health', element: <Navigate to="/body" replace /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
