@@ -26,6 +26,5 @@ async def sms_webhook(
         session,
         sender=payload.sender,
         raw_text=payload.raw_text,
-        received_at=payload.received_at,
     )
     return {"status": result["outcome"], "transaction_id": result.get("transaction_id")}

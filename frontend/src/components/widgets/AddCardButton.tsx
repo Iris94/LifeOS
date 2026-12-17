@@ -14,7 +14,8 @@ interface AddCardButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * surface spilling into light gold, so it reads as an action at a glance),
  * the icon centred and the title under it. Clicking it opens the add form
  * — in the one Modal — in place of the main layout; there is no separate
- * column label, the title on the card is the label.
+ * column label, the title on the card is the label. Same minimum height as
+ * CardButton; lay them out with .button-card-grid.
  */
 export function AddCardButton({
   title,
@@ -29,7 +30,7 @@ export function AddCardButton({
       type={type}
       aria-label={ariaLabel ?? title}
       className={cn(
-        'relative flex h-full w-full flex-col items-center justify-center gap-2 rounded-chat border border-edge bg-surface-add bg-origin-border p-5 text-center shadow-raised-card transition-colors hover:border-gold hover:bg-surface-add-hover disabled:cursor-not-allowed',
+        'relative flex h-full min-h-44 w-full flex-col items-center justify-center gap-2 rounded-chat border border-edge bg-surface-add bg-origin-border p-5 text-center shadow-raised-card transition-colors hover:border-gold hover:bg-surface-add-hover disabled:cursor-not-allowed',
         className,
       )}
       {...props}

@@ -19,6 +19,9 @@
 @utility bg-surface-card {
   background-image: var(--surface-card);
 }
+@utility bg-surface-table {
+  background-image: var(--surface-table);
+}
 @utility bg-surface-pop {
   background-image: var(--surface-pop);
 }

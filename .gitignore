@@ -30,3 +30,4 @@ __pycache__/
 
 # OpenChamber tooling output (screenshots, session data)
 .openchamber/
+.claude/

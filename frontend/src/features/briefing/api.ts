@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { FINANCES_KEY } from '@/features/finances/api'
+import type { FinanceAnswer } from '@/features/finances/question'
 import { apiGet, apiPost } from '@/lib/api-client'
 import {
   documentsSchema,
@@ -28,14 +30,16 @@ function useInvalidateForge() {
     void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
     void queryClient.invalidateQueries({ queryKey: ['briefing-documents'] })
     void queryClient.invalidateQueries({ queryKey: ['briefing-reports'] })
-    void queryClient.invalidateQueries({ queryKey: ['dashboard', 'briefing'] })
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    void queryClient.invalidateQueries({ queryKey: [FINANCES_KEY] })
   }
 }
 
 export function useAcceptProposalMutation() {
   const invalidate = useInvalidateForge()
   return useMutation({
-    mutationFn: (id: string) => apiPost(`/api/proposals/${id}/accept`, {}, proposalSchema),
+    mutationFn: ({ id, answer }: { id: string; answer?: FinanceAnswer }) =>
+      apiPost(`/api/proposals/${id}/accept`, { answer: answer ?? null }, proposalSchema),
     onSuccess: invalidate,
   })
 }

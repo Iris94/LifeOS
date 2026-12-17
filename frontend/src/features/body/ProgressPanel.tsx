@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
+import { Chart } from '@/components/charts/Chart'
 import { Button } from '@/components/ui/button'
 import { SegmentedPill } from '@/components/ui/segmented-pill'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -6,8 +7,6 @@ import { formatDayMonth } from '@/lib/format'
 import { useProgressQuery } from './api'
 import { ExercisePicker } from './ExercisePicker'
 import type { ExerciseSearchItem, ProgressMetric } from './schemas'
-
-const ProgressChart = lazy(() => import('./ProgressChart'))
 
 const METRIC_OPTIONS: { value: ProgressMetric; label: string }[] = [
   { value: 'workouts', label: 'Workouts per week' },
@@ -67,7 +66,7 @@ export function ProgressPanel() {
           </select>
         </label>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-text" id="progress-period-label">
+          <span className="text-text text-[13px] font-medium" id="progress-period-label">
             Period
           </span>
           <SegmentedPill
@@ -82,7 +81,7 @@ export function ProgressPanel() {
 
       {metric === 'best_set' &&
         (chosenExercise ? (
-          <p className="flex items-center gap-3 text-sm text-text">
+          <p className="text-text flex items-center gap-3 text-sm">
             <span>
               Exercise: <span className="font-semibold">{chosenExercise.name}</span>
             </span>
@@ -103,28 +102,28 @@ export function ProgressPanel() {
         ))}
 
       {metric === 'best_set' && !exerciseId ? (
-        <p className="text-sm text-text-muted">Choose an exercise to see its best sets.</p>
+        <p className="text-text-muted text-sm">Choose an exercise to see its best sets.</p>
       ) : progressQuery.isPending ? (
-        <Skeleton className="h-64 w-full bg-secondary" aria-busy="true" />
+        <Skeleton className="bg-secondary h-72 w-full" aria-busy="true" />
       ) : progressQuery.isError ? (
-        <p role="alert" className="text-sm text-gold-text">
+        <p role="alert" className="text-gold-text text-sm">
           Could not load progress ({progressQuery.error.message}).
         </p>
       ) : (
         data && (
           <>
             <div className="flex flex-wrap gap-x-8 gap-y-2">
-              <p className="text-sm text-text">
+              <p className="text-text text-sm">
                 <span className="section-label block">Last 4 weeks</span>
                 {formatValue(data.comparison.current)}{' '}
                 <span className="text-text-muted">{data.unit}</span>
               </p>
-              <p className="text-sm text-text">
+              <p className="text-text text-sm">
                 <span className="section-label block">Previous 4 weeks</span>
                 {formatValue(data.comparison.previous)}{' '}
                 <span className="text-text-muted">{data.unit}</span>
               </p>
-              <p className="text-sm text-text">
+              <p className="text-text text-sm">
                 <span className="section-label block">Change</span>
                 {data.comparison.change_pct === null
                   ? '—'
@@ -132,9 +131,15 @@ export function ProgressPanel() {
               </p>
             </div>
 
-            <Suspense fallback={<Skeleton className="h-64 w-full bg-secondary" />}>
-              <ProgressChart points={data.points} unit={data.unit} />
-            </Suspense>
+            <Chart
+              type="line"
+              label={METRIC_OPTIONS.find((option) => option.value === metric)?.label ?? 'Progress'}
+              data={data.points}
+              xKey="week_start"
+              series={[{ key: 'value', label: data.unit, color: 'var(--gold)' }]}
+              formatX={formatDayMonth}
+              formatTitle={(week) => `Week of ${formatDayMonth(week)}`}
+            />
 
             <ul className="sr-only">
               {data.points.map((point) => (
@@ -146,17 +151,17 @@ export function ProgressPanel() {
             </ul>
 
             {noData && (
-              <p className="text-sm text-text-muted">Log your first workout to see progress.</p>
+              <p className="text-text-muted text-sm">Log your first workout to see progress.</p>
             )}
             {metric === 'minutes' && data.missing_duration > 0 && (
-              <p className="text-xs text-text-muted">
+              <p className="text-text-muted text-xs">
                 {data.missing_duration}{' '}
                 {data.missing_duration === 1 ? 'workout has' : 'workouts have'} no duration and{' '}
                 {data.missing_duration === 1 ? 'is' : 'are'} not counted.
               </p>
             )}
             {data.focus && (
-              <p className="text-sm text-text">
+              <p className="text-text text-sm">
                 {data.focus.note} <span className="text-text-muted">— {data.focus.agent}</span>
               </p>
             )}

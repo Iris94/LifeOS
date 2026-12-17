@@ -17,7 +17,7 @@ interface SideScrollerProps {
  * tall panels, out of sight. It can be dragged or tapped, and it disappears
  * when everything fits.
  *
- * Panels: `w-[88%] shrink-0 snap-start md:w-auto`, so the next one peeks in.
+ * Panels: `w-[88%] shrink-0 snap-start laptop:w-auto`, so the next one peeks in.
  */
 export function SideScroller({ label, children, className }: SideScrollerProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -81,7 +81,7 @@ export function SideScroller({ label, children, className }: SideScrollerProps) 
         className={cn(
           // Bleeds into the PageContainer padding so card shadows are not cut.
           '-mx-5 flex snap-x snap-mandatory scroll-px-5 [scrollbar-width:none] gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-5 pb-10',
-          'md:mx-0 md:snap-none md:overflow-visible md:px-0 md:pb-0',
+          'laptop:mx-0 laptop:snap-none laptop:overflow-visible laptop:px-0 laptop:pb-0',
           className,
         )}
       >

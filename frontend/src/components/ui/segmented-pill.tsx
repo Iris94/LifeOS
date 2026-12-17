@@ -18,7 +18,7 @@ interface SegmentedPillProps<T extends string> {
 }
 
 /**
- * The one floating pill: a rounded-full surface with NO inner padding.
+ * The one pill: a rounded-full surface with no shadow and NO inner padding.
  * Every segment melts into it and takes an equal share (flex-1 basis-0);
  * the active segment is flat gold (no radius and no chamfer of its own —
  * the pill's overflow clips its corners). The focus outline is pulled
@@ -38,7 +38,7 @@ export function SegmentedPill<T extends string>({
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       className={cn(
-        'flex gap-0 overflow-hidden rounded-full bg-surface-pop p-0 shadow-raised-card',
+        'flex gap-0 overflow-hidden rounded-full border border-edge bg-origin-border bg-surface-pop p-0',
         className,
       )}
     >

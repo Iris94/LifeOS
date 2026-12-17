@@ -1,41 +1,39 @@
-"""Finance domain jobs: periodic reviews over computed money facts.
+"""Finance domain jobs.
 
-Python gathers the numbers (income, expenses by group/category,
-uncategorized backlog, subscription arrears, latest known balance);
-the finance worker only interprets them under a task contract and the
-result lands as a section in the living finances document plus an
-agent report for Neuro.
+- daily: turns the month, asks about what stayed open, sorts new rows
+- weekly / monthly: the agent interprets computed facts into a section of
+  the living document and a report for Neuro
+- opinion: a second look, off until there is enough history
 
-Learning period: while ``finance_settings.suggestions_enabled`` is off
-(or the learning window is still running) this agent only reports
-opinions — it must not create proposals yet. When the flag flips, the
-proposal kinds it will be able to make are:
-
-- ``category_assign``: bulk-assign Uncategorized transactions
-- ``category_create``: create a detailed category (fixed group)
-- ``category_merge``: merge one detailed category into another
-- ``subscription_create`` / ``subscription_pause``: recurring changes
-- ``budget_alert``: spending-group limit proposals
-
-Those kinds get their own validated proposal payloads and Forge
-acceptance then; nothing here applies agent output directly.
-"""
+The agent never computes a number and never writes one."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
 from app.models.agent_report import AgentReport
+from app.models.finance_transaction import FinanceTransaction
 from app.services import documents
 from app.services.agent_engine import AgentEngine
-from app.services.finances.settings import get_settings, suggestions_effective
+from app.services.finances.categories import category_names, title_key
+from app.services.finances.months import ensure_months
+from app.services.finances.questions import ask_category, ask_month_questions
+from app.services.finances.sorting import sort_new_transactions
 from app.services.finances.stats import collect_finance_facts
 
+# Switch on once there are about three months of real transactions.
+OPINION_JOB_ENABLED = False
+
 FINANCE_DOCUMENT_TITLE = "Finances review"
+
+
+class BetterCategory(BaseModel):
+    title: str = Field(min_length=1)
+    category: str = Field(min_length=1, max_length=64)
 
 
 class FinanceReviewOut(BaseModel):
@@ -44,6 +42,7 @@ class FinanceReviewOut(BaseModel):
     current_state: str | None = None
     priority: int = Field(default=3, ge=1, le=3)
     title: str | None = None
+    better_categories: list[BetterCategory] = Field(default_factory=list)
 
 
 class FinanceOpinionOut(BaseModel):
@@ -96,6 +95,48 @@ async def _create_report(
     return report
 
 
+async def run_finance_daily(session: AsyncSession, *, today: date) -> dict:
+    """Covers every day since the last run by itself: it looks at what is
+    open or unsorted, not at a period."""
+    await ensure_months(session, today)
+    agent = await find_finance_agent(session)
+    asked = await ask_month_questions(session, today, agent.id if agent else None)
+    sorting = await sort_new_transactions(session, agent)
+    return {"outcome": "done", "month_questions": asked, "sorting": sorting,
+            "agent_run_id": sorting.get("agent_run_id")}
+
+
+async def _ask_better_categories(
+    session: AsyncSession, suggestions: list[BetterCategory], agent: Agent, run_id
+) -> int:
+    asked = 0
+    names = await category_names(session)
+    for item in suggestions[:3]:
+        result = await session.execute(
+            select(FinanceTransaction).where(
+                FinanceTransaction.type == "expense",
+                func.lower(FinanceTransaction.title) == title_key(item.title),
+            )
+        )
+        rows = list(result.scalars().all())
+        if not rows or any(row.category_locked for row in rows):
+            continue
+        if any(names.get(row.category_id, "").lower() == title_key(item.category) for row in rows):
+            continue
+        asked += await ask_category(
+            session,
+            type_="expense",
+            title=rows[0].title,
+            count=len(rows),
+            suggestion=item.category.strip(),
+            is_better=True,
+            agent_id=agent.id,
+            run_id=run_id,
+        )
+    await session.commit()
+    return asked
+
+
 async def run_finance_review(
     session: AsyncSession,
     *,
@@ -104,6 +145,13 @@ async def run_finance_review(
     period_end: date,
     job_run_id=None,
 ) -> dict:
+    agent = await find_finance_agent(session)
+    if cadence == "monthly":
+        # The day after a finished month is the first of the next one.
+        day_after = period_end + timedelta(days=1)
+        await ensure_months(session, day_after)
+        await ask_month_questions(session, day_after, agent.id if agent else None)
+
     span = (period_end - period_start).days + 1
     previous_end = period_start - timedelta(days=1)
     previous_start = previous_end - timedelta(days=span - 1)
@@ -112,8 +160,6 @@ async def run_finance_review(
     )
     if facts["current"]["transactions"] == 0:
         return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
-
-    agent = await find_finance_agent(session)
     if agent is None:
         return {"outcome": "no_agent"}
 
@@ -124,7 +170,7 @@ async def run_finance_review(
             "cadence": cadence,
             "period": {"start": str(period_start), "end": str(period_end)},
             "facts": facts,
-            "previous_document": (doc.content_md[-12000:] if doc else ""),
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
         },
         triggered_by="cron",
         task="finance_review",
@@ -175,6 +221,9 @@ async def run_finance_review(
         "document_version": doc.version,
         "revision_id": str(revision.id) if revision else None,
         "report_id": str(report.id),
+        "category_questions": await _ask_better_categories(
+            session, out.better_categories, agent, run.id
+        ),
     }
 
 
@@ -185,9 +234,9 @@ async def run_finance_opinion_review(
     period_end: date,
     job_run_id=None,
 ) -> dict:
-    """Lightweight opinion pass (due every pseudo-random 5–10 days).
-    Opinions and reports only while suggestions are disabled — see the
-    module docstring for the future proposal kinds."""
+    """Lightweight opinion pass (due every pseudo-random 5–10 days)."""
+    if not OPINION_JOB_ENABLED:
+        return {"outcome": "disabled"}
     span = (period_end - period_start).days + 1
     previous_end = period_start - timedelta(days=1)
     previous_start = previous_end - timedelta(days=span - 1)
@@ -201,17 +250,13 @@ async def run_finance_opinion_review(
     if agent is None:
         return {"outcome": "no_agent"}
 
-    settings = await get_settings(session)
-    suggestions_enabled = suggestions_effective(settings, period_end)
-
     doc = await documents.get_document(session, "finances")
     run = await AgentEngine(session).run_agent(
         agent.slug,
         {
             "period": {"start": str(period_start), "end": str(period_end)},
             "facts": facts,
-            "previous_document": (doc.content_md[-12000:] if doc else ""),
-            "suggestions_enabled": suggestions_enabled,
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
         },
         triggered_by="cron",
         task="finance_opinion",
@@ -236,7 +281,6 @@ async def run_finance_opinion_review(
             payload={
                 "kind": "finance_opinion",
                 "observations": out.observations,
-                "suggestions_enabled": suggestions_enabled,
                 "period_start": str(period_start),
                 "period_end": str(period_end),
             },
@@ -262,5 +306,4 @@ async def run_finance_opinion_review(
         "document_id": str(doc.id),
         "revision_id": str(revision.id) if revision else None,
         "report_id": str(report.id) if report else None,
-        "suggestions_enabled": suggestions_enabled,
     }

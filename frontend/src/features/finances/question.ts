@@ -1,0 +1,30 @@
+import { z } from 'zod'
+
+/** What a finance question in Briefing is about (backend:
+ * services/finances/questions.py) and the answer each topic takes. */
+export const questionSchema = z.discriminatedUnion('topic', [
+  z.object({
+    topic: z.literal('category'),
+    type: z.enum(['income', 'expense']),
+    title: z.string(),
+    suggestion: z.string(),
+  }),
+  z.object({
+    topic: z.literal('overdue'),
+    type: z.enum(['income', 'expense']),
+    amount: z.number(),
+  }),
+  z.object({ topic: z.literal('savings'), amount: z.number() }),
+])
+
+export type OverdueChoice = 'paid' | 'owed' | 'skipped'
+export type FinanceAnswer = { category: string } | { choice: OverdueChoice } | { amount: number }
+
+/** The answer already filled in when the question opens. An unpaid item has
+ * none: guessing there would move money. */
+export function initialAnswer(payload: unknown): FinanceAnswer | undefined {
+  const question = questionSchema.safeParse(payload).data
+  if (question?.topic === 'category') return { category: question.suggestion }
+  if (question?.topic === 'savings') return { amount: question.amount }
+  return undefined
+}

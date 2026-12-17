@@ -81,20 +81,17 @@
 }
 
 /*
- * Root font size per device class: 14px on phones, 15px from tablets up
- * (incl. 15.6" laptops), 16px on large monitors. rem is relative to the
- * root element, so this scales every rem-based size and spacing together.
+ * Root font size per screen size: 14px on phones and tablets, 15px on
+ * laptops, 16px on large monitors. rem is relative to the root element, so
+ * this scales every rem-based size and spacing together.
  */
 html {
   font-size: 14px;
-}
-@media (min-width: 768px) {
-  html {
+
+  @variant laptop {
     font-size: 15px;
   }
-}
-@media (min-width: 1600px) {
-  html {
+  @variant desktop {
     font-size: 16px;
   }
 }

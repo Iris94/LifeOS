@@ -2,121 +2,83 @@ import { z } from 'zod'
 
 export const categorySchema = z.object({
   id: z.string(),
+  type: z.enum(['income', 'expense']),
   name: z.string(),
-  group: z.string(),
-  merchant_keywords: z.array(z.string()),
-  is_system: z.boolean(),
-  created_at: z.string(),
-  updated_at: z.string(),
 })
-export type FinanceCategory = z.infer<typeof categorySchema>
 export const categoriesSchema = z.array(categorySchema)
-
-export const subscriptionSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  merchant_keywords: z.array(z.string()),
-  expected_amount_bam: z.number().nullable(),
-  billing_day: z.number().nullable(),
-  category_id: z.string().nullable(),
-  last_paid_at: z.string().nullable(),
-  next_due_date: z.string().nullable(),
-  missed_cycles: z.number().default(0),
-  is_active: z.boolean(),
-  created_at: z.string(),
-  updated_at: z.string(),
-})
-export type Subscription = z.infer<typeof subscriptionSchema>
-export const subscriptionsSchema = z.array(subscriptionSchema)
-
-export const transactionTypeSchema = z.enum(['expense', 'income', 'atm_withdrawal'])
-export type TransactionType = z.infer<typeof transactionTypeSchema>
 
 export const transactionSchema = z.object({
   id: z.string(),
-  type: transactionTypeSchema,
-  amount_bam: z.number(),
-  original_amount: z.number().nullable(),
-  original_currency: z.string(),
-  fx_estimated: z.boolean(),
-  balance_after_bam: z.number().nullable(),
-  merchant: z.string(),
+  type: z.enum(['income', 'expense', 'savings']),
+  kind: z.enum(['subscription', 'recurring', 'planned']).nullable(),
+  status: z.enum(['expected', 'completed', 'skipped']),
+  title: z.string(),
+  notes: z.string(),
+  amount: z.number(),
+  /** Local time, YYYY-MM-DDTHH:mm. */
+  at: z.string(),
   category_id: z.string().nullable(),
-  category_name: z.string().nullable(),
-  category_group: z.string().nullable(),
-  subscription_id: z.string().nullable(),
-  subscription_cycle_id: z.string().nullable(),
-  source: z.enum(['sms', 'manual']),
-  occurred_at: z.string(),
-  created_at: z.string(),
-  updated_at: z.string(),
+  /** The category's name, "Other" while the transaction is unsorted. */
+  category: z.string(),
+  monthly_id: z.string().nullable(),
+  /** The month a monthly row belongs to, even when paid in a later one. */
+  period_month: z.string().nullable(),
+  /** Set on the savings row that carries what was left of this month. */
+  closes_month: z.string().nullable(),
+  /** The monthly item behind it is still active. */
+  repeats: z.boolean(),
+  source: z.enum(['manual', 'sms', 'system']),
 })
-export type FinanceTransaction = z.infer<typeof transactionSchema>
+export type Transaction = z.infer<typeof transactionSchema>
+export type TransactionType = Transaction['type']
+export type TransactionStatus = Transaction['status']
+export type MonthlyKind = 'subscription' | 'recurring'
 
 export const paginatedTransactionsSchema = z.object({
   items: z.array(transactionSchema),
   total: z.number(),
 })
-export type PaginatedTransactions = z.infer<typeof paginatedTransactionsSchema>
 
-export const summarySchema = z.object({
-  as_of: z.string(),
-  current_balance_bam: z.number().nullable(),
-  balance_as_of: z.string().nullable(),
-  month_income_bam: z.number(),
-  month_expenses_bam: z.number(),
-  month_atm_bam: z.number(),
-  breakdown_by_group: z.record(z.string(), z.number()),
-  upcoming_subscriptions: z.array(z.record(z.string(), z.unknown())),
-  missed_cycles: z.number(),
-  paid_this_month: z.number(),
+const categoryTotalSchema = z.object({
+  category: z.string(),
+  amount: z.number(),
 })
-export type FinanceSummary = z.infer<typeof summarySchema>
+export type CategoryTotal = z.infer<typeof categoryTotalSchema>
 
-export const dayPointSchema = z.object({
-  date: z.string(),
-  expenses: z.number(),
-  income: z.number(),
-  atm: z.number(),
+export const overviewSchema = z.object({
+  /** The current month, YYYY-MM. */
+  month: z.string(),
+  facts: z.object({
+    received: z.number(),
+    expected_income: z.number(),
+    spent: z.number(),
+    reserved: z.number(),
+    set_aside: z.number(),
+    /** Can be negative while the salary is still expected. */
+    available: z.number(),
+    in_hand: z.number(),
+  }),
+  /** One-off transactions only; the monthly ones are in `monthly`. */
+  income: z.array(categoryTotalSchema),
+  expenses: z.array(categoryTotalSchema),
+  savings_total: z.number(),
+  savings_planned: z.array(transactionSchema),
+  /** This month's monthly rows, plus unpaid ones of earlier months. */
+  monthly: z.array(transactionSchema),
 })
-export const dayStatsSchema = z.object({
-  group_by: z.literal('day'),
-  points: z.array(dayPointSchema),
-})
-export type DayPoint = z.infer<typeof dayPointSchema>
+export type FinanceOverview = z.infer<typeof overviewSchema>
 
-export const groupPointSchema = z.object({
-  label: z.string(),
-  value: z.number(),
-})
-export const groupStatsSchema = z.object({
-  group_by: z.enum(['group', 'category']),
-  points: z.array(groupPointSchema),
-})
-export type GroupPoint = z.infer<typeof groupPointSchema>
+export const cashFlowSchema = z.array(
+  z.object({ date: z.string(), income: z.number(), expense: z.number() }),
+)
+export type FlowPoint = z.infer<typeof cashFlowSchema>[number]
 
 export interface TransactionBody {
-  type: TransactionType
-  amount_bam: number
-  merchant: string
-  occurred_at: string
-  category_id?: string | null
-  category_name?: string | null
-  category_group?: string | null
+  type: 'income' | 'expense'
+  title: string
+  amount: number
+  at: string
+  notes: string
 }
-
-export interface TransactionPatchBody {
-  merchant?: string
-  amount_bam?: number
-  type?: TransactionType
-  category_id?: string | null
-  occurred_at?: string
-}
-
-export interface SubscriptionBody {
-  name: string
-  expected_amount_bam?: number | null
-  billing_day?: number | null
-  category_id?: string | null
-  merchant_keywords?: string[]
-}
+/** Only what changed; a null category means Other. */
+export type TransactionPatchBody = Partial<TransactionBody> & { category_id?: string | null }

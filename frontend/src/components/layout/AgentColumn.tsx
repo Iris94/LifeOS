@@ -22,7 +22,7 @@ export function AgentColumn() {
   return (
     <aside
       aria-label="Neuro"
-      className="relative z-40 hidden w-24 shrink-0 pt-3 lg:block min-[120rem]:w-32"
+      className="relative z-40 hidden w-24 shrink-0 pt-3 laptop:block min-[120rem]:w-32"
     >
       <AgentInfoLink
         avatarClassName="size-24 min-[120rem]:size-28"

@@ -60,7 +60,7 @@ export function ChatOverlay({ open, onClose }: { open: boolean; onClose: () => v
     >
       <div
         className={cn(
-          'mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none sm:px-4',
+          'mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none laptop:px-4',
           open ? 'translate-y-0' : 'translate-y-2',
         )}
         onClick={(event) => event.stopPropagation()}
@@ -95,9 +95,9 @@ export function ChatOverlay({ open, onClose }: { open: boolean; onClose: () => v
             <div
               key={message.id}
               className={cn(
-                'rounded-chat max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line sm:max-w-[75%]',
+                'rounded-chat max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line laptop:max-w-[75%]',
                 message.role === 'neuro'
-                  ? 'border-edge bg-surface-card text-text shadow-raised-card self-start border'
+                  ? 'border-edge bg-surface-card text-text shadow-highlight self-start border'
                   : 'bg-gold text-on-gold self-end font-medium',
               )}
             >
@@ -108,7 +108,7 @@ export function ChatOverlay({ open, onClose }: { open: boolean; onClose: () => v
             </div>
           ))}
           {pending && (
-            <div className="rounded-chat border-edge bg-surface-card shadow-raised-card self-start border px-3.5 py-2.5">
+            <div className="rounded-chat border-edge bg-surface-card shadow-highlight self-start border px-3.5 py-2.5">
               <CoreLoader variant="inline" size={36} label={pendingLabel} />
             </div>
           )}

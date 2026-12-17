@@ -21,7 +21,7 @@ from app.models.job_run import JobRun
 
 logger = logging.getLogger(__name__)
 
-SKIPPED_OUTCOMES = {"no_data", "no_agent", "not_due"}
+SKIPPED_OUTCOMES = {"no_data", "no_agent", "not_due", "disabled"}
 
 
 class JobNotFoundError(Exception):
@@ -65,8 +65,8 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         description="Trend-gated review that may create workout proposals",
     ),
     JobDefinition(
-        "finance_daily", "finances", "daily", "finance_review",
-        description="Daily finance review over new transactions",
+        "finance_daily", "finances", "daily", "finance_daily",
+        description="Month turnover, open questions and sorting of new transactions",
     ),
     JobDefinition(
         "finance_weekly", "finances", "weekly", "finance_review", weekday=6,
@@ -78,7 +78,7 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
     ),
     JobDefinition(
         "finance_opinion", "finances", "opinion_review", "finance_opinion",
-        description="Lightweight finance opinion every pseudo-random 5–10 days",
+        description="Lightweight finance opinion every pseudo-random 5–10 days (off for now)",
     ),
     JobDefinition(
         "neuro_daily", "neuro", "daily", "neuro_daily",
@@ -189,6 +189,10 @@ def is_due(
             return True
         return (as_of - last_success_end).days >= 10
     if definition.cadence == "opinion_review":
+        from app.services.finances.reviews import OPINION_JOB_ENABLED
+
+        if not OPINION_JOB_ENABLED:
+            return False
         if last_success_end is None:
             return True
         # Deterministic pseudo-random interval in [5, 10] days derived
@@ -196,6 +200,17 @@ def is_due(
         interval = 5 + (zlib.crc32(last_success_end.isoformat().encode()) % 6)
         return (as_of - last_success_end).days >= interval
     return False
+
+
+def _due_day(definition: JobDefinition, as_of: date) -> date:
+    """Finance reviews missed on their own day (computer off) are still due
+    later: the last Sunday, the last 1st. Other domains run on the day."""
+    if definition.domain == "finances":
+        if definition.cadence == "weekly" and definition.weekday is not None:
+            return as_of - timedelta(days=(as_of.weekday() - definition.weekday) % 7)
+        if definition.cadence == "monthly":
+            return as_of.replace(day=1)
+    return as_of
 
 
 async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRun) -> dict:
@@ -209,6 +224,10 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
             period_end=run.period_end,
             job_run_id=run.id,
         )
+    if definition.handler == "finance_daily":
+        from app.services.finances import reviews
+
+        return await reviews.run_finance_daily(session, today=run.period_end)
     if definition.handler == "finance_review":
         from app.services.finances import reviews
 
@@ -349,10 +368,16 @@ async def run_due_jobs(
             (r.finished_at or r.created_at for r in succeeded if r.finished_at or r.created_at),
             default=None,
         )
+        due_day = _due_day(definition, as_of)
         if not is_due(
-            definition, as_of, last_success_end=last_end, last_success_at=last_at
+            definition, due_day, last_success_end=last_end, last_success_at=last_at
         ):
             continue
+        if definition.domain == "finances":
+            # Skipped (no data yet) or failed: not again for the same period.
+            start, end = period_for(definition, due_day, last_success_end=last_end)
+            if any(r.period_start == start and r.period_end == end for r in key_runs):
+                continue
         try:
             runs.append(
                 await run_job(
@@ -360,7 +385,7 @@ async def run_due_jobs(
                     domain=definition.domain,
                     cadence=definition.cadence,
                     trigger=trigger,
-                    as_of=as_of,
+                    as_of=due_day,
                 )
             )
         except Exception:

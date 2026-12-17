@@ -70,7 +70,7 @@ Dio već postoji. DevTools uvijek prikazuje gotov HTML sa klasama, ali u kodu je
 ```tsx
 <PageContainer grid>            // grid grid-cols-12 gap-x-8 gap-y-8 content-start
   <PageSection className="col-span-12"> … </PageSection>
-  <PageSection className="col-span-12 lg:col-span-6"> … </PageSection>
+  <PageSection className="col-span-12 laptop:col-span-6"> … </PageSection>
 </PageContainer>
 ```
 Bez `grid` se ponaša kao sada. Širina kolone se predaje kao cijela Tailwind klasa; klase se ne sastavljaju iz varijabli (`col-span-${n}`), jer ih Tailwind tada ne vidi.
@@ -89,12 +89,12 @@ Cijela kartica je jedno `<button>`. Ista površina i radius kao `Card`. Hover i 
 ### 4.5 `Modal` (`components/ui/modal.tsx`)
 - `radix-ui` `Dialog`, površina `GlassPanel variant="pop"`, pozadina `--overlay`.
 - Props: `open`, `onOpenChange`, `title`, `description?`, `footer?`, `busyLabel?`, `busy?`, `size?`, `dirty?`, `children`.
-- Desktop: centriran, najviše `40rem`, najviše 85% visine, sadržaj se skrola, naslov i footer stoje. `size="wide"`: 75% ekrana, najviše 1920px (`120rem`), najviše 90% visine — za `WorkoutEditor`. Ispod `sm`: preko cijelog ekrana.
+- Desktop: centriran, najviše `60rem`, visok koliko i sadržaj do 85% visine, onda se sadržaj skrola, a naslov i footer stoje. `size="wide"`: ista pravila, samo širi: 75% ekrana, najviše `120rem` — za `WorkoutEditor`. Ispod `laptop`: preko cijelog ekrana.
 - Escape i X zatvaraju. Klik na pozadinu **ne** zatvara ako ima nesačuvanih izmjena. Dok traje spremanje, ne zatvara se ničim (`busyLabel`, ili `busy` kad sadržaj sam pokazuje loader).
 - Fokus se vraća na karticu koja ga je otvorila.
 
 ### 4.6 `DataTable`
-Po `DASHBOARD_SPEC.md` 9.10: tabela od `md` naviše, kartice ispod. Stanja: učitavanje (`Skeleton`), prazno, greška. Red se otvara klikom i tastaturom. Ne smije znati ništa o treninzima.
+Po `DASHBOARD_SPEC.md` 9.10: tabela od `laptop` naviše, kartice ispod. Stanja: učitavanje (`Skeleton`), prazno, greška. Red se otvara klikom i tastaturom. Ne smije znati ništa o treninzima.
 - `meta.style(row)` boji ćeliju po redu (na telefonu title/value blok kartice): tako se rade boja treninga i ton brojčane kolone, bez znanja tabele o sadržaju.
 - Straničenje je van komponente (server): desktop 25 redova (Previous/Next), telefon kartice po 10 uz "Load more" (6.8).
 
@@ -170,23 +170,18 @@ PageContainer grid (12 kolona)
 │ Workouts | Food  → DataTable                 │
 └──────────────────────────────────────────────┘
 ```
-Ispod `lg` sve ide jedno ispod drugog, istim redom. Između redova je `rule-fade`.
+Ispod `laptop` sve ide jedno ispod drugog, istim redom. Između redova je `rule-fade`.
 
 Fajlovi: `frontend/src/features/body/` (`BodyPage.tsx`, `WorkoutGrid.tsx`, `WorkoutEditor.tsx`, `WorkoutLogger.tsx`, `ExercisePicker.tsx`, `ProgressPanel.tsx`, `FoodPanel.tsx`, `HistoryPanel.tsx`, `api.ts`, `schemas.ts`).
 
 ### 6.1 Mreža treninga: najviše 4 u redu
 ```css
-/* index.css, @layer components */
-.card-grid-4 {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, max(15rem, (100% - 3rem) / 4)), 1fr)
-  );
+/* styles/components/layout.css, @layer components */
+.button-card-grid {
+  @apply grid grid-cols-1 gap-4 laptop:grid-cols-3 desktop:grid-cols-4;
 }
 ```
-Nikad više od 4, a kad kartica ne može imati 15rem, sama prelazi na 3, 2 pa 1. Bez media querija.
+Ista mreža za sve kartice-dugmad: 4 u redu na velikim ekranima, 3 na laptopu, 1 na mobitelu i tabletu.
 
 Redoslijed: najnoviji prvi (`created_at desc`). Dugme `+` je uvijek zadnje, i kad nema nijednog treninga.
 
@@ -201,7 +196,7 @@ Dugme za dodavanje je `AddCardButton` (`title="Add workout"`, `+` ikona centrira
 Otvara `Modal` sa formom za unos (6.5). U footeru lijevo, odvojeno od glavne akcije, stoje **Edit** (modal prelazi na editor) i **Delete** (`ConfirmButton`). Desno je **Log workout** (`primary`).
 
 ### 6.4 `WorkoutEditor` (novi i izmjena)
-Otvara se u `Modal`-u `size="wide"` (75% ekrana, max 1920px), dvije kolone od `lg`: lijevo podešavanja, desno picker i lista; ispod `lg` jedna kolona.
+Otvara se u `Modal`-u `size="wide"` (75% ekrana, max 1920px), dvije kolone od `laptop`: lijevo podešavanja, desno picker i lista; ispod toga jedna kolona.
 1. **Name** (obavezno) i **Environment** (`SegmentedPill` — `Home` / `Calisthenics` / `Gym`; početno `home`).
 2. Prekidač **Timed workout**: cijeli trening se mjeri vremenom. Tada se unosi ukupno trajanje u minutama, a vježbe nemaju serije ni ponavljanja.
 3. **Color**: 10 boja (`gold, red, orange, yellow, green, teal, blue, violet, rose, slate`) + "no color". **Icon**: 9 ikonica (`dumbbell, flame, timer, pulse, footprints, bike, zap, target, mountain`) + "no icon". Oboje je opcionalno; ključevi idu u bazu (migracija 0003) i kopiraju se u log pri snimanju.

@@ -19,8 +19,8 @@ interface ModalProps {
   /** Blocks closing without the modal's own loader (the content shows its
    * loader, e.g. the Settings forms' Saving/Establishing phases). */
   busy?: boolean
-  /** `wide`: 75% of the screen (max 1920px) at a fixed 80dvh height with
-   * the body scrolling — workout editor, proposal details. */
+  /** Only the width differs: `default` is for forms and lists (max 60rem),
+   * `wide` for two-column work (max 120rem) — workout editor, proposals. */
   size?: 'default' | 'wide'
   /** Unsaved changes exist: a click on the backdrop does not close the
    * modal (Escape and the X button still do). */
@@ -30,11 +30,10 @@ interface ModalProps {
 
 /**
  * The one modal (BODY_SPEC 6.4): Radix Dialog over the --overlay backdrop,
- * surface GlassPanel `pop`. Centred; `default` is min(75vw, 60rem) wide
- * and grows with content to 85dvh, `wide` is min(75vw, 1920px) at a fixed
- * min(80dvh, 72rem) height. Title and footer are pinned and the body
- * scrolls; full-screen below sm. Focus returns to the element that
- * opened it.
+ * surface GlassPanel `pop`. Centred, min(75vw, 60rem) wide or, with
+ * `wide`, min(75vw, 120rem). Always as tall as its content, up to 85dvh;
+ * then the body scrolls while title and footer stay pinned. Full-screen
+ * on phones and tablets. Sits above the chat composer (z-60). Focus returns to the element that opened it.
  */
 export function Modal({
   open,
@@ -64,17 +63,16 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay
           data-slot="modal-overlay"
-          className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 bg-overlay fixed inset-0 z-50"
+          className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 bg-overlay fixed inset-0 z-[70]"
         />
         <Dialog.Content
           data-slot="modal-content"
           aria-describedby={undefined}
           className={cn(
-            'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col',
-            size === 'wide'
-              ? 'h-[min(80dvh,72rem)] w-[min(75vw,120rem)]'
-              : 'max-h-[85dvh] w-[min(75vw,60rem)]',
-            'max-sm:top-0 max-sm:left-0 max-sm:h-full max-sm:max-h-full max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0',
+            'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed top-1/2 left-1/2 z-[70] flex -translate-x-1/2 -translate-y-1/2 flex-col',
+            'max-h-[85dvh]',
+            size === 'wide' ? 'w-[min(75vw,120rem)]' : 'w-[min(75vw,60rem)]',
+            'max-laptop:top-0 max-laptop:left-0 max-laptop:h-full max-laptop:max-h-full max-laptop:w-full max-laptop:translate-x-0 max-laptop:translate-y-0',
           )}
           onEscapeKeyDown={(event) => {
             if (busy) event.preventDefault()
@@ -96,7 +94,7 @@ export function Modal({
           <GlassPanel
             variant="pop"
             padding="none"
-            className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:h-full"
+            className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-laptop:h-full"
           >
             <div className="flex items-start justify-between gap-3 px-5 pt-5">
               <div className="min-w-0">

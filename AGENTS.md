@@ -38,7 +38,9 @@
   selected, focus) are always SOLID tokens — never translucent gold or
   opacity variants; translucency lives only in surface tokens and the
   dialog overlay. Gold means state or action. All surfaces go through
-  `GlassPanel` variants (`wrap`/`card`/`side`/`pop`); chamfered small
+  `GlassPanel` variants (`wrap`/`card`/`table`/`side`/`pop`; `table` is
+  only for `DataTable` and is greyer by day, with a header band and darker
+  lines, so tables stand out without a shadow); chamfered small
   elements use `.cut-sm`; the triangle motif is the single
   `TriangleMark` component. `AgentAvatar` is never restyled — only its
   container may change. One gold per theme: logo, avatar, primary buttons and
@@ -52,8 +54,24 @@
   visible. The light theme is grey, not white:
   the background and every surface run from light to mid grey, with a more
   saturated `--gold` and a darker `--gold-text`.
-- Shell layout: the side padding (`px-4 sm:px-6 lg:px-8`) lives once, on the
-  `AppShell` root; header, sidebar and content never add their own. From `lg`
+- **Three screen sizes, nothing else.** They are defined once, as
+  `--breakpoint-*` in `frontend/src/styles/theme.css`, and Tailwind's own
+  `sm`/`md`/`lg`/`xl` are removed (those prefixes do nothing):
+  no prefix = phone and tablet, one layout; `laptop:` from 1024px (13" to
+  19" screens); `desktop:` from 1600px (everything larger or wider). Every
+  grid, column and layout decision uses these three. JavaScript uses
+  `LAPTOP_QUERY` from `hooks/useMediaQuery.ts`, never its own number. Pages
+  are 12 columns: on phones every section takes all 12. A panel inside a
+  section may follow its own width (auto-fill or a container query), and
+  the shell's few fluid sizes below stay as they are.
+- **Button cards** (`CardButton`, `AddCardButton`) always sit in
+  `.button-card-grid`: never wider than 3 of 12 columns on desktop, 4 on
+  laptop, 12 on phones. Their minimum height is 11rem, built into the
+  components, so pages never set one, and they never share a grid row with
+  something taller (a chart) that would stretch them. Icons and text inside
+  are in rem so they scale with the card.
+- Shell layout: the side padding (`px-4 laptop:px-8`) lives once, on the
+  `AppShell` root; header, sidebar and content never add their own. From `laptop`
   up there are two columns: the main one (header 3rem, 3.75rem from 1600px;
   sidebar `clamp(10.5rem, 9.1vw, 14.5rem)`; content centred at max 1920px) and
   `AgentColumn`, a fixed narrow column for the avatar (6rem, 8rem from 1920px)
@@ -63,16 +81,16 @@
   bubble over the content that closes by itself once read (a click on the avatar reopens it),
   and the chat composer floats over the full-height content at 60% opacity
   until hovered, focused or filled in (the one allowed opacity state). Below
-  `lg` the chat stays docked under the content.
+  `laptop` there is no sidebar (the navigation is a sheet) and the chat stays docked under the content.
 - **No pop-ups.** No modals, dialogs, confirm boxes, popovers or hover
   tooltips for actions and forms: create, edit and results happen in place,
   inside the page's `PageContainer`. The only exceptions are Neuro's
-  message bubble, the chat, and the one `Modal` component, used for exactly
-  three things described in [`docs/BODY_SPEC.md`](docs/BODY_SPEC.md):
-  adding/editing workouts, adding/editing food entries, and adding/editing
+  message bubble, the chat, and the one `Modal` component, used only for
+  adding/editing workouts, food entries and finance transactions, the
+  finance Monthly list, proposal details in Briefing, and adding/editing
   agents and providers (Settings opens them from its `AddCardButton`
-  cards, the same logic as creating a workout). Icon-only tooltips in the collapsed tablet
-  sidebar and the phone navigation sheet stay, they are navigation.
+  cards, the same logic as creating a workout). The navigation
+  sheet on phones and tablets stays, it is navigation.
 - Waiting: every wait the user can see uses `CoreLoader`
   (`components/feedback/CoreLoader.tsx`) — `overlay` over the card or form that
   is busy (never the whole screen), `inline` in text. Never a spinner. Its
@@ -95,21 +113,40 @@
   (`components/ui/modal.tsx`) is the one modal — backdrop clicks do not
   close it while `dirty`, and `busyLabel` (or `busy`, when the content
   shows its own loader) blocks closing entirely while
-  saving; `size="wide"` is 75% of the screen capped at 1920px (the
-  workout editor). `SegmentedPill` (`components/ui/segmented-pill.tsx`) is
-  the one floating pill: no inner padding at all, every segment flat with
+  saving. It is always as tall as its content, up to 85% of the screen,
+  and then scrolls. Two widths only: default (max 60rem: forms, lists) and
+  `size="wide"` (75% of the screen, max 120rem: the workout editor and
+  proposal details). `SegmentedPill` (`components/ui/segmented-pill.tsx`) is
+  the one pill: no shadow, no inner padding at all, every segment flat with
   no radius of its own and an equal share of the width — never rebuild a
   pill by hand. `DataTable` (`components/data/DataTable.tsx`) renders a table
-  from `md` up and one card per row below it from the same columns
+  from `laptop` up and one card per row below it from the same columns
   (column `meta.mobile` roles), with loading/error/empty states inside;
   column `meta.style(row)` washes a cell (and the matching mobile title/
   value block) — that is how workout colours and numeric tints are done.
-  Tables page on the server: 25 rows at a time on desktop (Previous/Next),
+  Tables page on the server (`Pager`/`LoadMore` in
+  `components/data/Paging.tsx`): 25 rows at a time on desktop (Previous/Next),
   10 cards at a time on phones behind "Load more"; rows beyond the page
   are not fetched. A column that shows a number is always tinted with the
   primary (gold) — the whole cell on desktop, the value block on mobile,
   text in `--gold-text` — and before building any new table, ask which
   columns should get that treatment and propose candidates.
+- **Charts:** there is one `Chart` (`components/charts/Chart.tsx`): pick the
+  `type` (`line`, `area`, `donut`) and send the data; it loads recharts
+  itself and brings its own skeleton. A new kind of chart is a new `type`
+  there, never a chart inside a feature. Charts sit directly on the page in
+  a plain `div`, never in a card or panel. `SliceList`
+  (`components/charts/SliceList.tsx`) is the list of amounts next to a
+  donut; what has not happened yet is drawn at 50% opacity.
+- **Shadows:** a drop shadow means "you can click this whole card", so only
+  `CardButton`, `AddCardButton` and clickable mobile rows of `DataTable`
+  have one. Tables, panels, `Card`, pills and plain buttons never do. Layers
+  that really float over the page (modal, sheet, tooltip, Neuro's bubble)
+  keep `shadow-raised-pop`.
+- **Tabs** inside a section use `Tabs` (`components/ui/tabs.tsx`): plain
+  buttons next to each other, as wide as their text. `SegmentedPill` is for
+  short choices (a period), never stretched over a page or a modal; Income/
+  Expense and Subscription/Recurring in the finance modals are `Tabs`.
 - Form fields are styled once, in `styles/components/forms.css`: `.field` on every input,
   select and textarea (`Input` and `Textarea` already have it), `.field-label`
   on the wrapping label. Never repeat those styles on a page. Placeholders use
@@ -172,7 +209,8 @@
   same code path, so manual tests exercise cron exactly. Python decides
   *when* (schedule + watermark + data gates) and assembles the context;
   the agent only interprets it under a `TASK_CONTRACTS` schema. Agents
-  never write data or apply their own output: reviews append to the one
+  never write data or apply their own output (the one exception is
+  finance sorting, below): reviews append to the one
   living markdown document per domain (`domain_documents`, snapshot per
   revision in `domain_document_revisions`) and write `agent_reports`;
   suggestions become validated `agent_proposals` (pending until the user
@@ -195,24 +233,36 @@
   Personality/instructions never carry tables, methods or formats —
   those belong to code and task contracts.
 - Finances (`docs/FINANCES_SPEC.md`): own services under
-  `backend/app/services/finances/` (parser, ingest, stats, reviews) and
-  frontend under `frontend/src/features/finances/` — same principles as
-  Body, no shared domain logic. Categories are rows rolling up to fixed
-  groups; subscriptions are out of the UI/matching for now (tables stay
-  dormant — a recurring-payment detector asking "is this a subscription?"
-  lands next, with prepaid expenses/savings). Transaction types are one
-  enum (`expense`/`income`/`atm_withdrawal`, red/green/blue washes in
-  `features/finances/constants.ts`) used by the form, table and charts.
-  Charts read
-  transactions live; jobs (daily/weekly/monthly + 5–10d opinion) only
-  write documents/reports. Until `finance_settings.suggestions_enabled`
-  flips on after the 90-day learning window, the finance agent reports
-  opinions only — no proposals. SMS ingestion is deterministic
-  (`POST /api/webhooks/sms`, `X-API-Key`), FX from the balance delta.
-  A domain is the chain
-  boundary: a job loads only its own domain's data and its own workers
-  (slug = unique instance ID, name = display name sent to Neuro);
-  Neuro alone reads every domain's summaries.
+  `backend/app/services/finances/` and frontend under
+  `frontend/src/features/finances/` — same principles as Body, no shared
+  domain logic. The `transactions` table is the single source: every number
+  and chart is computed from it live in `stats.py`, never stored. `type` is
+  `income`/`expense`/`savings`, `kind` is `subscription`/`recurring`/
+  `planned` or empty, `status` is `expected`/`completed`/`skipped`; expected
+  always shows at 50% opacity. Available = received − spent − reserved − set
+  aside; expected income is never counted before it arrives. Monthly items
+  (`finance_monthly_items`) are made only from a table row and get one row
+  per month (`months.py`). What is left of a closed month becomes one
+  savings row, recounted until the user corrects it. The overview sends
+  one-off totals per category and the monthly rows separately, so the
+  Expenses donut shows every expense exactly once; a linked domain will be
+  one more group in `expenseGroups`. Sample data:
+  `python -m app.finance_test_scenario seed|cleanup --apply`. Days and months are
+  Europe/Sarajevo (`dates.py`), never UTC. Colours and labels live in
+  `display.ts`; a chart colour belongs to a category, not to its rank.
+- The finance agent may do exactly one write, and Python does it for the
+  agent: the daily job sorts new titles into categories (at most one new
+  category per run). When unsure it asks in Briefing (`finance_question`
+  proposals: `category`, `overdue`, `savings`; the answer travels with
+  accept). A category the user picked is the rule for that title and is
+  never changed back. The opinion job stays off (`OPINION_JOB_ENABLED`)
+  until there are about three months of data. SMS ingestion is
+  deterministic (`POST /api/webhooks/sms`, `X-API-Key`), FX from the
+  balance delta; cash withdrawals are recognised but not recorded.
+- A domain is the chain boundary: a job loads only its own domain's data
+  and its own workers (slug = unique instance ID, name = display name sent
+  to Neuro); Neuro alone reads every domain's summaries. A missed weekly or
+  monthly job runs at the next opportunity, once per period.
 - Performance policy: no blurred/animated background blobs anywhere; the
   background is the static `--bg` gradient plus the neural network.
   Exception: the HUD surfaces (sidebar, chat composer,

@@ -17,10 +17,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
-import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 
-export type DataTableMobileRole = 'title' | 'subtitle' | 'value' | 'meta' | 'hidden'
+export type DataTableMobileRole = 'title' | 'subtitle' | 'value' | 'meta' | 'actions' | 'hidden'
 
 export interface DataTableColumnMeta {
   /** Role of the column inside a mobile card. */
@@ -74,7 +74,6 @@ interface DataTableProps<TData extends RowData> {
   /** Client page size; undefined means no pagination. Server-paged callers
    * (History) page outside and leave this unset. */
   pageSize?: number
-  mobileBreakpoint?: 'sm' | 'md'
 }
 
 function alignClass(align?: string): string {
@@ -84,7 +83,7 @@ function alignClass(align?: string): string {
 }
 
 /**
- * One generic table (BODY_SPEC 4.6): a real <table> from the breakpoint up,
+ * One generic table (BODY_SPEC 4.6): a real <table> from laptops up,
  * one card per row below it — only one view is rendered, chosen by media
  * query, from the same column definitions. Rows open on click and keyboard.
  * Loading, error and empty states are part of the component; it knows
@@ -100,13 +99,10 @@ export function DataTable<TData extends RowData>({
   getRowId,
   enableSorting = true,
   pageSize,
-  mobileBreakpoint = 'md',
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [page, setPage] = useState(0)
-  const isDesktop = useMediaQuery(
-    mobileBreakpoint === 'md' ? '(min-width: 768px)' : '(min-width: 640px)',
-  )
+  const isDesktop = useMediaQuery(LAPTOP_QUERY)
 
   const table = useTable({
     features,
@@ -214,6 +210,7 @@ export function DataTable<TData extends RowData>({
           const titles = byRole('title')
           const values = byRole('value')
           const subtitles = byRole('subtitle')
+          const actions = byRole('actions')
           // Without their header an empty value is just a stray dash.
           const metas = byRole('meta').filter(
             (cell) => cell.getValue() !== undefined && cell.getValue() !== '',
@@ -224,7 +221,10 @@ export function DataTable<TData extends RowData>({
               key={row.id}
               variant="card"
               padding="md"
-              className={cn('flex flex-col gap-1', onRowClick && 'cursor-pointer')}
+              className={cn(
+                'flex flex-col gap-1',
+                onRowClick && 'cursor-pointer shadow-raised-card',
+              )}
               {...rowHandlers(row.original)}
             >
               {(titles.length > 0 || values.length > 0) && (
@@ -293,6 +293,11 @@ export function DataTable<TData extends RowData>({
                   ))}
                 </div>
               )}
+              {actions.map((cell) => (
+                <div key={cell.id} className="-mr-2 -mb-2 flex justify-end">
+                  <table.FlexRender cell={cell} />
+                </div>
+              ))}
             </GlassPanel>
           )
         })}
@@ -302,10 +307,10 @@ export function DataTable<TData extends RowData>({
   }
 
   return (
-    <GlassPanel variant="card" padding="none" className="overflow-hidden">
+    <GlassPanel variant="table" padding="none" className="overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
-          <thead>
+          <thead className="bg-table-head">
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 {group.headers.map((header) => {
@@ -318,7 +323,7 @@ export function DataTable<TData extends RowData>({
                         sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'
                       }
                       className={cn(
-                        'font-heading border-b border-edge px-4 py-3 text-xs font-semibold tracking-[0.14em] text-text-muted uppercase',
+                        'font-heading border-b border-table-line px-4 py-3 text-xs font-semibold tracking-[0.14em] text-text-muted uppercase',
                         alignClass(meta?.align),
                         meta?.className,
                       )}
@@ -355,7 +360,7 @@ export function DataTable<TData extends RowData>({
               <tr
                 key={row.id}
                 className={cn(
-                  'border-b border-edge last:border-b-0',
+                  'border-b border-table-line last:border-b-0',
                   onRowClick && 'cursor-pointer hover:bg-secondary-hover',
                 )}
                 {...rowHandlers(row.original)}

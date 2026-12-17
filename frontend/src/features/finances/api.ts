@@ -1,198 +1,163 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client'
 import {
+  cashFlowSchema,
   categoriesSchema,
-  categorySchema,
-  dayStatsSchema,
-  groupStatsSchema,
+  overviewSchema,
   paginatedTransactionsSchema,
-  subscriptionSchema,
-  subscriptionsSchema,
-  summarySchema,
   transactionSchema,
-  type SubscriptionBody,
+  type MonthlyKind,
   type TransactionBody,
   type TransactionPatchBody,
+  type TransactionStatus,
 } from './schemas'
-import { jobRunSchema } from '@/features/briefing/schemas'
 
-export function useFinanceSummaryQuery(asOf?: string) {
+const STALE_MS = 15_000
+
+/** Every finance query sits under this key: one change moves every number. */
+export const FINANCES_KEY = 'finances'
+
+export function useOverviewQuery() {
   return useQuery({
-    queryKey: ['finances-summary', asOf ?? ''],
-    queryFn: ({ signal }) =>
-      apiGet(
-        `/api/finances/summary${asOf ? `?as_of=${asOf}` : ''}`,
-        summarySchema,
-        signal,
-      ),
-    staleTime: 15_000,
+    queryKey: [FINANCES_KEY, 'overview'],
+    queryFn: ({ signal }) => apiGet('/api/finances/overview', overviewSchema, signal),
+    staleTime: STALE_MS,
   })
 }
 
-export function useDayStatsQuery(start: string, end: string, enabled = true) {
+export function useCashFlowQuery(days: string) {
   return useQuery({
-    queryKey: ['finances-stats-day', start, end],
-    queryFn: ({ signal }) =>
-      apiGet(
-        `/api/finances/stats?start=${start}&end=${end}&group_by=day`,
-        dayStatsSchema,
-        signal,
-      ),
-    staleTime: 15_000,
-    enabled,
-  })
-}
-
-export function useGroupStatsQuery(start: string, end: string, enabled = true) {
-  return useQuery({
-    queryKey: ['finances-stats-group', start, end],
-    queryFn: ({ signal }) =>
-      apiGet(
-        `/api/finances/stats?start=${start}&end=${end}&group_by=group`,
-        groupStatsSchema,
-        signal,
-      ),
-    staleTime: 15_000,
-    enabled,
+    queryKey: [FINANCES_KEY, 'cash-flow', days],
+    queryFn: ({ signal }) => apiGet(`/api/finances/cash-flow?days=${days}`, cashFlowSchema, signal),
+    staleTime: STALE_MS,
+    placeholderData: (previous) => previous,
   })
 }
 
 export function useCategoriesQuery() {
   return useQuery({
-    queryKey: ['finances-categories'],
+    queryKey: [FINANCES_KEY, 'categories'],
     queryFn: ({ signal }) => apiGet('/api/finances/categories', categoriesSchema, signal),
-    staleTime: 60_000,
+    staleTime: STALE_MS,
   })
 }
 
-export function useSubscriptionsQuery() {
-  return useQuery({
-    queryKey: ['finances-subscriptions'],
-    queryFn: ({ signal }) =>
-      apiGet('/api/finances/subscriptions', subscriptionsSchema, signal),
-    staleTime: 15_000,
-  })
+function transactionsPath(month: string, search: string, limit: number, offset: number) {
+  const params = new URLSearchParams({ month, limit: String(limit), offset: String(offset) })
+  if (search) params.set('search', search)
+  return `/api/finances/transactions?${params}`
 }
 
-export function useTransactionsQuery(limit: number, offset: number, enabled = true) {
+export function useTransactionsQuery(
+  month: string,
+  search: string,
+  limit: number,
+  offset: number,
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ['finances-transactions', limit, offset],
+    queryKey: [FINANCES_KEY, 'transactions', month, search, limit, offset],
     queryFn: ({ signal }) =>
-      apiGet(
-        `/api/finances/transactions?limit=${limit}&offset=${offset}`,
-        paginatedTransactionsSchema,
-        signal,
-      ),
-    staleTime: 15_000,
+      apiGet(transactionsPath(month, search, limit, offset), paginatedTransactionsSchema, signal),
+    staleTime: STALE_MS,
+    placeholderData: (previous) => previous,
     enabled,
   })
 }
 
-export function useTransactionsInfiniteQuery(limit = 10, enabled = true) {
+export function useTransactionsInfiniteQuery(
+  month: string,
+  search: string,
+  limit: number,
+  enabled: boolean,
+) {
   return useInfiniteQuery({
-    queryKey: ['finances-transactions', 'infinite', limit],
+    queryKey: [FINANCES_KEY, 'transactions', 'infinite', month, search, limit],
     initialPageParam: 0,
     queryFn: ({ signal, pageParam }) =>
       apiGet(
-        `/api/finances/transactions?limit=${limit}&offset=${pageParam}`,
+        transactionsPath(month, search, limit, pageParam),
         paginatedTransactionsSchema,
         signal,
       ),
-    getNextPageParam: (lastPage, allPages) => {
-      const fetched = allPages.reduce((count, page) => count + page.items.length, 0)
+    getNextPageParam: (lastPage, pages) => {
+      const fetched = pages.reduce((count, page) => count + page.items.length, 0)
       return fetched < lastPage.total ? fetched : undefined
     },
-    staleTime: 15_000,
+    staleTime: STALE_MS,
+    placeholderData: (previous) => previous,
     enabled,
   })
 }
 
+/** Waits for the fresh numbers, so a modal never closes over old ones. A
+ * change can also settle a question waiting in Briefing. */
 function useInvalidateFinances() {
   const queryClient = useQueryClient()
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ['finances-summary'] })
-    void queryClient.invalidateQueries({ queryKey: ['finances-stats-day'] })
-    void queryClient.invalidateQueries({ queryKey: ['finances-stats-group'] })
-    void queryClient.invalidateQueries({ queryKey: ['finances-transactions'] })
-    void queryClient.invalidateQueries({ queryKey: ['finances-subscriptions'] })
-    void queryClient.invalidateQueries({ queryKey: ['finances-categories'] })
+    void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    return queryClient.invalidateQueries({ queryKey: [FINANCES_KEY] })
   }
 }
 
-export function useCreateCategoryMutation() {
-  const invalidate = useInvalidateFinances()
-  return useMutation({
-    mutationFn: (body: { name: string; group: string; merchant_keywords?: string[] }) =>
-      apiPost('/api/finances/categories', body, categorySchema),
-    onSuccess: invalidate,
-  })
-}
-
 export function useCreateTransactionMutation() {
-  const invalidate = useInvalidateFinances()
+  const onSuccess = useInvalidateFinances()
   return useMutation({
     mutationFn: (body: TransactionBody) =>
       apiPost('/api/finances/transactions', body, transactionSchema),
-    onSuccess: invalidate,
+    onSuccess,
   })
 }
 
 export function useUpdateTransactionMutation() {
-  const invalidate = useInvalidateFinances()
+  const onSuccess = useInvalidateFinances()
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: TransactionPatchBody }) =>
       apiPatch(`/api/finances/transactions/${id}`, body, transactionSchema),
-    onSuccess: invalidate,
+    onSuccess,
   })
 }
 
 export function useDeleteTransactionMutation() {
-  const invalidate = useInvalidateFinances()
+  const onSuccess = useInvalidateFinances()
   return useMutation({
     mutationFn: (id: string) => apiDelete(`/api/finances/transactions/${id}`),
-    onSuccess: invalidate,
+    onSuccess,
   })
 }
 
-export function useCreateSubscriptionMutation() {
-  const invalidate = useInvalidateFinances()
+export function useSetStatusMutation() {
+  const onSuccess = useInvalidateFinances()
   return useMutation({
-    mutationFn: (body: SubscriptionBody) =>
-      apiPost('/api/finances/subscriptions', body, subscriptionSchema),
-    onSuccess: invalidate,
+    mutationFn: ({ id, status }: { id: string; status: TransactionStatus }) =>
+      apiPost(`/api/finances/transactions/${id}/status`, { status }, transactionSchema),
+    onSuccess,
   })
 }
 
-export function useDeleteSubscriptionMutation() {
-  const invalidate = useInvalidateFinances()
+export function useRepeatMonthlyMutation() {
+  const onSuccess = useInvalidateFinances()
   return useMutation({
-    mutationFn: (id: string) => apiDelete(`/api/finances/subscriptions/${id}`),
-    onSuccess: invalidate,
+    mutationFn: ({ id, kind }: { id: string; kind: MonthlyKind }) =>
+      apiPost(`/api/finances/transactions/${id}/repeat`, { kind }, transactionSchema),
+    onSuccess,
   })
 }
 
-export function useMarkPaidMutation() {
-  const invalidate = useInvalidateFinances()
+export function useChangeMonthlyKindMutation() {
+  const onSuccess = useInvalidateFinances()
   return useMutation({
-    mutationFn: ({ id, amount, occurredAt }: { id: string; amount: number; occurredAt: string }) =>
-      apiPost(
-        `/api/finances/subscriptions/${id}/mark-paid`,
-        { amount_bam: amount, occurred_at: occurredAt },
-        transactionSchema,
-      ),
-    onSuccess: invalidate,
+    mutationFn: ({ itemId, kind }: { itemId: string; kind: MonthlyKind }) =>
+      apiPatch(`/api/finances/monthly/${itemId}`, { kind }),
+    onSuccess,
   })
 }
 
-export function useRunFinanceJobMutation() {
-  const invalidate = useInvalidateFinances()
+export function useStopMonthlyMutation() {
+  const onSuccess = useInvalidateFinances()
   return useMutation({
-    mutationFn: (cadence: string) =>
-      apiPost(
-        '/api/jobs/run',
-        { domain: 'finances', cadence, as_of: new Date().toISOString().slice(0, 10), force: true },
-        jobRunSchema,
-      ),
-    onSuccess: invalidate,
+    mutationFn: (itemId: string) => apiDelete(`/api/finances/monthly/${itemId}`),
+    onSuccess,
   })
 }

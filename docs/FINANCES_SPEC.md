@@ -1,125 +1,158 @@
-# FINANCES_SPEC.md — Life OS Finances
+# FINANCES_SPEC.md — Finances
 
-Status: implemented (manual entry + jobs). SMS phone automation is
-implemented in code (parser + webhook) but not yet exercised against a
-real phone — samples/wording to be confirmed with the user.
+> **Status:** faze 1–3 urađene 2026-12-17 (ručni unos, stranica, jobovi, agent). Slijedi faza 4.
+> Kod na `/finances` i u `backend/app/services/finances/` je još **stara verzija**. Šta se u njemu mijenja: sekcija 11.
+> Pravilo: kod, komentari i tekst u interfejsu su na engleskom.
 
-Decided 2026-12-17 (product surface):
-- One **Manual transaction** button; the form chooses the type
-  (`expense` red, `income` green, `atm_withdrawal` blue — frontend enum
-  in `features/finances/constants.ts`, ~15% washes on chips/charts,
-  legend under the cash-flow chart; the table Type column uses the same
-  wash, Amount stays primary-tinted).
-- **Subscriptions are removed from the UI and from ingestion matching.**
-  The tables/services stay dormant; tomorrow a recurring-payment
-  detector (same merchant paid ~3 months running) raises a Briefing
-  event asking "is this a subscription?" and only then links cycles.
-  Prepaid expenses / savings accounts also come tomorrow — do not build
-  them today.
-- Category list origin: the current seed names/keywords in
-  `services/finances/categories.py` are provisional examples (mostly
-  from the original spec). Target model: groups stay a fixed enum,
-  detailed categories are DB rows; tomorrow we decide the merge/creation
-  flow for proposals based on real spending patterns.
+## 1. Cilj
 
-## Principles
+Finances pokazuje koliko novca imam, koliko je već zauzeto i koliko smijem potrošiti. Počinje od nule **1. januara 2027**. Sve se prvo unosi ručno; telefon kasnije puni istu tabelu.
 
-- Domain isolation: the finance agent only ever receives finance facts.
-  Neuro reads finance documents/reports like every other domain.
-- Numbers come from the `transactions` table (Python aggregates), never
-  from the model. Charts are live queries; cron jobs only create
-  analysis documents/reports.
-- Agents never write money data directly. Deterministic Python does
-  ingestion, FX conversion, subscription matching and categorisation.
-- Learning period: `finance_settings.suggestions_enabled` starts
-  **false** with a 90-day learning window from the first transaction.
-  Until it is enabled (and the window has passed), finance jobs produce
-  opinions/reports only — no proposals. Future proposal kinds when the
-  flag flips: `category_assign`, `category_create`, `category_merge`,
-  `subscription_create`, `subscription_pause`, `budget_alert`.
-- Code, comments and identifiers are English; UI text is English.
+**Vodeće pravilo:** tabela je glavna. Svaki broj i grafikon se računa iz nje. Agent nikad ne računa brojeve.
 
-## Tables (migration `0006_finances`)
+## 2. Pojmovi
 
-- `finance_categories`: detailed categories as rows (`name` unique,
-  `group` in essential/subscriptions/lifestyle/cash/income/other,
-  `merchant_keywords` JSONB, `is_system`). System categories are seeded
-  lazily by `services/finances/categories.py`.
-- `subscriptions`: standing monthly expectations (name, keywords,
-  expected amount, billing day, category, last paid, next due).
-- `subscription_cycles`: one expected cycle per month per subscription
-  (unique subscription+period_month), status expected/paid/missed/
-  skipped, link to the paying transaction. Missed cycles stay open as
-  arrears; one payment closes only the oldest open cycle.
-- `transactions`: type expense/income/atm_withdrawal, positive
-  `amount_bam`, original amount/currency, `fx_estimated`,
-  `balance_after_bam`, merchant, category, subscription + cycle links,
-  source sms/manual, `occurred_at`, `raw_sms`, unique `external_hash`.
-- `finance_settings`: singleton (`suggestions_enabled`,
-  `learning_started_at`, `learning_until`).
+| Pojam | Značenje |
+|---|---|
+| `income`, `expense`, `savings` | jedine glavne kategorije, enum u kodu |
+| Podkategorija | red u bazi, pripada jednoj glavnoj kategoriji; dodjeljuje je agent |
+| Monthly | unos koji se ponavlja svaki mjesec: `subscription` ili `recurring` |
+| `subscription` | naplaćuje se sam (i plata je ovdje); datum je bitan |
+| `recurring` | plaćam sam, npr. parking ili kredit; bitan je samo mjesec |
+| `planned` | jednokratan budući trošak, npr. registracija; nije monthly |
+| `expected` / `completed` / `skipped` | status unosa |
 
-## Ingestion (`services/finances/ingest.py`)
+Savings nije trošak, nego raspodjela: novac je i dalje moj. Trošak nastaje tek kad se nešto kupi.
 
-Shared by manual entry and the SMS webhook:
+## 3. Računanje
 
-1. Amount is stored positive in BAM, `type` carries direction.
-2. Subscription match (expenses only): a merchant-keyword match pays the
-   **oldest open cycle** whose due date is within
-   [occurred − 62d, occurred + 7d]. Price may differ — merchant + cycle
-   is enough. After linking, the next monthly cycle is generated
-   immediately. A second same-merchant payment in the same cycle is an
-   ordinary expense (`subscription_id` null).
-3. Category: explicit id (or a new category created with the entry),
-   else the subscription's category, else deterministic longest-keyword
-   match, else Income/Cash-ATM by type, else Uncategorized.
-4. Manual “mark paid” records a real expense transaction (money leaves
-   the balance) and closes the oldest open cycle.
+Sve važi za **tekući mjesec**.
 
-## SMS parser (`services/finances/sms_parser.py`)
+```text
+received  = completed income
+spent     = completed expense
+reserved  = expected expense (monthly i planned kojima je ovaj mjesec rok)
+set_aside = savings redovi koje je agent planirao za ovaj mjesec
+available = received - spent - reserved - set_aside
+```
 
-Deterministic regex over the four ProCredit patterns (card expense,
-ATM `ostvarena…`, income `ostvarili priliv`, plus OTP/3DS ignore).
-Diacritic-insensitive matching. Foreign currency: BAM amount comes from
-the balance delta vs the previous balance-bearing transaction (sign by
-type); fallback static rates set `fx_estimated`.
+- Očekivani prihod **ne postoji** dok ne legne. Prikazuje se, ali se ne može raspodijeliti.
+- Plaćanje monthly stavke smanjuje ukupno, a dostupno ostaje isto (ako je iznos kao očekivani).
+- Stvarni iznos uvijek pregazi očekivani. Očekivani je zadnji stvarni.
+- Ako `available` padne ispod nule prije plate, razlika se pokriva iz savings.
+- Na kraju mjeseca kod ostatak prebacuje u savings ("extra money"). Agent pita da li iznos odgovara stvarnom. Ispravka tu pokriva i zaboravljene troškove u kešu.
+- Agenti planiraju samo iz `available`.
 
-`POST /api/webhooks/sms` requires `X-API-Key` (`SMS_WEBHOOK_KEY`),
-dedupes by SHA256(sender + raw_text) in `external_hash`, and returns
-`created|duplicate|ignored|unparsed`. Raw SMS is stored only in
-`transactions.raw_sms`, never logged.
+Primjer: plata 2000, monthly 500. Dostupno je 1500. Plaćen Spotify 20: ukupno 1980, rezervisano 480, dostupno i dalje 1500.
 
-## Jobs (`services/finances/reviews.py`, generic runner)
+**Keš:** keš i kartica se ne razdvajaju. Podizanje i uplata na račun nisu ni prihod ni rashod. Kad dođe automatika, SMS o tome se samo evidentira kao transfer i ne ulazi ni u jedan zbir.
 
-- `finance_daily` — new transactions today/since last run.
-- `finance_weekly` — Sundays, previous 7 days synthesis.
-- `finance_monthly` — on the 1st, previous calendar month.
-- `finance_opinion` — every pseudo-random 5–10 days (deterministic
-  interval from the last run date): short opinion for Neuro.
+## 4. Stranica
 
-All append to the living `finances` document and write `agent_reports`.
-While suggestions are disabled they create **no proposals**.
+```text
+[ + Manual entry ]  [ Monthly ]        12 kolona, samo dugmad-kartice
+CASH FLOW 7d 30d 90d  6   OVERVIEW  6  grafikon + lista
+THIS MONTH     Expenses | Income | Savings
+               grafikon + liste pored njega, 12 kolona
+TRANSACTIONS   < March 2027 >   pretraga
+```
 
-## API (`/api/finances`, `/api/webhooks/sms`)
+- **Cash flow:** prihod i rashod po danu. Samo na njega utiče 7d / 30d / 90d.
+- **Overview i tabovi:** uvijek tekući mjesec, ne može se prebaciti na drugi.
+- **Boje:** prihod zelena, rashod crvena, savings plava. Očekivano ima istu boju na 50%.
 
-- `GET /summary?as_of=` — balance, month totals, group breakdown,
-  upcoming/missed subscriptions.
-- `GET /stats?start&end&group_by=day|group|category` — chart series.
-- `GET/POST /categories`, `GET/POST/DELETE /subscriptions`,
-  `POST /subscriptions/{id}/mark-paid`.
-- `GET/POST/PATCH/DELETE /transactions` (server-paged like body history:
-  25 desktop, 10-card load-more on phones).
+| Prikaz | Grafikon | Liste pored grafikona |
+|---|---|---|
+| Overview (pored cash flow, nije tab) | spent, reserved, set aside, available, expected income; u sredini `available` | jedna |
+| Income | mjesečni prihodi + ostali po podkategoriji | Monthly income, Other income |
+| Expenses (početni tab) | svi troškovi mjeseca u jednom grafikonu | Categories, Subscriptions, Recurring, kasnije po jedna za svaku povezanu domenu |
+| Savings | extra money + planirano po namjeni | jedna |
 
-## UI (`/finances`, below Body in the sidebar)
+Svaki red se broji **tačno jednom**: pretplate i recurring su u svojoj listi i ne ulaze u Categories. Kad se poveže domena, njeni redovi prelaze u njenu listu.
 
-One add-card (“Manual transaction”, type chosen in the form), two live
-charts (cash-flow trend with period pill 7d/30d/90d and a type legend;
-spending by group), “Process now” under the charts (runs the daily
-finance job), then the transactions table (Type column washed in the
-type colour; numeric Amount column in the primary tint; row click
-edits). Subscriptions have no UI until the recurring-detection event
-lands.
+Boju imaju četiri glavne podkategorije, Subscriptions i Recurring; ostale podkategorije su sive. Iznos i procenat uvijek pišu i u listi, boja nije jedini znak.
 
-Manual test without a phone: add a few expenses/income in the UI (or
-`POST /api/finances/transactions`), then Forge → Run analysis is not
-needed — use the Finances “Process now” button or
-`python -m app.jobs_cli run --domain finances --cadence daily`.
+## 5. Unos i tabela
+
+**Manual entry** (modal): income ili expense, title, iznos, vrijeme (početno sada), notes. Podkategorije nema u formi.
+
+**Tabela:** prikazuje jedan mjesec; strelice mijenjaju mjesec, početno tekući. Ima pretragu. Kolone: datum, title, podkategorija, tip, vrsta, status, iznos (zlatni ton), akcije.
+
+Akcije u redu: dodaj u monthly, izmijeni, obriši (dva klika). Pri izmjeni se podkategorija **može** ispraviti. Ta ispravka je pravilo za agenta i on je ne smije pregaziti.
+
+**Monthly:**
+- dodaje se samo iz tabele, iz postojećeg unosa. Za trošak se bira subscription ili recurring; prihod je odmah subscription, a može se promijeniti;
+- dugme Monthly otvara listu: Mark paid, Skip, promjena vrste i prekid ponavljanja;
+- prvog u mjesecu za svaku stavku nastaje `expected` red. Ako je računar bio ugašen, red se pravi pri prvom sljedećem pokretanju, bez duplikata;
+- dok nema telefona, i subscription se označava ručno. Kasnije to radi SMS;
+- neplaćeno na kraju mjeseca: agent pravi event (plaćeno, još dugujem, preskočeno).
+
+## 6. Agent i jobovi
+
+Domena `finances` ima svog agenta. Provideri rade kao u Body: prvo dodijeljeni, pa sljedeći aktivni. Korisnik je to potvrdio i za finansijske podatke.
+
+| Job | Šta radi |
+|---|---|
+| daily | svrstava nove unose, prati neplaćene stavke, pokriva sve dane od zadnjeg pokretanja |
+| weekly | pregleda sedmicu i predlaže bolje podkategorije |
+| monthly | izvještaj, zatvaranje mjeseca, pitanje o savings |
+| opinion | dublje mišljenje; **isključen** jednom konstantom u kodu dok nema oko 3 mjeseca podataka |
+
+Podkategorije:
+- U bazu se odmah upisuje početnih 10. Expense: Food & Drinks, Groceries, Fuel, Home & Bills, Health, Entertainment, Shopping. Income: Salary, Side hustle, Loan.
+- Dok agent ne svrsta unos, piše **Other**.
+- Agent sam svrstava u postojeće podkategorije i smije dodati novu, **jednu po jednu**.
+- Kad nije siguran, pravi pitanje u Briefingu. Slična pitanja se grupišu po trgovcu. Odgovor postaje pravilo, pa se isto ne pita ponovo.
+- Python priprema podatke i upisuje provjeren rezultat. Grupisanje po smislu radi model.
+
+## 7. Povezivanje domena (kasnije, izgled ga već predviđa)
+
+- Povezivanje se uključuje iz Finances. Sav novac ostaje u tabeli Finances, a red dobija oznaku domene. Isključivanje skriva prikaz, podaci ostaju.
+- Povezana domena dobija dugme koje otvara unos: glavna kategorija (obavezno), podkategorija (opciono), pa `subscription`, `recurring` ili `other`.
+- `other` ima opcioni datum, notes i opciju "plan for it". Agent tada pravi plan štednje, a u mjesecu roka se pojavljuje očekivani trošak.
+- Uslov iz teksta (npr. "1000 km prije servisa") agent jednom pretvori u pravilo, korisnik ga potvrdi, a dalje ga prati kod.
+- Goals: agent predlaže koliko mjesečno izdvojiti. Novac je u savings do kupovine, a onda kupovina postaje expense. Savings se vodi kao jedan iznos; agent ne pogađa za šta je koji dio.
+
+## 8. Podaci (migracija `0007_finances_monthly`)
+
+| Polje reda (`transactions`) | Vrijednosti |
+|---|---|
+| `type` | `income`, `expense`, `savings` |
+| `kind` | `subscription`, `recurring`, `planned` ili prazno |
+| `status` | `expected`, `completed`, `skipped` |
+| `title`, `notes`, `amount_bam`, `occurred_at` | unos |
+| `category_id`, `category_locked` | podkategorija; `locked` kad ju je odredio korisnik |
+| `monthly_id`, `period_month` | stavka koja se ponavlja i mjesec kojem red pripada |
+| `closes_month` | samo na savings redu koji nosi ostatak tog mjeseca |
+| `source` | `manual`, `sms`, `system` |
+
+`kind` i `status` su po jedno polje umjesto više boolova, da red ne može istovremeno biti i subscription i recurring.
+
+`finance_monthly_items` čuva stavke koje se ponavljaju; svaka ima jedan red po mjesecu u `transactions`. Kategorija ima tip (`income` ili `expense`). Tabela `finance_settings` je ostala u bazi, ali se ne koristi. Kolona `domain` dolazi tek s fazom 7.
+
+Pitanja agenta su `agent_proposals` vrste `finance_question` (teme `category`, `overdue`, `savings`); odgovor ide uz `accept`.
+
+## 9. Faze
+
+1. Dogovor (urađeno).
+2. Mockup i odobrenje izgleda (urađeno).
+3. Ručni unos: baza, API, stranica, jobovi (urađeno).
+4. Test automatskog unosa: SMS parser i webhook.
+5. Auth i zaštita; backend na server, frontend na Vercel.
+6. Telefon šalje podatke u pozadini.
+7. Povezivanje s drugim domenama.
+
+Faza 6 ne počinje prije auth-a iz faze 5.
+
+## 10. Otvoreno
+
+- Dodatni skriveni CRUD i flag: odgođeno, korisnik ga objašnjava na samom kraju.
+- `[TO CONFIRM]` Tačni tekstovi SMS poruka, uključujući podizanje i uplatu (s maskiranim podacima).
+
+## 11. Pravila koja važe u kodu
+
+- Opinion job gasi konstanta `OPINION_JOB_ENABLED` u `services/finances/reviews.py`; uključuje se kad bude oko tri mjeseca podataka.
+- Dani i mjeseci se računaju po vremenu Europe/Sarajevo.
+- Daily job gleda šta je otvoreno ili nesortirano, pa pokriva i dane kad je računar bio ugašen. Propušteni sedmični i mjesečni job se nadoknade.
+- SMS parser prepoznaje podizanje gotovine, ali ga ne upisuje (gotovina se bilježi tek kad se potroši).
+- Instrukcije agenta su u bazi; polazni tekst je `agents_specs/finance.md`.

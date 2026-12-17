@@ -3,83 +3,117 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FinancesPage } from './FinancesPage'
+import type { FinanceOverview, Transaction } from './schemas'
 
-const TX = {
-  id: '11111111-1111-4111-8111-111111111111',
-  type: 'expense',
-  amount_bam: 42.5,
-  original_amount: null,
-  original_currency: 'BAM',
-  fx_estimated: false,
-  balance_after_bam: null,
-  merchant: 'BINGO MARKET',
-  category_id: '22222222-2222-4222-8222-222222222222',
-  category_name: 'Groceries',
-  category_group: 'essential',
-  subscription_id: null,
-  subscription_cycle_id: null,
-  source: 'manual',
-  occurred_at: '2026-12-16T10:00:00Z',
-  created_at: '2026-12-16T10:00:00Z',
-  updated_at: '2026-12-16T10:00:00Z',
-}
-
-function jsonResponse(body: unknown): Response {
+function row(values: Partial<Transaction>): Transaction {
   return {
-    ok: true,
-    status: 200,
-    json: async () => body,
-  } as unknown as Response
+    id: 'bingo',
+    type: 'expense',
+    kind: null,
+    status: 'completed',
+    title: 'Bingo',
+    notes: '',
+    amount: 42.5,
+    at: '2027-03-10T10:00',
+    category_id: 'c1',
+    category: 'Groceries',
+    monthly_id: null,
+    period_month: null,
+    closes_month: null,
+    repeats: false,
+    source: 'manual',
+    ...values,
+  }
 }
 
-function stubFetch() {
-  const calls: { url: string; method: string; body?: unknown }[] = []
+const NETFLIX = row({
+  id: 'netflix',
+  title: 'Netflix',
+  amount: 18,
+  kind: 'subscription',
+  status: 'expected',
+  monthly_id: 'm1',
+  period_month: '2027-03',
+  repeats: true,
+  source: 'system',
+})
+const EXTRA = row({
+  id: 'extra',
+  type: 'savings',
+  title: 'Extra from February 2027',
+  category: 'Extra money',
+  category_id: null,
+  closes_month: '2027-02',
+  source: 'system',
+})
+const OVERVIEW: FinanceOverview = {
+  month: '2027-03',
+  facts: {
+    received: 1000,
+    expected_income: 0,
+    spent: 42.5,
+    reserved: 18,
+    set_aside: 0,
+    available: 939.5,
+    in_hand: 957.5,
+  },
+  income: [{ category: 'Salary', amount: 1000 }],
+  expenses: [
+    { category: 'Groceries', amount: 42.5 },
+    { category: 'Pets', amount: 10 },
+    { category: 'Other', amount: 5 },
+  ],
+  savings_total: 140,
+  savings_planned: [],
+  monthly: [NETFLIX],
+}
+
+interface Call {
+  url: string
+  method: string
+  body?: unknown
+}
+
+function stubFetch(): Call[] {
+  const calls: Call[] = []
+  const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
-      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      if (url.includes('/api/finances/transactions') && method === 'POST') return jsonResponse(TX)
-      if (url.includes('/api/finances/transactions')) return jsonResponse({ items: [TX], total: 1 })
-      if (url.includes('/api/finances/summary')) {
-        return jsonResponse({
-          as_of: '2026-12-16',
-          current_balance_bam: null,
-          balance_as_of: null,
-          month_income_bam: 0,
-          month_expenses_bam: 42.5,
-          month_atm_bam: 0,
-          breakdown_by_group: { essential: 42.5 },
-          upcoming_subscriptions: [],
-          missed_cycles: 0,
-          paid_this_month: 0,
-        })
+      if (method !== 'GET') {
+        calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        return reply(NETFLIX)
       }
-      if (url.includes('/api/finances/stats') && url.includes('group_by=day')) {
-        return jsonResponse({
-          group_by: 'day',
-          points: [{ date: '2026-12-16', expenses: 42.5, income: 0, atm: 0 }],
-        })
+      if (url.includes('/overview')) return reply(OVERVIEW)
+      if (url.includes('/cash-flow')) {
+        return reply([{ date: '2027-03-10', income: 1000, expense: 42.5 }])
       }
-      if (url.includes('/api/finances/stats')) {
-        return jsonResponse({ group_by: 'group', points: [{ label: 'essential', value: 42.5 }] })
+      if (url.includes('/categories')) {
+        return reply([
+          { id: 'c1', type: 'expense', name: 'Groceries' },
+          { id: 'c2', type: 'expense', name: 'Fuel' },
+          { id: 'c3', type: 'income', name: 'Salary' },
+        ])
       }
-      if (url.includes('/api/finances/categories')) return jsonResponse([])
-      if (url.includes('/api/finances/subscriptions')) return jsonResponse([])
-      return jsonResponse({ detail: 'not mocked' })
+      return reply({ items: [NETFLIX, row({}), EXTRA], total: 3 })
     }),
   )
   return calls
 }
 
-function renderPage() {
+async function renderPage() {
+  const calls = stubFetch()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <FinancesPage />
     </QueryClientProvider>,
   )
+  // The first render also loads the chart chunk, which is slow on a cold run.
+  await screen.findByText('Bingo', undefined, { timeout: 15_000 })
+  return { calls, user: userEvent.setup() }
 }
 
 afterEach(() => {
@@ -87,22 +121,75 @@ afterEach(() => {
 })
 
 describe('FinancesPage', () => {
-  it('lists transactions and opens the manual expense form from its card', async () => {
-    const user = userEvent.setup()
-    stubFetch()
-    renderPage()
+  it('shows the available money and what is still to pay', async () => {
+    await renderPage()
+    expect(screen.getAllByText('939.50 KM').length).toBeGreaterThan(0)
+    expect(screen.getByText('1 of 1 still to pay, 18.00 KM')).toBeInTheDocument()
+  })
 
-    expect(await screen.findByText('BINGO MARKET')).toBeInTheDocument()
-    expect(screen.getByText('Groceries')).toBeInTheDocument()
+  it('adds a transaction in local time and without a category', async () => {
+    const { calls, user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: 'Manual entry' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Manual entry' }))
+    expect(dialog.queryByLabelText('Category')).not.toBeInTheDocument()
+    await user.type(dialog.getByLabelText('Title'), 'Konzum')
+    await user.type(dialog.getByLabelText('Amount (KM)'), '12.30')
+    await user.click(dialog.getByRole('button', { name: 'Add transaction' }))
 
-    await user.click(screen.getByRole('button', { name: 'Manual transaction' }))
-    const dialog = within(await screen.findByRole('dialog', { name: 'Manual transaction' }))
-    await user.type(dialog.getByLabelText('Merchant'), 'Konzum')
-    await user.type(dialog.getByLabelText('Amount (BAM)'), '12.30')
-    await user.click(dialog.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(calls[0]).toMatchObject({
+      url: '/api/finances/transactions',
+      method: 'POST',
+      body: { type: 'expense', title: 'Konzum', amount: 12.3 },
+    })
+    expect((calls[0].body as { at: string }).at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+  })
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Manual transaction' })).not.toBeInTheDocument(),
-    )
+  it('sends only the corrected category', async () => {
+    const { calls, user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: 'Edit Bingo' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit transaction' }))
+    await dialog.findByRole('option', { name: 'Fuel' })
+    expect(dialog.queryByRole('option', { name: 'Salary' })).not.toBeInTheDocument()
+    await user.selectOptions(dialog.getByLabelText('Category'), 'Fuel')
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toEqual({
+      url: '/api/finances/transactions/bingo',
+      method: 'PATCH',
+      body: { category_id: 'c2' },
+    })
+  })
+
+  it('marks a monthly item as paid', async () => {
+    const { calls, user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: /^Monthly/ }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Monthly' }))
+    await user.click(dialog.getByRole('button', { name: 'Mark paid' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toEqual({
+      url: '/api/finances/transactions/netflix/status',
+      method: 'POST',
+      body: { status: 'completed' },
+    })
+  })
+
+  it('offers only actions that make sense for a row', async () => {
+    await renderPage()
+    expect(screen.getByRole('button', { name: 'Repeat Bingo monthly' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Repeat Netflix monthly' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Delete Extra/ })).not.toBeInTheDocument()
+  })
+
+  it('shows categories, subscriptions and recurring next to one chart', async () => {
+    const { user } = await renderPage()
+    await user.click(screen.getByRole('tab', { name: 'Expenses' }))
+    const categories = within(screen.getByRole('region', { name: 'Categories' }))
+    expect(categories.getByText('Pets')).toBeInTheDocument()
+    expect(categories.getByText('not sorted yet')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Subscriptions' })).getByText('Netflix'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Nothing recurring this month.')).toBeInTheDocument()
   })
 })

@@ -16,6 +16,7 @@ from app.models.schemas import (
 )
 from app.services import documents
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
+from app.services.finances.errors import FinanceValidationError
 from app.services.proposals import (
     ProposalConflictError,
     ProposalNotFoundError,
@@ -44,14 +45,16 @@ async def accept_proposal_endpoint(
     session: AsyncSession = Depends(get_db),
 ) -> object:
     try:
-        return await accept_proposal(session, proposal_id)
+        return await accept_proposal(
+            session, proposal_id, payload.answer if payload else None
+        )
     except ProposalNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ProposalConflictError, ProposalStateError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BodyNotFoundError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except BodyValidationError as exc:
+    except (BodyValidationError, FinanceValidationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

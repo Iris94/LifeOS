@@ -1,9 +1,12 @@
 /**
- * Compact cards: as many per row as fit, at no less than 13rem each; three
- * (4 of 12 columns) on very large screens.
+ * These cards sit inside a half-width panel, so they follow the panel, not
+ * the screen: as many per row as fit at the minimum width, up to the limit.
  */
-export const PROVIDER_GRID_CLASS =
-  'mt-3 grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] min-[150rem]:grid-cols-3'
 
-/** Wide cards: one per row, two (6 of 12 columns) on very large screens. */
-export const AGENT_GRID_CLASS = 'mt-3 grid grid-cols-1 gap-4 min-[150rem]:grid-cols-2'
+/** Compact cards: at least 13rem each, never more than three in a row. */
+export const PROVIDER_GRID_CLASS =
+  'mt-3 grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,max(13rem,(100%_-_2rem)/3)),1fr))]'
+
+/** Wide cards: at least 24rem each, never more than two in a row. */
+export const AGENT_GRID_CLASS =
+  'mt-3 grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,max(24rem,(100%_-_1rem)/2)),1fr))]'

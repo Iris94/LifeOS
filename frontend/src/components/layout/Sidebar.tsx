@@ -8,13 +8,12 @@ import { SidebarClock } from './SidebarClock'
 
 interface SidebarProps {
   groups: NavGroup[]
-  collapsed?: boolean
   /** Unseen Briefing events, shown as a badge on the Briefing item. */
   briefingBadge?: number
   className?: string
 }
 
-export function Sidebar({ groups, collapsed = false, briefingBadge, className }: SidebarProps) {
+export function Sidebar({ groups, briefingBadge, className }: SidebarProps) {
   return (
     <GlassPanel
       as="nav"
@@ -22,8 +21,7 @@ export function Sidebar({ groups, collapsed = false, briefingBadge, className }:
       padding="none"
       aria-label="Main"
       className={cn(
-        'flex h-full flex-col overflow-hidden',
-        collapsed ? 'p-4' : 'p-2 min-[150rem]:p-4',
+        'flex h-full flex-col overflow-hidden p-2 min-[150rem]:p-4',
         className,
       )}
     >
@@ -36,7 +34,6 @@ export function Sidebar({ groups, collapsed = false, briefingBadge, className }:
                 <NavItem
                   key={item.to}
                   {...item}
-                  collapsed={collapsed}
                   badge={item.to === '/briefing' ? briefingBadge : undefined}
                 />
               ))}
@@ -48,14 +45,9 @@ export function Sidebar({ groups, collapsed = false, briefingBadge, className }:
       {/* Settings + clock pinned at the bottom while the nav list scrolls. */}
       <div className="shrink-0 pt-4">
         <Separator className="bg-edge mb-3" />
-        <div
-          className={cn(
-            'flex items-center',
-            collapsed ? 'flex-col gap-3' : 'justify-between gap-1 pr-1.5 min-[150rem]:pr-0',
-          )}
-        >
+        <div className="flex items-center justify-between gap-1 pr-1.5 min-[150rem]:pr-0">
           <SettingsLink />
-          <SidebarClock collapsed={collapsed} />
+          <SidebarClock />
         </div>
       </div>
     </GlassPanel>

@@ -55,7 +55,7 @@ export function BodyPage() {
     <PageContainer grid>
       <PageSection title="Workouts" className="col-span-12">
         {templatesQuery.isPending ? (
-          <div className="card-grid-4" aria-busy="true">
+          <div className="button-card-grid" aria-busy="true">
             {[0, 1, 2, 3].map((index) => (
               <Skeleton key={index} className="h-44 w-full bg-secondary" />
             ))}
@@ -75,11 +75,11 @@ export function BodyPage() {
 
       <hr className="rule-fade col-span-12" />
 
-      <PageSection title="Progress" className="col-span-12 lg:col-span-6">
+      <PageSection title="Progress" className="col-span-12 laptop:col-span-6">
         <ProgressPanel />
       </PageSection>
 
-      <PageSection title="Food" className="col-span-12 lg:col-span-6">
+      <PageSection title="Food" className="col-span-12 laptop:col-span-6">
         <FoodPanel />
       </PageSection>
 

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { createDataTableColumnHelper, DataTable } from '@/components/data/DataTable'
+import { LoadMore, Pager } from '@/components/data/Paging'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
+import { Tabs } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
-import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import {
   useAnalyzeFoodMutation,
   useDeleteFoodMutation,
@@ -21,9 +23,12 @@ import { ENVIRONMENT_LABELS, type FoodEntry, type WorkoutLog } from './schemas'
 import { NUMERIC_CELL_STYLE, workoutCellStyle } from './workoutAppearance'
 
 /** Desktop pages server-side, 25 newest at a time; phones load 10 by 10. */
+const TABS = [
+  { value: 'workouts', label: 'Workouts' },
+  { value: 'food', label: 'Food' },
+] as const
 const DESKTOP_PAGE_SIZE = 25
 const MOBILE_PAGE_SIZE = 10
-const DESKTOP_QUERY = '(min-width: 768px)'
 
 function displayDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number)
@@ -92,9 +97,7 @@ const workoutColumns = [
     id: 'summary',
     header: 'Summary',
     sortFn: 'alphanumeric',
-    cell: (info) => (
-      <span className="font-semibold text-gold-text">{info.getValue<string>()}</span>
-    ),
+    cell: (info) => <span className="text-gold-text font-semibold">{info.getValue<string>()}</span>,
     // Numeric column: primary tint over the whole cell / mobile value block.
     meta: { mobile: 'value', style: () => NUMERIC_CELL_STYLE },
   }),
@@ -140,60 +143,6 @@ const foodColumns = [
     meta: { mobile: 'meta', align: 'right' },
   }),
 ]
-
-function Pager({
-  page,
-  pageCount,
-  total,
-  noun,
-  disabled,
-  onPage,
-}: {
-  page: number
-  pageCount: number
-  total: number
-  /** Singular and plural. */
-  noun: [string, string]
-  disabled: boolean
-  onPage: (page: number) => void
-}) {
-  return (
-    <div className="mt-3 flex items-center justify-between">
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={page === 0 || disabled}
-        onClick={() => onPage(page - 1)}
-      >
-        Previous
-      </Button>
-      <span className="text-xs text-text-muted" aria-live="polite">
-        Page {page + 1} of {pageCount} • {total} {total === 1 ? noun[0] : noun[1]}
-      </span>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={page >= pageCount - 1 || disabled}
-        onClick={() => onPage(page + 1)}
-      >
-        Next
-      </Button>
-    </div>
-  )
-}
-
-/** Phone paging: the next 10 cards join the ones already on screen. */
-function LoadMore({ fetching, onLoad }: { fetching: boolean; onLoad: () => void }) {
-  return (
-    <div className="mt-3 flex justify-center">
-      <Button type="button" variant="secondary" size="sm" disabled={fetching} onClick={onLoad}>
-        {fetching ? 'Loading…' : 'Load more'}
-      </Button>
-    </div>
-  )
-}
 
 function FoodEntryModal({ entry, onClose }: { entry: FoodEntry; onClose: () => void }) {
   const updateMutation = useUpdateFoodMutation()
@@ -281,52 +230,52 @@ function FoodEntryModal({ entry, onClose }: { entry: FoodEntry; onClose: () => v
           />
         </label>
 
-        <p className="text-xs text-text-muted">Status: {foodStatusLabel(entry)}</p>
+        <p className="text-text-muted text-xs">Status: {foodStatusLabel(entry)}</p>
 
         {entry.analysis_status === 'failed' && (
-          <p role="alert" className="text-sm break-words text-gold-text">
+          <p role="alert" className="text-gold-text text-sm break-words">
             Analysis failed{entry.analysis_error ? `: ${entry.analysis_error}` : ''}.
           </p>
         )}
 
         {entry.analysis && (
           <div className="flex flex-col gap-2">
-            <p className="text-sm text-text">{entry.analysis.summary}</p>
-            <p className="text-sm text-text-muted">
+            <p className="text-text text-sm">{entry.analysis.summary}</p>
+            <p className="text-text-muted text-sm">
               ~{entry.analysis.estimate.kcal_min}–{entry.analysis.estimate.kcal_max} kcal •{' '}
               {entry.analysis.estimate.protein_g}g protein • {entry.analysis.estimate.carbs_g}g
               carbs • {entry.analysis.estimate.fat_g}g fat
             </p>
             {entry.analysis.observations.length > 0 && (
-              <ul className="list-disc pl-5 text-sm text-text-muted">
+              <ul className="text-text-muted list-disc pl-5 text-sm">
                 {entry.analysis.observations.map((observation, index) => (
                   <li key={index}>{observation}</li>
                 ))}
               </ul>
             )}
-            <p className="text-xs text-text-muted">Estimate only.</p>
+            <p className="text-text-muted text-xs">Estimate only.</p>
           </div>
         )}
 
         {entry.neuro_comment && (
-          <p className="text-sm text-text">
+          <p className="text-text text-sm">
             <span className="section-label mr-2">Neuro</span>
             {entry.neuro_comment}
           </p>
         )}
 
         {updateMutation.isError && (
-          <p role="alert" className="text-sm text-gold-text">
+          <p role="alert" className="text-gold-text text-sm">
             Could not save the entry ({updateMutation.error.message}).
           </p>
         )}
         {deleteMutation.isError && (
-          <p role="alert" className="text-sm text-gold-text">
+          <p role="alert" className="text-gold-text text-sm">
             Could not delete the entry ({deleteMutation.error.message}).
           </p>
         )}
         {analyzeMutation.isError && (
-          <p role="alert" className="text-sm text-gold-text">
+          <p role="alert" className="text-gold-text text-sm">
             Could not start the analysis ({analyzeMutation.error.message}).
           </p>
         )}
@@ -345,7 +294,7 @@ type HistoryTab = 'workouts' | 'food'
  * (and deletion) on a row click; a food row opens the entry modal.
  */
 export function HistoryPanel() {
-  const isDesktop = useMediaQuery(DESKTOP_QUERY)
+  const isDesktop = useMediaQuery(LAPTOP_QUERY)
   const [tab, setTab] = useState<HistoryTab>('workouts')
   const [workoutPage, setWorkoutPage] = useState(0)
   const [foodPage, setFoodPage] = useState(0)
@@ -403,26 +352,7 @@ export function HistoryPanel() {
 
   return (
     <div>
-      <div role="tablist" aria-label="History" className="mb-4 flex gap-1">
-        {(
-          [
-            { value: 'workouts', label: 'Workouts' },
-            { value: 'food', label: 'Food' },
-          ] as { value: HistoryTab; label: string }[]
-        ).map((option) => (
-          <Button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === option.value}
-            size="chip"
-            variant={tab === option.value ? 'primary' : 'ghost'}
-            onClick={() => setTab(option.value)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
+      <Tabs<HistoryTab> options={TABS} value={tab} onChange={setTab} ariaLabel="History" />
 
       {tab === 'workouts' ? (
         <>
@@ -548,7 +478,7 @@ export function HistoryPanel() {
         {editingLog && (
           <>
             {deleteLogMutation.isError && (
-              <p role="alert" className="mb-3 text-sm text-gold-text">
+              <p role="alert" className="text-gold-text mb-3 text-sm">
                 Could not delete the workout log ({deleteLogMutation.error.message}).
               </p>
             )}

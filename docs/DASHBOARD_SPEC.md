@@ -6,6 +6,7 @@
 > - Kod, komentari i identifikatori su na engleskom. UI tekst je za sada na engleskom.
 > - Instaliraj najnovije stabilne verzije paketa. Za Tailwind v4 i shadcn/ui setup sa Viteom prati njihovu zvaničnu dokumentaciju. Ne pretpostavljaj staru (v3) konfiguraciju sa `tailwind.config.js`.
 > - Ako komponenta ili API ne postoji ili nisi siguran, pitaj. Ne izmišljaj.
+> - Breakpointi `sm`/`md`/`lg`/`xl` u ovom dokumentu više ne važe: postoje samo tri veličine ekrana (`laptop`, `desktop` i bez prefiksa), vidi `AGENTS.md`.
 > - Vizuelna referenca: mockup "V3 · Aurora Timeline" (Life OS dashboard mockups).
 
 ---

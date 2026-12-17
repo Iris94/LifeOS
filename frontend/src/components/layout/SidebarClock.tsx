@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Clock } from 'lucide-react'
 import { formatLongDate, formatShortDate, formatTimeWithSeconds } from '@/lib/format'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-
-interface SidebarClockProps {
-  collapsed?: boolean
-}
 
 /**
  * Live clock pinned to the bottom of the sidebar. Ticks once per second,
@@ -13,7 +7,7 @@ interface SidebarClockProps {
  * second behind, and refreshes immediately when the tab becomes visible
  * again (timers are throttled while hidden).
  */
-export function SidebarClock({ collapsed = false }: SidebarClockProps) {
+export function SidebarClock() {
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -38,28 +32,6 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
 
   const time = formatTimeWithSeconds(now)
   const fullLabel = `${formatLongDate(now)} · ${time}`
-
-  if (collapsed) {
-    const [hours, minutes] = time.split(':')
-    return (
-      <Tooltip delayDuration={0}>
-        <TooltipTrigger asChild>
-          <div className="flex flex-col items-center gap-1">
-            <Clock className="size-4 text-gold-text" aria-hidden="true" />
-            <time
-              dateTime={now.toISOString()}
-              aria-label={fullLabel}
-              className="text-center font-heading text-[13px] leading-tight font-semibold text-text tabular-nums"
-            >
-              <span className="block">{hours}</span>
-              <span className="block">{minutes}</span>
-            </time>
-          </div>
-        </TooltipTrigger>
-        <TooltipContent side="right">{fullLabel}</TooltipContent>
-      </Tooltip>
-    )
-  }
 
   return (
     <div className="min-w-0 text-right whitespace-nowrap">

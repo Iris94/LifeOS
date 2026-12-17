@@ -12,14 +12,14 @@ interface MobileNavProps {
   groups: NavGroup[]
 }
 
-/** Hamburger + left Sheet navigation below the md breakpoint. */
+/** Hamburger + left Sheet navigation on phones and tablets (below `laptop`). */
 export function MobileNav({ groups }: MobileNavProps) {
   const open = useUiStore((state) => state.mobileNavOpen)
   const setOpen = useUiStore((state) => state.setMobileNavOpen)
   const close = () => setOpen(false)
 
   return (
-    <div className="md:hidden">
+    <div className="laptop:hidden">
       <Button
         type="button"
         variant="icon"

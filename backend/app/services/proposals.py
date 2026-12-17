@@ -15,6 +15,7 @@ from app.models.agent_proposal import AgentProposal
 from app.models.schemas import TemplateCreate, TemplateUpdate
 from app.models.workout_template import WorkoutTemplate
 from app.services.body import workouts as workouts_service
+from app.services.finances import questions as finance_questions
 
 
 class ProposalNotFoundError(Exception):
@@ -73,9 +74,12 @@ async def list_proposals(
     return rows
 
 
-async def accept_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProposal:
-    """Apply a pending proposal through the domain services. Idempotent:
-    accepting an already-applied proposal returns it unchanged."""
+async def accept_proposal(
+    session: AsyncSession, proposal_id: UUID, answer: dict | None = None
+) -> AgentProposal:
+    """Apply a pending proposal through the domain services; ``answer`` is
+    what a finance question asks for. Idempotent: accepting an
+    already-applied proposal returns it unchanged."""
     proposal = await get_proposal(session, proposal_id)
     if proposal.status == "applied":
         return proposal
@@ -88,6 +92,12 @@ async def accept_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProp
     if proposal.kind == "question":
         proposal.status = "accepted"
         proposal.decided_at = now
+    elif proposal.kind == finance_questions.KIND:
+        await finance_questions.answer(session, proposal, answer)
+        proposal.status = "applied"
+        proposal.decided_at = now
+        await session.flush()
+        await finance_questions.close_settled(session)
     elif proposal.kind == "workout_create":
         payload = TemplateCreate.model_validate(proposal.payload)
         template = await workouts_service.create_template(session, payload)

@@ -46,28 +46,22 @@ export function SettingsPage() {
 
   return (
     <PageContainer>
-      <div className="flex flex-col gap-6 lg:flex-row lg:justify-between lg:gap-10">
-        <ThemeToggle className="lg:order-last" />
-        <div className="grid min-w-0 flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
-          <AddCardButton
-            title="Add provider"
-            className="min-h-36"
-            onClick={() => openAdd('provider')}
-          />
-          <AddCardButton title="Add agent" className="min-h-36" onClick={() => openAdd('agent')} />
-        </div>
+      <div className="button-card-grid">
+        <ThemeToggle className="laptop:order-last laptop:justify-self-end desktop:col-start-4" />
+        <AddCardButton title="Add provider" onClick={() => openAdd('provider')} />
+        <AddCardButton title="Add agent" onClick={() => openAdd('agent')} />
       </div>
 
       <hr className="rule-fade my-8" />
 
       <SideScroller
         label="Agents and AI providers"
-        className="md:grid md:grid-cols-12 md:gap-x-8 md:gap-y-8"
+        className="laptop:grid laptop:grid-cols-12 laptop:gap-x-8 laptop:gap-y-8"
       >
-        <div className="w-[88%] shrink-0 snap-start md:col-span-12 md:w-auto lg:col-span-6">
+        <div className="w-[88%] shrink-0 snap-start laptop:col-span-6 laptop:w-auto">
           <AgentsPanel />
         </div>
-        <div className="w-[88%] shrink-0 snap-start md:col-span-12 md:w-auto lg:col-span-6">
+        <div className="w-[88%] shrink-0 snap-start laptop:col-span-6 laptop:w-auto">
           <ProvidersPanel testResults={testResults} onTested={recordTest} />
         </div>
       </SideScroller>

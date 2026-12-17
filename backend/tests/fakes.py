@@ -3,6 +3,8 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from sqlalchemy.sql.operators import is_, is_not
+
 from app.models.agent import Agent
 from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
@@ -10,13 +12,12 @@ from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.domain_document import DomainDocument, DomainDocumentRevision
 from app.models.finance_category import FinanceCategory
-from app.models.finance_settings import FinanceSettings
+from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
 from app.models.neuro_briefing import NeuroBriefing
-from app.models.subscription import Subscription, SubscriptionCycle
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
 
@@ -35,23 +36,29 @@ MODELS = (
     NeuroBriefing,
     MemoryNote,
     FinanceCategory,
-    FinanceSettings,
+    FinanceMonthlyItem,
     FinanceTransaction,
-    Subscription,
-    SubscriptionCycle,
 )
 
 
 def _matches(row, clause) -> bool:
     """Evaluates the simple WHERE clauses the app uses: comparisons of a
-    column with a value, AND between them, and JSONB containment (@>)."""
+    column (or lower(column)) with a value, IS [NOT], AND between them, and
+    JSONB containment (@>)."""
     parts = getattr(clause, "clauses", None)
     if parts is not None:
         return all(_matches(row, part) for part in parts)
-    key = getattr(getattr(clause, "left", None), "key", None)
+    left = getattr(clause, "left", None)
+    if getattr(left, "name", None) == "lower":
+        (column,) = left.clauses
+        return getattr(row, column.key).lower() == clause.right.value
+    key = getattr(left, "key", None)
     if key is None:
         return True
     actual = getattr(row, key, None)
+    if clause.operator in (is_, is_not):
+        wanted = {"true": True, "false": False}.get(str(clause.right).lower())
+        return (actual is wanted) == (clause.operator is is_)
     expected = getattr(clause.right, "value", None)
     if getattr(clause.operator, "opstring", None) == "@>":
         return isinstance(actual, dict) and expected.items() <= actual.items()
@@ -133,6 +140,9 @@ class FakeSession:
         self.store[type(obj)] = [row for row in rows if row is not obj]
 
     async def commit(self) -> None:
+        return None
+
+    async def flush(self) -> None:
         return None
 
     async def refresh(self, obj) -> None:

@@ -108,7 +108,7 @@ export function WorkoutProposalDiff({ proposal }: { proposal: AgentProposal }) {
           ))}
         </ul>
       )}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 laptop:grid-cols-2">
         <div className="rounded-chat border-edge border p-3">
           <p className="section-label mb-2">Current</p>
           <p className="text-text-muted mb-2 text-xs">{metaLine(base)}</p>

@@ -6,9 +6,9 @@
     @apply h-px border-0 bg-[linear-gradient(90deg,transparent,var(--rule)_20%,var(--rule)_80%,transparent)];
   }
 
-  /* Workout card grid: never more than 4 in a row; at 15rem per card it
-     steps down to 3, 2, then 1 on its own, with no media queries. */
-  .card-grid-4 {
-    @apply grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,(100%_-_3rem)/4)),1fr))];
+  /* Grid for button cards (CardButton, AddCardButton). One card is never
+     wider than 12 of 12 columns on phones, 4 on laptops, 3 on desktops. */
+  .button-card-grid {
+    @apply grid grid-cols-1 gap-4 laptop:grid-cols-3 desktop:grid-cols-4;
   }
 }

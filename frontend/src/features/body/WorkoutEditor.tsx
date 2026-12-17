@@ -213,7 +213,7 @@ export function WorkoutEditor({
         onSubmit={(event) => void handleSubmit(event)}
       >
         <fieldset disabled={pending} className="flex flex-col gap-4">
-          <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
+          <div className="grid gap-6 laptop:grid-cols-[19rem_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
               <label className="field-label">
                 Name
@@ -411,7 +411,7 @@ export function WorkoutEditor({
                       </div>
 
                       {!timed && (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-2 laptop:grid-cols-4">
                           <label className="field-label">
                             Measure
                             <select

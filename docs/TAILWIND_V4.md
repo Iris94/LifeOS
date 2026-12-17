@@ -17,9 +17,9 @@ always override component classes, which is what makes the
 | `frontend/src/styles/theme.css` | Design tokens: `@property` registrations, day/night palettes (`:root` / `[data-phase]`), and the `@theme inline` mappings that turn tokens into utilities. Plain CSS by design — token values are CSS variables. |
 | `frontend/src/styles/components/button.css` | `.btn` base + `.btn-{variant}` + `.btn-{size}` in `@layer components`, built with `@apply`; states via `@variant`. |
 | `frontend/src/styles/components/forms.css` | `.field`, `.field-label`, `.section-label` via `@apply`. |
-| `frontend/src/styles/components/layout.css` | `.rule-fade`, `.card-grid-4` via `@apply`. |
+| `frontend/src/styles/components/layout.css` | `.rule-fade`, `.button-card-grid` via `@apply`. |
 | `frontend/src/styles/animations.css` | AgentAvatar core + CoreLoader keyframes. Plain CSS — keyframe/SVG animation has no utility equivalent. |
-| `frontend/src/styles/utilities.css` | `@utility` registrations: `cut-sm`, `bg-surface-{wrap,card,side,pop,add,add-hover}`. |
+| `frontend/src/styles/utilities.css` | `@utility` registrations: `cut-sm`, `bg-surface-{wrap,card,table,side,pop,add,add-hover}`. |
 
 ## Rules
 
@@ -52,6 +52,12 @@ always override component classes, which is what makes the
 6. **Surface gradients paint through `bg-surface-*`** — the tokens are
    gradients, and `bg-(--surface-…)` would compile to background-color
    and paint nothing. Gradients also need `bg-origin-border`.
+
+7. **Three screen sizes.** `theme.css` clears Tailwind's breakpoints
+   (`--breakpoint-*: initial`) and defines `--breakpoint-laptop` (64rem)
+   and `--breakpoint-desktop` (100rem). Use `laptop:`, `desktop:` and
+   `max-laptop:`; in CSS files `@variant laptop { … }`. `sm:`/`md:`/`lg:`/
+   `xl:` generate nothing. Container queries (`@md:`) are unaffected.
 
 ## Token map (theme.css `@theme inline`, additions)
 

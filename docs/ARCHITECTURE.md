@@ -211,7 +211,7 @@ Limiti besplatnih tierova se mijenjaju. Provjeriti ih pri implementaciji svake i
 - Frontend prelazi sa MSW na pravi API, endpoint po endpoint.
 
 ### Faza 2: Finansije, ciljevi i seeder
-- **Finansije (urađeno, bez ciljeva): `docs/FINANCES_SPEC.md`.** Kategorije kao podaci (fiksne grupe za chartove), pretplate s mjesečnim ciklusima i zaostacima, transakcije (ručni unos + SMS webhook s FX obračunom iz promjene stanja), live chartovi iz tabela, dnevni/sedmični/mjesečni/opinion jobovi koji prave samo analize i mišljenja dok traje learning period (`finance_settings.suggestions_enabled`).
+- **Finansije (ručni unos urađen, automatski slijedi): `docs/FINANCES_SPEC.md`.** Jedna tabela transakcija iz koje se sve računa (income, expense, savings), mjesečne stavke s jednim redom po mjesecu, raspoloživi novac, dnevni job koji sortira unose i pita u Briefingu kad nije siguran, sedmične i mjesečne analize.
 - Tabele `transactions` (prihod/rashod, kategorija, izvor) i `financial_goals` (naziv, ciljni iznos, trenutni iznos, rok) — ciljevi još nisu napravljeni.
 - `seed.py` za finansijske mock podatke.
 - Finance stranica: balans, unos transakcija, napredak ka ciljevima (npr. auto).

@@ -57,7 +57,7 @@ export function BriefingPage() {
             Could not load the briefing ({briefingQuery.error.message}).
           </p>
         ) : hasBriefing ? (
-          <GlassPanel variant="pop" padding="md" className="mt-3">
+          <GlassPanel variant="card" padding="md" className="mt-3">
             <p className="text-text text-sm whitespace-pre-line">{briefingMessage}</p>
           </GlassPanel>
         ) : (
@@ -83,18 +83,18 @@ export function BriefingPage() {
             No pending proposals. Domain reviews that suggest a change will appear here.
           </p>
         ) : (
-          <div className="mt-3 grid gap-4 xl:grid-cols-2">
+          <div className="button-card-grid mt-3">
             {proposalsQuery.data.map((proposal) => (
               <CardButton key={proposal.id} onClick={() => setSelected(proposal)}>
                 <span className="flex items-start justify-between gap-2">
                   <span className="font-heading text-text min-w-0 truncate text-base font-semibold">
                     {proposal.title}
                   </span>
-                  <span className="cut-sm bg-secondary text-text shrink-0 px-2 py-0.5 font-mono text-[11px]">
+                  <span className="cut-sm bg-secondary text-text shrink-0 px-2 py-0.5 font-mono text-xs">
                     {proposal.domain} · {KIND_LABELS[proposal.kind]}
                   </span>
                 </span>
-                <span className="text-text-muted mt-1 block font-mono text-[11px]">
+                <span className="text-text-muted mt-1 block font-mono text-xs">
                   {formatDayMonth(proposal.created_at.slice(0, 10))} · {proposal.status}
                 </span>
                 {proposal.rationale && (

@@ -189,6 +189,19 @@
   initial-value: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
+/*
+ * The only three screen sizes in the app. Everything without a prefix is the
+ * phone (and tablet) layout, `laptop:` starts at 1024px (13" to 19" screens)
+ * and `desktop:` at 1600px (anything larger or wider). Tailwind's own sm/md/
+ * lg/xl/2xl are removed on purpose, so those prefixes do nothing here.
+ * hooks/useMediaQuery.ts repeats the laptop value for JavaScript.
+ */
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-laptop: 64rem;
+  --breakpoint-desktop: 100rem;
+}
+
 @theme inline {
   --font-heading: 'Saira Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -233,6 +246,8 @@
   --color-placeholder: var(--placeholder);
   --color-secondary-hover: var(--secondary-hover);
   --color-edge: var(--edge);
+  --color-table-head: var(--table-head);
+  --color-table-line: var(--table-line);
   --color-underline: var(--underline);
   --color-overlay: var(--overlay);
   --color-glass-bg-strong: var(--glass-bg-strong);
@@ -320,6 +335,10 @@
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --edge: rgba(255, 255, 255, 0.06);
   --rule: rgba(255, 255, 255, 0.1);
+  /* Tables: at night the same as a card, by day firmer (see day). */
+  --surface-table: var(--surface-card);
+  --table-head: transparent;
+  --table-line: var(--edge);
   --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.38);
   --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
   --field: #141518;
@@ -348,6 +367,19 @@
 
   --net-line: rgba(138, 143, 153, 0.26);
   --net-node: #c9a14a;
+
+  /* Money flows and chart slots. The slot order is the colour-blind-safe
+     order: use slots in sequence, never reshuffle them. */
+  --flow-income: #5e9c67;
+  --flow-expense: #c25b4e;
+  --flow-savings: #4e7fb8;
+  --chart-1: #e07a3f;
+  --chart-2: #00a888;
+  --chart-3: #bd8b12;
+  --chart-4: #9887ef;
+  --chart-5: #e0608f;
+  --chart-6: #338ced;
+  --chart-other: #7a828e;
 
   /* Agent avatar: outer ring and ticks (the rest is --gold). */
   --core-ring: #a3a09a;
@@ -384,6 +416,11 @@
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --edge: rgba(20, 22, 26, 0.07);
   --rule: rgba(20, 22, 26, 0.2);
+  /* Tables are greyer than cards, with a solid header band and darker
+     lines, so they do not read as a plain white page. No shadow. */
+  --surface-table: linear-gradient(155deg, #f1f2f2, #cdd1d7);
+  --table-head: #bfc4cb;
+  --table-line: rgba(20, 22, 26, 0.22);
   --shadow-card: 0 14px 34px rgba(30, 33, 40, 0.2);
   --shadow-pop: 0 24px 60px rgba(30, 33, 40, 0.3);
   --field: #fafaf8;
@@ -412,6 +449,19 @@
 
   --net-line: rgba(70, 76, 88, 0.26);
   --net-node: #ad7b14;
+
+  /* Money flows and chart slots. The slot order is the colour-blind-safe
+     order: use slots in sequence, never reshuffle them. */
+  --flow-income: #3f8a4b;
+  --flow-expense: #b8483c;
+  --flow-savings: #3a6ea8;
+  --chart-1: #d9662b;
+  --chart-2: #00957a;
+  --chart-3: #b98000;
+  --chart-4: #6a4ce2;
+  --chart-5: #d4588c;
+  --chart-6: #257de0;
+  --chart-other: #757c87;
 
   /* Agent avatar: outer ring and ticks (the rest is --gold). */
   --core-ring: #17181b;

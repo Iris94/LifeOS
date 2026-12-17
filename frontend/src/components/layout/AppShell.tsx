@@ -15,7 +15,7 @@ const NeuralBackground = lazy(() =>
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { useFoodAnalysisWatcher } from '@/features/body/useFoodAnalysis'
 import { useChatMutation, useEventsCountQuery } from '@/features/dashboard/api'
-import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
 import { AgentColumn } from './AgentColumn'
@@ -39,8 +39,7 @@ export function AppShell() {
   const setChatOpen = useUiStore((state) => state.setChatOpen)
   const setChatPending = useUiStore((state) => state.setChatPending)
   const appendChatMessage = useUiStore((state) => state.appendChatMessage)
-  const isDesktop = useMediaQuery('(min-width: 1024px)')
-  const isBelowDesktop = useMediaQuery('(max-width: 1023px)')
+  const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
   const chatMutation = useChatMutation()
   const eventsCountQuery = useEventsCountQuery()
   useFoodAnalysisWatcher()
@@ -68,9 +67,6 @@ export function AppShell() {
     }
   }, [chatOpen, setChatOpen])
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
-
-  // Icon-only below lg; full sidebar on desktop (no manual collapse toggle).
-  const collapsed = !isDesktop
 
   // Event messages (food analysis, briefings) also land in the session
   // thread exactly once, when they arrive — chat replies never touch the
@@ -105,14 +101,14 @@ export function AppShell() {
   }
 
   const showToast =
-    isBelowDesktop &&
+    isBelowLaptop &&
     !chatOpen &&
     !agentPending &&
     agentMessage !== null &&
     dismissedAt !== agentMessageAt
 
   return (
-    <div className="text-text relative flex h-dvh gap-4 overflow-hidden px-4 font-sans sm:px-6 lg:px-8">
+    <div className="text-text relative flex h-dvh gap-4 overflow-hidden px-4 font-sans laptop:px-8">
       <DayGradient />
       <Suspense fallback={null}>
         <NeuralBackground />
@@ -124,18 +120,17 @@ export function AppShell() {
 
         {/* Middle row: sidebar on the left, routed content next to it. Both
             run down to the bottom edge; only the content scrolls. */}
-        <div className="relative z-10 flex min-h-0 flex-1 gap-4 pt-4 lg:gap-3 lg:pt-3 min-[100rem]:gap-4 min-[100rem]:pt-4">
-          <div className="hidden shrink-0 pb-4 md:block">
+        <div className="relative z-10 flex min-h-0 flex-1 gap-4 pt-4 laptop:gap-3 laptop:pt-3 desktop:gap-4 desktop:pt-4">
+          <div className="hidden shrink-0 pb-4 laptop:block">
             <Sidebar
               groups={NAV_GROUPS}
-              collapsed={collapsed}
               briefingBadge={eventsCountQuery.data?.count ?? 0}
-              className={collapsed ? 'w-18' : 'w-[clamp(10.5rem,9.1vw,14.5rem)]'}
+              className="w-[clamp(10.5rem,9.1vw,14.5rem)]"
             />
           </div>
 
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <main className="min-h-0 flex-1 overflow-y-auto pb-24 lg:pb-0">
+            <main className="min-h-0 flex-1 overflow-y-auto pb-24 laptop:pb-0">
               <div className="mx-auto grid h-full w-full max-w-[1920px] grid-cols-12 gap-4 pb-4">
                 <Outlet />
               </div>
@@ -155,10 +150,10 @@ export function AppShell() {
         composer itself takes pointer events there. */}
       <footer
         ref={footerRef}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-8 lg:pb-0"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] laptop:bottom-8 laptop:pb-0"
       >
         <div className="pointer-events-auto mx-auto w-full max-w-[680px]">
-          {isBelowDesktop && !chatOpen && agentPending && (
+          {isBelowLaptop && !chatOpen && agentPending && (
             <GlassPanel variant="pop" padding="none" className="mb-2.5 px-3.5 py-2">
               <CoreLoader
                 variant="inline"

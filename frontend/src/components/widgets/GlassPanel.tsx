@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
-type GlassPanelVariant = 'wrap' | 'card' | 'side' | 'pop'
+type GlassPanelVariant = 'wrap' | 'card' | 'table' | 'side' | 'pop'
 
 interface GlassPanelProps extends React.HTMLAttributes<HTMLElement> {
   as?: 'section' | 'div' | 'aside' | 'nav'
@@ -18,9 +18,11 @@ const PADDING = {
 
 /*
  * Surface layers (Graphite & Gold): separation comes from the gradient, the
- * inset --highlight line and the soft shadow — never from coloured borders.
- * `wrap` is the most transparent layer (content wrapper), `card` the raised
- * card/chat surface, `side` the sidebar, `pop` the opaque dialog/popover
+ * inset --highlight line — never from coloured borders. A drop shadow means
+ * "you can click this", so only CardButton and AddCardButton have one, plus
+ * `pop`, which really floats above the page.
+ * `wrap` is the most transparent layer (content wrapper), `card` the
+ * card/chat surface, `table` the DataTable (firmer by day), `side` the sidebar, `pop` the opaque dialog/popover
  * layer. All surfaces go through here; no per-component surface styles.
  * The tokens are gradients, so they paint through the bg-surface-*
  * utilities (registered with @utility in styles/utilities.css): a plain
@@ -30,7 +32,8 @@ const PADDING = {
  */
 const VARIANTS: Record<GlassPanelVariant, string> = {
   wrap: 'rounded-panel border border-edge bg-origin-border bg-surface-wrap shadow-highlight backdrop-blur-[3px]',
-  card: 'rounded-chat border border-edge bg-origin-border bg-surface-card shadow-raised-card',
+  card: 'rounded-chat border border-edge bg-origin-border bg-surface-card shadow-highlight',
+  table: 'rounded-chat border border-table-line bg-origin-border bg-surface-table shadow-highlight',
   side: 'rounded-nav border border-edge bg-origin-border bg-surface-side shadow-highlight backdrop-blur-[3px]',
   pop: 'rounded-nav border border-edge bg-origin-border bg-surface-pop shadow-raised-pop',
 }

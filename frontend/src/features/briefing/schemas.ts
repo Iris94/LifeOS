@@ -30,7 +30,7 @@ export const proposalSchema = z.object({
   agent_id: z.string().nullable(),
   run_id: z.string().nullable(),
   report_id: z.string().nullable(),
-  kind: z.enum(['workout_create', 'workout_update', 'question']),
+  kind: z.enum(['workout_create', 'workout_update', 'question', 'finance_question']),
   title: z.string(),
   rationale: z.string(),
   payload: z.record(z.string(), z.unknown()),

@@ -76,7 +76,7 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem]">
+      <div className="grid grid-cols-1 gap-2 laptop:grid-cols-[1fr_12rem]">
         <label className="field-label">
           Search exercises
           <input
@@ -118,7 +118,7 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
       ) : exercisesQuery.data.items.length === 0 ? (
         <p className="text-sm text-text-muted">No exercises found.</p>
       ) : (
-        <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto pr-1 laptop:grid-cols-2">
           {exercisesQuery.data.items.map((exercise) => (
             <ExerciseResult key={exercise.id} exercise={exercise} onPick={onPick} />
           ))}

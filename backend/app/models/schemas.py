@@ -1,8 +1,17 @@
 from datetime import date, datetime
-from typing import Any, Literal
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.domains import Domain
 from app.models.agent_run import RunStatus
@@ -533,6 +542,8 @@ class AgentProposalOut(BaseModel):
 
 class AgentProposalDecision(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
+    # What a finance question asks for (services/finances/questions.py).
+    answer: dict | None = None
 
 
 class AgentReportOut(BaseModel):
@@ -559,101 +570,102 @@ class EventsSeenRequest(BaseModel):
 
 # --- Finances ---
 
-FinanceTxType = Literal["expense", "income", "atm_withdrawal"]
-
-
-class FinanceCategoryCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=64)
-    group: str = Field(min_length=1, max_length=30)
-    merchant_keywords: list[str] = Field(default_factory=list)
+FinanceEntryType = Literal["income", "expense"]
+FinanceMonthlyKind = Literal["subscription", "recurring"]
+FinanceTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+FinanceNotes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+FinanceAmount = Annotated[Decimal, Field(max_digits=10, decimal_places=2)]
 
 
 class FinanceCategoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    type: FinanceEntryType
     name: str
-    group: str
-    merchant_keywords: list
-    is_system: bool
-    created_at: datetime
-    updated_at: datetime
-
-
-class SubscriptionCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-    expected_amount_bam: float | None = Field(default=None, ge=0)
-    billing_day: int | None = Field(default=None, ge=1, le=31)
-    category_id: UUID | None = None
-    merchant_keywords: list[str] = Field(default_factory=list)
-    first_due_date: date | None = None
-
-
-class SubscriptionOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    name: str
-    merchant_keywords: list
-    expected_amount_bam: float | None
-    billing_day: int | None
-    category_id: UUID | None
-    last_paid_at: datetime | None
-    next_due_date: date | None
-    missed_cycles: int = 0
-    is_active: bool
-    created_at: datetime
-    updated_at: datetime
-
-
-class MarkPaidRequest(BaseModel):
-    amount_bam: float = Field(gt=0)
-    occurred_at: datetime
 
 
 class TransactionCreate(BaseModel):
-    type: FinanceTxType
-    amount_bam: float = Field(gt=0)
-    merchant: str = Field(min_length=1, max_length=160)
-    occurred_at: datetime
-    category_id: UUID | None = None
-    category_name: str | None = Field(default=None, max_length=64)
-    category_group: str | None = Field(default=None, max_length=30)
+    type: FinanceEntryType
+    title: FinanceTitle
+    amount: FinanceAmount = Field(gt=0)
+    at: datetime  # without an offset: local time
+    notes: FinanceNotes = ""
 
 
 class TransactionPatch(BaseModel):
-    merchant: str | None = Field(default=None, min_length=1, max_length=160)
-    amount_bam: float | None = Field(default=None, gt=0)
-    type: FinanceTxType | None = None
+    """Only the fields that are sent change; a null category means Other."""
+
+    type: FinanceEntryType | None = None
+    title: FinanceTitle | None = None
+    amount: FinanceAmount | None = None
+    at: datetime | None = None
+    notes: FinanceNotes | None = None
     category_id: UUID | None = None
-    occurred_at: datetime | None = None
+
+
+class TransactionStatusRequest(BaseModel):
+    status: Literal["completed", "skipped", "expected"]
+    at: datetime | None = None
+
+
+class MonthlyKindRequest(BaseModel):
+    kind: FinanceMonthlyKind
 
 
 class TransactionOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: UUID
-    type: str
-    amount_bam: float
-    original_amount: float | None
-    original_currency: str
-    fx_estimated: bool
-    balance_after_bam: float | None
-    merchant: str
+    type: Literal["income", "expense", "savings"]
+    kind: Literal["subscription", "recurring", "planned"] | None
+    status: Literal["expected", "completed", "skipped"]
+    title: str
+    notes: str
+    amount: float
+    at: str  # local time, YYYY-MM-DDTHH:mm
     category_id: UUID | None
-    category_name: str | None = None
-    category_group: str | None = None
-    subscription_id: UUID | None
-    subscription_cycle_id: UUID | None
-    source: str
-    occurred_at: datetime
-    created_at: datetime
-    updated_at: datetime
+    category: str
+    monthly_id: UUID | None
+    period_month: str | None
+    closes_month: str | None
+    repeats: bool  # the monthly item is still active
+    source: Literal["manual", "sms", "system"]
 
 
 class PaginatedTransactions(BaseModel):
     items: list[TransactionOut]
     total: int
+
+
+class FinanceMonthFacts(BaseModel):
+    received: float
+    expected_income: float
+    spent: float
+    reserved: float
+    set_aside: float
+    available: float
+    in_hand: float
+
+
+class FinanceCategoryTotal(BaseModel):
+    category: str
+    amount: float
+
+
+class FinanceOverviewOut(BaseModel):
+    month: str
+    facts: FinanceMonthFacts
+    # One-off transactions only; the monthly ones are in ``monthly``.
+    income: list[FinanceCategoryTotal]
+    expenses: list[FinanceCategoryTotal]
+    savings_total: float
+    savings_planned: list[TransactionOut]
+    monthly: list[TransactionOut]
+
+
+class CashFlowPoint(BaseModel):
+    date: date
+    income: float
+    expense: float
 
 
 class SmsWebhookRequest(BaseModel):

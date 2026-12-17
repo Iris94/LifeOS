@@ -10,9 +10,8 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from zoneinfo import ZoneInfo
 
-LOCAL_TZ = ZoneInfo("Europe/Sarajevo")
+from app.services.finances.dates import LOCAL_TZ
 
 _DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})\s+u\s+(\d{1,2}):(\d{2})")
 _AMOUNT_RE = re.compile(r"iznosu od\s*([0-9][0-9.,]*)\s*([A-Z]{3})")
@@ -23,7 +22,7 @@ _MERCHANT_RE = re.compile(r"Mjesto:\s*(.+?)\.\s*Raspolozivo", re.DOTALL)
 @dataclass
 class ParsedSms:
     status: str  # ok | ignored | unparsed
-    type: str | None = None  # expense | income | atm_withdrawal
+    type: str | None = None  # expense | income | transfer (cash withdrawal)
     occurred_at: datetime | None = None
     amount: Decimal | None = None
     currency: str | None = None
@@ -90,8 +89,7 @@ def parse_sms(raw_text: str) -> ParsedSms:
     merchant_match = _MERCHANT_RE.search(raw_text)
     merchant = merchant_match.group(1).strip() if merchant_match else None
     if "ostvarena je transakcija" in normalized or "bankomat" in normalized:
-        tx_type = "atm_withdrawal"
-        merchant = merchant or "Cash / ATM"
+        tx_type = "transfer"
     elif "izvrsena je transakcija" in normalized:
         tx_type = "expense"
     else:

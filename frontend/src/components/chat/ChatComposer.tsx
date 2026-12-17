@@ -95,7 +95,7 @@ export function ChatComposer({
             // its backdrop blur.
             variant === 'dock' &&
               'transition-opacity duration-200 focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none',
-            variant === 'dock' && !isSending && text.length === 0 && 'lg:opacity-60',
+            variant === 'dock' && !isSending && text.length === 0 && 'laptop:opacity-60',
           )}
         >
           <label htmlFor={inputId} className="sr-only">
@@ -118,7 +118,7 @@ export function ChatComposer({
             spellCheck={false}
             autoCorrect="off"
             aria-label={`Message to ${agentName}`}
-            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-gold lg:not-focus:placeholder:text-text-muted"
+            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-gold laptop:not-focus:placeholder:text-text-muted"
           />
           {onVoice && (
             <Button

@@ -19,14 +19,14 @@ function summary(template: WorkoutTemplate): string {
 }
 
 /**
- * The workout cards, newest first (the API orders them): at most four in a
- * row via .card-grid-4. The AddCardButton is always last, even with no
+ * The workout cards, newest first (the API orders them): laid out by
+ * .button-card-grid. The AddCardButton is always last, even with no
  * workouts yet. Each card is one button opening the workout modal, washed
  * with its colour and showing its icon at the far end of the title row.
  */
 export function WorkoutGrid({ templates, onAdd, onOpen }: WorkoutGridProps) {
   return (
-    <div className="card-grid-4">
+    <div className="button-card-grid">
       {templates.map((template) => {
         const Icon = template.icon_key ? WORKOUT_ICONS[template.icon_key] : null
         const tint = workoutColorHex(template.color_key)
@@ -78,7 +78,7 @@ export function WorkoutGrid({ templates, onAdd, onOpen }: WorkoutGridProps) {
         )
       })}
 
-      <AddCardButton title="Add workout" onClick={onAdd} className="min-h-40" />
+      <AddCardButton title="Add workout" onClick={onAdd} />
     </div>
   )
 }
