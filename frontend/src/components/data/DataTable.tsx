@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   createColumnHelper,
@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 
 export type DataTableMobileRole = 'title' | 'subtitle' | 'value' | 'meta' | 'hidden'
@@ -26,6 +27,13 @@ export interface DataTableColumnMeta {
   mobile?: DataTableMobileRole
   align?: 'left' | 'right' | 'center'
   className?: string
+  /**
+   * Per-row cell wash (e.g. a workout's colour gradient, the primary tint
+   * of a numeric column). Applied to the <td> on desktop and to the
+   * title/value block of the mobile card.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows are caller-defined
+  style?: (row: any) => CSSProperties | undefined
 }
 
 const features = tableFeatures({
@@ -67,26 +75,6 @@ interface DataTableProps<TData extends RowData> {
    * (History) page outside and leave this unset. */
   pageSize?: number
   mobileBreakpoint?: 'sm' | 'md'
-}
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(query).matches,
-  )
-  const [previousQuery, setPreviousQuery] = useState(query)
-  if (query !== previousQuery) {
-    setPreviousQuery(query)
-    setMatches(window.matchMedia(query).matches)
-  }
-
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const listener = (event: MediaQueryListEvent) => setMatches(event.matches)
-    media.addEventListener('change', listener)
-    return () => media.removeEventListener('change', listener)
-  }, [query])
-
-  return matches
 }
 
 function alignClass(align?: string): string {
@@ -164,7 +152,7 @@ export function DataTable<TData extends RowData>({
           <ChevronLeft aria-hidden="true" />
           Previous
         </Button>
-        <span className="text-xs text-(--text-muted)" aria-live="polite">
+        <span className="text-xs text-text-muted" aria-live="polite">
           Page {safePage + 1} of {pageCount}
         </span>
         <Button
@@ -191,7 +179,7 @@ export function DataTable<TData extends RowData>({
         aria-busy="true"
       >
         {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-10 w-full bg-(--secondary)" />
+          <Skeleton key={index} className="h-10 w-full bg-secondary" />
         ))}
       </GlassPanel>
     )
@@ -200,7 +188,7 @@ export function DataTable<TData extends RowData>({
   if (error !== null) {
     return (
       <GlassPanel variant="card" padding="md">
-        <p role="alert" className="text-sm text-(--gold-text)">
+        <p role="alert" className="text-sm text-gold-text">
           {error}
         </p>
       </GlassPanel>
@@ -210,7 +198,7 @@ export function DataTable<TData extends RowData>({
   if (data.length === 0) {
     return (
       <GlassPanel variant="card" padding="md">
-        <p className="text-sm text-(--text-muted)">{emptyText}</p>
+        <p className="text-sm text-text-muted">{emptyText}</p>
       </GlassPanel>
     )
   }
@@ -242,34 +230,51 @@ export function DataTable<TData extends RowData>({
               {(titles.length > 0 || values.length > 0) && (
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    {titles.map((cell) => (
-                      <div
-                        key={cell.id}
-                        className="font-heading truncate text-base font-semibold text-(--text)"
-                      >
-                        <table.FlexRender cell={cell} />
-                      </div>
-                    ))}
+                    {titles.map((cell) => {
+                      const style = cell.column.columnDef.meta?.style?.(row.original)
+                      return (
+                        <div
+                          key={cell.id}
+                          style={style}
+                          className={cn(
+                            'font-heading truncate text-base font-semibold text-text',
+                            style && '-ml-2 w-fit max-w-full rounded-md px-2 py-0.5',
+                          )}
+                        >
+                          <table.FlexRender cell={cell} />
+                        </div>
+                      )
+                    })}
                   </div>
                   <div className="shrink-0 text-right">
-                    {values.map((cell) => (
-                      <div key={cell.id} className="text-sm font-semibold text-(--text)">
-                        <table.FlexRender cell={cell} />
-                      </div>
-                    ))}
+                    {values.map((cell) => {
+                      const style = cell.column.columnDef.meta?.style?.(row.original)
+                      return (
+                        <div
+                          key={cell.id}
+                          style={style}
+                          className={cn(
+                            'text-sm font-semibold text-text',
+                            style && 'rounded-md px-2 py-1',
+                          )}
+                        >
+                          <table.FlexRender cell={cell} />
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}
               {subtitles.map((cell) => (
-                <div key={cell.id} className="text-sm text-(--text-muted)">
+                <div key={cell.id} className="text-sm text-text-muted">
                   <table.FlexRender cell={cell} />
                 </div>
               ))}
               {unroled.length > 0 && (
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                   {unroled.map((cell) => (
-                    <p key={cell.id} className="text-sm text-(--text)">
-                      <span className="text-(--text-muted)">
+                    <p key={cell.id} className="text-sm text-text">
+                      <span className="text-text-muted">
                         {typeof cell.column.columnDef.header === 'string'
                           ? `${cell.column.columnDef.header}: `
                           : ''}
@@ -280,7 +285,7 @@ export function DataTable<TData extends RowData>({
                 </div>
               )}
               {metas.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 text-xs text-(--text-muted)">
+                <div className="flex flex-wrap gap-x-3 text-xs text-text-muted">
                   {metas.map((cell) => (
                     <span key={cell.id}>
                       <table.FlexRender cell={cell} />
@@ -310,20 +315,15 @@ export function DataTable<TData extends RowData>({
                     <th
                       key={header.id}
                       aria-sort={
-                        sorted === 'asc'
-                          ? 'ascending'
-                          : sorted === 'desc'
-                            ? 'descending'
-                            : 'none'
+                        sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'
                       }
                       className={cn(
-                        'border-b border-(--edge) px-4 py-3 font-heading text-xs font-semibold tracking-[0.14em] text-(--text-muted) uppercase',
+                        'font-heading border-b border-edge px-4 py-3 text-xs font-semibold tracking-[0.14em] text-text-muted uppercase',
                         alignClass(meta?.align),
                         meta?.className,
                       )}
                     >
-                      {header.isPlaceholder ? null : enableSorting &&
-                        header.column.getCanSort() ? (
+                      {header.isPlaceholder ? null : enableSorting && header.column.getCanSort() ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
@@ -334,9 +334,9 @@ export function DataTable<TData extends RowData>({
                         >
                           <table.FlexRender header={header} />
                           {sorted === 'asc' ? (
-                            <ArrowUp aria-hidden="true" className="size-3.5 text-(--gold)" />
+                            <ArrowUp aria-hidden="true" className="size-3.5 text-gold" />
                           ) : sorted === 'desc' ? (
-                            <ArrowDown aria-hidden="true" className="size-3.5 text-(--gold)" />
+                            <ArrowDown aria-hidden="true" className="size-3.5 text-gold" />
                           ) : (
                             <ArrowUpDown aria-hidden="true" className="size-3.5" />
                           )}
@@ -355,8 +355,8 @@ export function DataTable<TData extends RowData>({
               <tr
                 key={row.id}
                 className={cn(
-                  'border-b border-(--edge) last:border-b-0',
-                  onRowClick && 'cursor-pointer hover:bg-(--secondary-hover)',
+                  'border-b border-edge last:border-b-0',
+                  onRowClick && 'cursor-pointer hover:bg-secondary-hover',
                 )}
                 {...rowHandlers(row.original)}
               >
@@ -365,8 +365,9 @@ export function DataTable<TData extends RowData>({
                   return (
                     <td
                       key={cell.id}
+                      style={meta?.style?.(cell.row.original)}
                       className={cn(
-                        'px-4 py-3 text-(--text)',
+                        'px-4 py-3 text-text',
                         alignClass(meta?.align),
                         meta?.className,
                       )}

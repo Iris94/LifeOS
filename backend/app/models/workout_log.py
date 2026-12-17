@@ -24,6 +24,10 @@ class WorkoutLog(Base):
     )
     workout_name: Mapped[str] = mapped_column(String(120), nullable=False)
     environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Copied from the template at log time, like workout_name: history keeps
+    # its colour/icon even if the template is recoloured or deleted.
+    color_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    icon_key: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_timed: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )

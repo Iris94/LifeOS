@@ -1,0 +1,78 @@
+/*
+ * InfoLink AI core animations (AgentAvatar). Rings counter-rotate slowly;
+ * equalizer bars only animate while speaking (ai-core-bar-active).
+ * Everything stops under prefers-reduced-motion.
+ */
+.ai-core-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ai-core-ring-outer {
+  animation: ai-core-spin 24s linear infinite;
+}
+.ai-core-ring-inner {
+  animation: ai-core-spin-reverse 16s linear infinite;
+}
+.ai-core-bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.ai-core-bar-active {
+  animation: ai-core-bar 1s ease-in-out infinite alternate;
+}
+@keyframes ai-core-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-core-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes ai-core-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* CoreLoader: a signal runs around the hexagon, nodes light as it passes. */
+.core-loader-signal {
+  stroke-dasharray: 34 110;
+  animation: core-loader-signal 1.8s linear infinite;
+}
+.core-loader-node {
+  animation: core-loader-node 1.8s linear infinite;
+}
+@keyframes core-loader-signal {
+  from {
+    stroke-dashoffset: 34;
+  }
+  to {
+    stroke-dashoffset: -110;
+  }
+}
+@keyframes core-loader-node {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  60%,
+  92% {
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-loader-signal,
+  .core-loader-node {
+    animation: none;
+  }
+  .ai-core-ring-outer,
+  .ai-core-ring-inner,
+  .ai-core-bar-active {
+    animation: none;
+  }
+}

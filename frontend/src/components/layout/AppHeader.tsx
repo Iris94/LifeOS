@@ -22,16 +22,16 @@ export function AppHeader() {
             <TriangleMark
               direction="down"
               variant="outline"
-              className="size-[18px] shrink-0 text-(--gold) min-[100rem]:size-[22px]"
+              className="size-[18px] shrink-0 text-gold min-[100rem]:size-[22px]"
             />
-            <p className="font-heading text-[19px] leading-tight font-semibold tracking-[0.24em] text-(--text) min-[100rem]:text-[23px]">
+            <p className="font-heading text-[19px] leading-tight font-semibold tracking-[0.24em] text-text min-[100rem]:text-[23px]">
               LIFE OS
             </p>
           </div>
-          <p className="mt-0.5 text-[13px] leading-tight text-(--text-muted) lg:hidden">
+          <p className="mt-0.5 text-[13px] leading-tight text-text-muted lg:hidden">
             {formatLongDate(now)}
           </p>
-          <p className="mt-0.5 text-sm text-(--text-muted) md:hidden">{greeting}.</p>
+          <p className="mt-0.5 text-sm text-text-muted md:hidden">{greeting}.</p>
         </div>
       </div>
     </header>

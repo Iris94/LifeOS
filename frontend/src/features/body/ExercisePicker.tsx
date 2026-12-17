@@ -23,7 +23,7 @@ function ExerciseResult({
     <button
       type="button"
       onClick={() => onPick(exercise)}
-      className="flex w-full items-center gap-3 rounded-[10px] px-2 py-1.5 text-left transition-colors hover:bg-(--secondary-hover)"
+      className="flex w-full items-center gap-3 rounded-chat px-2 py-1 text-left transition-colors hover:bg-secondary-hover"
     >
       {showImage ? (
         <img
@@ -31,16 +31,16 @@ function ExerciseResult({
           alt=""
           loading="lazy"
           onError={() => setImageFailed(true)}
-          className="size-11 shrink-0 rounded-[8px] bg-(--secondary) object-cover"
+          className="size-11 shrink-0 rounded-thumb bg-secondary object-cover"
         />
       ) : (
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-[8px] bg-(--secondary) text-(--text-muted)">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-thumb bg-secondary text-text-muted">
           <Dumbbell aria-hidden="true" className="size-5" />
         </span>
       )}
       <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-(--text)">{exercise.name}</span>
-        <span className="block text-xs text-(--text-muted)">{exercise.muscle}</span>
+        <span className="block truncate text-sm font-medium text-text">{exercise.name}</span>
+        <span className="block text-xs text-text-muted">{exercise.muscle}</span>
       </span>
     </button>
   )
@@ -108,17 +108,17 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
       {exercisesQuery.isPending ? (
         <div className="flex flex-col gap-1" aria-busy="true">
           {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-[52px] w-full bg-(--secondary)" />
+            <Skeleton key={index} className="h-[52px] w-full bg-secondary" />
           ))}
         </div>
       ) : exercisesQuery.isError ? (
-        <p role="alert" className="text-sm text-(--gold-text)">
+        <p role="alert" className="text-sm text-gold-text">
           Could not load exercises ({exercisesQuery.error.message}).
         </p>
       ) : exercisesQuery.data.items.length === 0 ? (
-        <p className="text-sm text-(--text-muted)">No exercises found.</p>
+        <p className="text-sm text-text-muted">No exercises found.</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto">
+        <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto pr-1 sm:grid-cols-2">
           {exercisesQuery.data.items.map((exercise) => (
             <ExerciseResult key={exercise.id} exercise={exercise} onPick={onPick} />
           ))}

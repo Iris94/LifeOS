@@ -144,6 +144,7 @@ Pravila:
 2. Alati (function calling) su Python funkcije registrovane u backendu. Agent dobija samo alate iz `allowed_tools`.
    - Primjeri: `get_financial_summary`, `save_idea_markdown`, `fetch_new_jobs`, `draft_cold_email`, `send_push_notification`, `delegate_to_agent`, `get_agent_reports`.
 3. Proaktivnost: scheduler budi pod-agente → oni pišu u `agent_reports` → Neuro šalje push samo za `priority = 1`, ostalo čeka brifing.
+4. Jobovi (implementirano): jedan registar (`services/jobs.py`, ključ/domena/kadenca/raspored) i jedan `run_job` kroz koji idu scheduler, CLI (`python -m app.jobs_cli`) i `POST /api/jobs/run`; period ima `dedupe_key` u `job_runs`, pa isti period ne radi dvaput s dva procesa. Agenti ne upisuju ništa direktno: reviewi dopisuju živi markdown dokument po domeni (`domain_documents` + revizije), a prijedlozi idu kao `agent_proposals` (pending) i korisnik ih primjenjuje u Forge poglavlju kroz postojeće servisne metode domene. Neuro dnevni briefing (`GET /api/dashboard/briefing`) čita nepročitane izvještaje i pending prijedloge jednom dnevno; Neuro memorija je dokument domene `neuro`, kompresovana svakih 10 chat poruka.
 
 ### 5.4 Pravila za minimalnu potrošnju tokena
 1. **Pre-filtriranje u Pythonu:** duplikati i SQL agregacije se rade prije LLM-a. LLM dobija samo nove, neriješene stavke.
@@ -210,7 +211,8 @@ Limiti besplatnih tierova se mijenjaju. Provjeriti ih pri implementaciji svake i
 - Frontend prelazi sa MSW na pravi API, endpoint po endpoint.
 
 ### Faza 2: Finansije, ciljevi i seeder
-- Tabele `transactions` (prihod/rashod, kategorija, izvor) i `financial_goals` (naziv, ciljni iznos, trenutni iznos, rok).
+- **Finansije (urađeno, bez ciljeva): `docs/FINANCES_SPEC.md`.** Kategorije kao podaci (fiksne grupe za chartove), pretplate s mjesečnim ciklusima i zaostacima, transakcije (ručni unos + SMS webhook s FX obračunom iz promjene stanja), live chartovi iz tabela, dnevni/sedmični/mjesečni/opinion jobovi koji prave samo analize i mišljenja dok traje learning period (`finance_settings.suggestions_enabled`).
+- Tabele `transactions` (prihod/rashod, kategorija, izvor) i `financial_goals` (naziv, ciljni iznos, trenutni iznos, rok) — ciljevi još nisu napravljeni.
 - `seed.py` za finansijske mock podatke.
 - Finance stranica: balans, unos transakcija, napredak ka ciljevima (npr. auto).
 
@@ -223,7 +225,8 @@ Limiti besplatnih tierova se mijenjaju. Provjeriti ih pri implementaciji svake i
 - **Prvi dio (urađen): `docs/BODY_SPEC.md`.** Radi se prije Faza 2 i 3 (odluka 2026-12-16). Za trening i hranu važe njegove tabele, a ne `meals` i `workouts` ispod.
   - Domeni u kodu (`body`, `goals`, `finances`, `car`; `GET /api/domains`), agenti za bilo koji domen iz Settings-a (instrukcije u bazi, slug pravi server), migracija `0002_body_and_agent_domains`.
   - Ruta `/body`: šabloni treninga i odrađeni treninzi kao dvije tabele (odrađeni čuva kopiju i preživi brisanje šablona), katalog vježbi iz `free-exercise-db` JSON-a u backendu (bez upisa u bazu, slike preko CDN-a), grafikon napretka koji brojeve računa iz tabela, historija treninga i hrane.
-  - Hrana kao običan tekst; ako postoji aktivan body agent, analiza ide u pozadini (JSON preko `LLMRouter` `json_mode` + `TASK_CONTRACTS` u `AgentEngine`-u), rezultat u `food_entries` i `agent_reports`, Neuro ga prokomentariše u oblačiću. Bez agenta unos se samo sačuva.
+  - Hrana kao običan tekst; ako postoji aktivan body agent, analiza ide u pozadini (JSON preko `LLMRouter` `json_mode` + `TASK_CONTRACTS` u `AgentEngine`-u), rezultat u `food_entries` i `agent_reports`, Neuro ga prokomentariše u oblačiću (otvara imenom agenta i periodom). Bez agenta unos se samo sačuva.
+  - **Drugi dio (urađen):** generički job runner (scheduler/CLI/API, dedupe po periodu), dnevni/sedmični/mjesečni body reviewi nad izračunatim činjenicama u živi dokument domene, trend-gated prijedlozi treninga (`agent_proposals`, primjena kroz postojeće servise uz 409 na zastario base), Forge poglavlje za prihvatanje/odbijanje, Neuro dnevni briefing i kompresovana chat memorija. Detalji: `docs/BODY_SPEC.md` sekcija 8A.
 - Tabele `health_metrics`, `journal_entries`, `vehicle`, `vehicle_events` (servis, registracija, gorivo) — kasnije, nisu dio `BODY_SPEC.md`.
 - `POST /api/webhooks/health` — kasnije.
 - AI analiza obroka sa slike — kasnije (tekst je urađen gore).

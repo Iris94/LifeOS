@@ -8,6 +8,8 @@ function template(overrides: Partial<WorkoutTemplate>): WorkoutTemplate {
     id: '11111111-1111-4111-8111-111111111111',
     name: 'Upper body',
     environment: 'home',
+    color_key: null,
+    icon_key: null,
     is_timed: false,
     duration_sec: null,
     exercises: [
@@ -31,15 +33,11 @@ function template(overrides: Partial<WorkoutTemplate>): WorkoutTemplate {
 
 describe('WorkoutGrid', () => {
   it('puts the add card last, also when there are no workouts', () => {
-    const { rerender } = render(
-      <WorkoutGrid templates={[]} onAdd={vi.fn()} onOpen={vi.fn()} />,
-    )
+    const { rerender } = render(<WorkoutGrid templates={[]} onAdd={vi.fn()} onOpen={vi.fn()} />)
     let buttons = screen.getAllByRole('button')
     expect(buttons[buttons.length - 1].getAttribute('aria-label')).toBe('Add workout')
 
-    rerender(
-      <WorkoutGrid templates={[template({})]} onAdd={vi.fn()} onOpen={vi.fn()} />,
-    )
+    rerender(<WorkoutGrid templates={[template({})]} onAdd={vi.fn()} onOpen={vi.fn()} />)
     buttons = screen.getAllByRole('button')
     expect(buttons[buttons.length - 1].getAttribute('aria-label')).toBe('Add workout')
   })
@@ -118,5 +116,19 @@ describe('WorkoutGrid', () => {
     expect(screen.getByText('Last done: 14 Dec')).toBeInTheDocument()
     expect(screen.getByText(/Calisthenics • 30 min/)).toBeInTheDocument()
     expect(screen.getByText('Not done yet')).toBeInTheDocument()
+  })
+
+  it('washes the card with its colour and shows its icon by the title', () => {
+    render(
+      <WorkoutGrid
+        templates={[template({ color_key: 'blue', icon_key: 'zap' })]}
+        onAdd={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    )
+
+    const card = screen.getByRole('button', { name: /Upper body/ })
+    expect(card.getAttribute('style')).toContain('rgba(78, 127, 184, 0.18)')
+    expect(card.querySelector('svg')).not.toBeNull()
   })
 })

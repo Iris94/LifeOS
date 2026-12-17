@@ -1,18 +1,13 @@
 import { useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/ui/modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageSection } from '@/components/layout/PageSection'
 import { Card } from '@/components/widgets/Card'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
-import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { AGENT_GRID_CLASS } from './card-grid'
-import {
-  useAgentsQuery,
-  useDeleteAgentMutation,
-  useDomainsQuery,
-  useProvidersQuery,
-} from './api'
+import { useAgentsQuery, useDeleteAgentMutation, useDomainsQuery, useProvidersQuery } from './api'
 import { AgentForm } from './AgentForm'
 import type { Agent, DomainOption, Provider } from './schemas'
 
@@ -26,7 +21,7 @@ interface AgentCardProps {
   domains: DomainOption[]
   deletePending: boolean
   onDelete: (slug: string) => void
-  onEdit: (slug: string) => void
+  onEdit: (agent: Agent) => void
 }
 
 function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit }: AgentCardProps) {
@@ -42,16 +37,14 @@ function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit 
       badge={
         <span className="flex shrink-0 items-center gap-2">
           {domainLabel && (
-            <span className="cut-sm bg-(--secondary) px-2 py-0.5 font-mono text-[11px] text-(--text)">
+            <span className="cut-sm bg-secondary px-2 py-0.5 font-mono text-[11px] text-text">
               {domainLabel}
             </span>
           )}
-          <span className="font-mono text-[11px] text-(--text-muted)">{agent.slug}</span>
+          <span className="font-mono text-[11px] text-text-muted">{agent.slug}</span>
         </span>
       }
-      lines={[
-        agent.md_spec_path ? `${agent.md_spec_path} • ${agent.role}` : agent.role,
-      ]}
+      lines={[agent.md_spec_path ? `${agent.md_spec_path} • ${agent.role}` : agent.role]}
       className="@container"
       footer={
         <div className="flex items-center gap-2">
@@ -61,7 +54,7 @@ function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit 
             size="icon"
             className="-ml-2 shrink-0"
             aria-label={`Edit ${agent.name}`}
-            onClick={() => onEdit(agent.slug)}
+            onClick={() => onEdit(agent)}
           >
             <Pencil />
           </Button>
@@ -81,7 +74,7 @@ function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit 
         </div>
       }
     >
-      <p className="truncate text-sm text-(--text-muted)">
+      <p className="truncate text-sm text-text-muted">
         {provider
           ? `${provider.name} — ${agent.model_override ?? provider.default_model}`
           : 'No provider assigned'}
@@ -95,46 +88,49 @@ export function AgentsPanel() {
   const providersQuery = useProvidersQuery()
   const domainsQuery = useDomainsQuery()
   const deleteMutation = useDeleteAgentMutation()
-  const [editingSlug, setEditingSlug] = useState<string | null>(null)
+  const [editingAgent, setEditingAgent] = useState<Agent | null>(null)
+  const [editDirty, setEditDirty] = useState(false)
+  const [editPending, setEditPending] = useState(false)
 
-  const loading =
-    agentsQuery.isPending || providersQuery.isPending || domainsQuery.isPending
+  const openEdit = (agent: Agent) => {
+    setEditDirty(false)
+    setEditPending(false)
+    setEditingAgent(agent)
+  }
+  const closeEdit = () => {
+    setEditingAgent(null)
+    setEditDirty(false)
+    setEditPending(false)
+  }
+
+  const loading = agentsQuery.isPending || providersQuery.isPending || domainsQuery.isPending
   const failed = agentsQuery.isError || providersQuery.isError || domainsQuery.isError
 
   return (
-    <PageSection title="Agents">
-      {deleteMutation.isError && (
-        <p role="alert" className="mb-3 text-sm text-(--gold-text)">
-          Could not delete the agent ({deleteMutation.error.message}).
-        </p>
-      )}
+    <>
+      <PageSection title="Agents">
+        {deleteMutation.isError && (
+          <p role="alert" className="mb-3 text-sm text-gold-text">
+            Could not delete the agent ({deleteMutation.error.message}).
+          </p>
+        )}
 
-      {loading ? (
-        <div className={AGENT_GRID_CLASS} aria-busy="true">
-          <Skeleton className="h-[210px] w-full bg-(--secondary)" />
-          <Skeleton className="h-[210px] w-full bg-(--secondary)" />
-        </div>
-      ) : failed ? (
-        <p role="alert" className="mt-3 text-sm text-(--gold-text)">
-          Could not load agents. Is the backend running?
-        </p>
-      ) : agentsQuery.data.length === 0 ? (
-        <p className="mt-3 text-sm text-(--text-muted)">
-          No agents yet. Run <span className="font-mono">python -m app.seed</span> in backend/.
-        </p>
-      ) : (
-        <div className={AGENT_GRID_CLASS}>
-          {agentsQuery.data.map((agent) =>
-            agent.slug === editingSlug ? (
-              <GlassPanel key={agent.id} variant="card" padding="md" className="@container">
-                <AgentForm
-                  agent={agent}
-                  providers={providersQuery.data ?? []}
-                  domains={domainsQuery.data ?? []}
-                  onClose={() => setEditingSlug(null)}
-                />
-              </GlassPanel>
-            ) : (
+        {loading ? (
+          <div className={AGENT_GRID_CLASS} aria-busy="true">
+            <Skeleton className="h-[210px] w-full bg-secondary" />
+            <Skeleton className="h-[210px] w-full bg-secondary" />
+          </div>
+        ) : failed ? (
+          <p role="alert" className="mt-3 text-sm text-gold-text">
+            Could not load agents. Is the backend running?
+          </p>
+        ) : agentsQuery.data.length === 0 ? (
+          <p className="mt-3 text-sm text-text-muted">
+            No agents yet. Run <span className="font-mono">python -m app.seed</span> in backend/.
+          </p>
+        ) : (
+          <div className={AGENT_GRID_CLASS}>
+            {agentsQuery.data.map((agent) => (
               <AgentCard
                 key={agent.id}
                 agent={agent}
@@ -142,12 +138,34 @@ export function AgentsPanel() {
                 domains={domainsQuery.data ?? []}
                 deletePending={deleteMutation.isPending}
                 onDelete={(slug) => deleteMutation.mutate(slug)}
-                onEdit={(slug) => setEditingSlug(slug)}
+                onEdit={openEdit}
               />
-            ),
-          )}
-        </div>
-      )}
-    </PageSection>
+            ))}
+          </div>
+        )}
+      </PageSection>
+
+      <Modal
+        open={editingAgent !== null}
+        onOpenChange={(open) => {
+          if (!open) closeEdit()
+        }}
+        title={editingAgent ? `Edit ${editingAgent.name}` : ''}
+        dirty={editDirty}
+        busy={editPending}
+      >
+        {editingAgent && (
+          <AgentForm
+            key={editingAgent.id}
+            agent={editingAgent}
+            providers={providersQuery.data ?? []}
+            domains={domainsQuery.data ?? []}
+            onClose={closeEdit}
+            onDirtyChange={setEditDirty}
+            onPendingChange={setEditPending}
+          />
+        )}
+      </Modal>
+    </>
   )
 }

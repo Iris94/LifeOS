@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SegmentedPill } from '@/components/ui/segmented-pill'
+import { cn } from '@/lib/utils'
 import { useCreateTemplateMutation, useUpdateTemplateMutation } from './api'
 import { ExercisePicker } from './ExercisePicker'
 import {
@@ -9,9 +11,12 @@ import {
   type ExerciseMode,
   type ExerciseSearchItem,
   type TemplateBody,
+  type WorkoutColor,
   type WorkoutEnvironment,
+  type WorkoutIcon,
   type WorkoutTemplate,
 } from './schemas'
+import { WORKOUT_COLOR_OPTIONS, WORKOUT_ICON_OPTIONS } from './workoutAppearance'
 
 interface EditorExercise {
   exercise_id: string
@@ -59,7 +64,12 @@ interface WorkoutEditorProps {
  * picked from the catalogue. Toggling timed mode only hides the set/rep
  * fields — the entered values stay until the workout is saved.
  */
-export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChange }: WorkoutEditorProps) {
+export function WorkoutEditor({
+  template,
+  onClose,
+  onDirtyChange,
+  onPendingChange,
+}: WorkoutEditorProps) {
   const createMutation = useCreateTemplateMutation()
   const updateMutation = useUpdateTemplateMutation()
   const [name, setName] = useState(template?.name ?? '')
@@ -70,6 +80,8 @@ export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChang
   const [durationMin, setDurationMin] = useState(
     template?.duration_sec ? String(Math.round(template.duration_sec / 60)) : '',
   )
+  const [colorKey, setColorKey] = useState<WorkoutColor | null>(template?.color_key ?? null)
+  const [iconKey, setIconKey] = useState<WorkoutIcon | null>(template?.icon_key ?? null)
   const [exercises, setExercises] = useState<EditorExercise[]>(
     template?.exercises.map(toEditorExercise) ?? [],
   )
@@ -80,11 +92,21 @@ export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChang
   const initialSnapshot = JSON.stringify({
     name: template?.name ?? '',
     environment: template?.environment ?? 'home',
+    colorKey: template?.color_key ?? null,
+    iconKey: template?.icon_key ?? null,
     timed: template?.is_timed ?? false,
     durationMin: template?.duration_sec ? String(Math.round(template.duration_sec / 60)) : '',
     exercises: template?.exercises.map(toEditorExercise) ?? [],
   })
-  const currentSnapshot = JSON.stringify({ name, environment, timed, durationMin, exercises })
+  const currentSnapshot = JSON.stringify({
+    name,
+    environment,
+    colorKey,
+    iconKey,
+    timed,
+    durationMin,
+    exercises,
+  })
 
   useEffect(() => {
     onDirtyChange?.(currentSnapshot !== initialSnapshot)
@@ -155,24 +177,20 @@ export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChang
     const body: TemplateBody = {
       name: name.trim(),
       environment,
+      color_key: colorKey,
+      icon_key: iconKey,
       is_timed: timed,
       duration_sec: timed && durationMinutes !== null ? durationMinutes * 60 : null,
       exercises: exercises.map((exercise) => ({
         exercise_id: exercise.exercise_id,
         mode: exercise.mode,
         sets: timed ? null : parseIntInRange(exercise.sets, 1, 20),
-        reps:
-          timed || exercise.mode !== 'reps'
-            ? null
-            : parseIntInRange(exercise.reps, 1, 1000),
+        reps: timed || exercise.mode !== 'reps' ? null : parseIntInRange(exercise.reps, 1, 1000),
         duration_sec:
           timed || exercise.mode !== 'time'
             ? null
             : parseIntInRange(exercise.duration_sec, 1, 86400),
-        weight_kg:
-          timed || exercise.weight_kg.trim() === ''
-            ? null
-            : Number(exercise.weight_kg),
+        weight_kg: timed || exercise.weight_kg.trim() === '' ? null : Number(exercise.weight_kg),
       })),
     }
 
@@ -190,196 +208,288 @@ export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChang
 
   return (
     <div className="relative">
-      <form aria-label={template ? 'Edit workout' : 'Add workout'} onSubmit={(event) => void handleSubmit(event)}>
+      <form
+        aria-label={template ? 'Edit workout' : 'Add workout'}
+        onSubmit={(event) => void handleSubmit(event)}
+      >
         <fieldset disabled={pending} className="flex flex-col gap-4">
-          <label className="field-label">
-            Name
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Upper body"
-              autoComplete="off"
-            />
-          </label>
+          <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-4">
+              <label className="field-label">
+                Name
+                <Input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Upper body"
+                  autoComplete="off"
+                />
+              </label>
 
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-(--text)" id="workout-environment-label">
-              Environment
-            </span>
-            <div
-              role="group"
-              aria-labelledby="workout-environment-label"
-              className="flex w-fit gap-1 rounded-full bg-(image:--surface-pop) px-3 py-1.5 shadow-[var(--highlight),var(--shadow-card)]"
-            >
-              {ENVIRONMENTS.map((value) => {
-                const pressed = environment === value
-                return (
-                  <Button
-                    key={value}
+              <div className="flex flex-col gap-1.5">
+                <span
+                  className="text-[13px] font-medium text-text"
+                  id="workout-environment-label"
+                >
+                  Environment
+                </span>
+                <SegmentedPill
+                  options={ENVIRONMENTS.map((value) => ({
+                    value,
+                    label: ENVIRONMENT_LABELS[value],
+                  }))}
+                  value={environment}
+                  onChange={setEnvironment}
+                  ariaLabelledBy="workout-environment-label"
+                  className="w-full max-w-80"
+                />
+              </div>
+
+              <label className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={timed}
+                  onChange={(event) => setTimed(event.target.checked)}
+                  className="size-5 shrink-0 accent-gold"
+                />
+                <span className="text-sm font-medium text-text">Timed workout</span>
+              </label>
+              {timed && (
+                <label className="field-label">
+                  Duration (min)
+                  <Input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={durationMin}
+                    onChange={(event) => setDurationMin(event.target.value)}
+                    placeholder="30"
+                  />
+                </label>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-text" id="workout-color-label">
+                  Color
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="workout-color-label"
+                  className="flex flex-wrap gap-2"
+                >
+                  <button
                     type="button"
-                    size="chip"
-                    variant={pressed ? 'primary' : 'ghost'}
-                    aria-pressed={pressed}
-                    onClick={() => setEnvironment(value)}
+                    aria-label="No color"
+                    aria-pressed={colorKey === null}
+                    title="No color"
+                    onClick={() => setColorKey(null)}
+                    className={cn(
+                      'flex size-7 items-center justify-center rounded-full border border-edge bg-secondary text-text-muted transition-colors hover:bg-secondary-hover',
+                      colorKey === null && 'outline-2 outline-offset-2 outline-gold',
+                    )}
                   >
-                    {ENVIRONMENT_LABELS[value]}
-                  </Button>
-                )
-              })}
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                  {WORKOUT_COLOR_OPTIONS.map(({ key, label, hex }) => {
+                    const pressed = colorKey === key
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={pressed}
+                        title={label}
+                        onClick={() => setColorKey(pressed ? null : key)}
+                        style={{ backgroundColor: hex }}
+                        className={cn(
+                          'size-7 rounded-full transition-transform hover:scale-105',
+                          pressed && 'outline-2 outline-offset-2 outline-gold',
+                        )}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-text" id="workout-icon-label">
+                  Icon
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="workout-icon-label"
+                  className="flex flex-wrap gap-2"
+                >
+                  <button
+                    type="button"
+                    aria-label="No icon"
+                    aria-pressed={iconKey === null}
+                    title="No icon"
+                    onClick={() => setIconKey(null)}
+                    className={cn(
+                      'flex size-8 items-center justify-center rounded-thumb transition-colors',
+                      iconKey === null
+                        ? 'bg-gold text-on-gold'
+                        : 'bg-secondary text-text-muted hover:bg-secondary-hover',
+                    )}
+                  >
+                    <X aria-hidden="true" className="size-4" />
+                  </button>
+                  {WORKOUT_ICON_OPTIONS.map(({ key, label, icon: Icon }) => {
+                    const pressed = iconKey === key
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={pressed}
+                        title={label}
+                        onClick={() => setIconKey(pressed ? null : key)}
+                        className={cn(
+                          'flex size-8 items-center justify-center rounded-thumb transition-colors',
+                          pressed
+                            ? 'bg-gold text-on-gold'
+                            : 'bg-secondary text-text-muted hover:bg-secondary-hover',
+                        )}
+                      >
+                        <Icon aria-hidden="true" className="size-4" />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-4">
+              <ExercisePicker environment={environment} onPick={addExercise} />
+
+              {exercises.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {exercises.map((exercise, index) => (
+                    <div
+                      key={`${exercise.exercise_id}-${index}`}
+                      className="rounded-chat border border-edge px-3 py-2"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-sm font-semibold text-text">
+                          {exercise.name}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Move ${exercise.name} up`}
+                            disabled={index === 0}
+                            onClick={() => moveExercise(index, -1)}
+                          >
+                            <ArrowUp />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Move ${exercise.name} down`}
+                            disabled={index === exercises.length - 1}
+                            onClick={() => moveExercise(index, 1)}
+                          >
+                            <ArrowDown />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${exercise.name}`}
+                            onClick={() =>
+                              setExercises((previous) =>
+                                previous.filter((_, position) => position !== index),
+                              )
+                            }
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      </div>
+
+                      {!timed && (
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <label className="field-label">
+                            Measure
+                            <select
+                              value={exercise.mode}
+                              onChange={(event) =>
+                                updateExercise(index, {
+                                  mode: event.target.value as ExerciseMode,
+                                })
+                              }
+                              className="field"
+                            >
+                              <option value="reps">Reps</option>
+                              <option value="time">Time</option>
+                            </select>
+                          </label>
+                          <label className="field-label">
+                            Sets
+                            <Input
+                              type="number"
+                              min={1}
+                              max={20}
+                              value={exercise.sets}
+                              onChange={(event) =>
+                                updateExercise(index, { sets: event.target.value })
+                              }
+                            />
+                          </label>
+                          {exercise.mode === 'reps' ? (
+                            <label className="field-label">
+                              Reps
+                              <Input
+                                type="number"
+                                min={1}
+                                max={1000}
+                                value={exercise.reps}
+                                onChange={(event) =>
+                                  updateExercise(index, { reps: event.target.value })
+                                }
+                              />
+                            </label>
+                          ) : (
+                            <label className="field-label">
+                              Seconds
+                              <Input
+                                type="number"
+                                min={1}
+                                max={86400}
+                                value={exercise.duration_sec}
+                                onChange={(event) =>
+                                  updateExercise(index, { duration_sec: event.target.value })
+                                }
+                              />
+                            </label>
+                          )}
+                          <label className="field-label">
+                            Weight (kg, optional)
+                            <Input
+                              type="number"
+                              min={0}
+                              max={500}
+                              step="any"
+                              value={exercise.weight_kg}
+                              onChange={(event) =>
+                                updateExercise(index, { weight_kg: event.target.value })
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={timed}
-              onChange={(event) => setTimed(event.target.checked)}
-              className="size-5 shrink-0 accent-(--gold)"
-            />
-            <span className="text-sm font-medium text-(--text)">Timed workout</span>
-          </label>
-          {timed && (
-            <label className="field-label">
-              Duration (min)
-              <Input
-                type="number"
-                min={1}
-                max={1440}
-                value={durationMin}
-                onChange={(event) => setDurationMin(event.target.value)}
-                placeholder="30"
-              />
-            </label>
-          )}
-
-          <ExercisePicker environment={environment} onPick={addExercise} />
-
-          {exercises.length > 0 && (
-            <div className="flex flex-col gap-3">
-              {exercises.map((exercise, index) => (
-                <div
-                  key={`${exercise.exercise_id}-${index}`}
-                  className="rounded-[10px] border border-(--edge) p-3"
-                >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="min-w-0 truncate text-sm font-semibold text-(--text)">
-                      {exercise.name}
-                    </p>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Move ${exercise.name} up`}
-                        disabled={index === 0}
-                        onClick={() => moveExercise(index, -1)}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Move ${exercise.name} down`}
-                        disabled={index === exercises.length - 1}
-                        onClick={() => moveExercise(index, 1)}
-                      >
-                        <ArrowDown />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove ${exercise.name}`}
-                        onClick={() =>
-                          setExercises((previous) =>
-                            previous.filter((_, position) => position !== index),
-                          )
-                        }
-                      >
-                        <X />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {!timed && (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      <label className="field-label">
-                        Measure
-                        <select
-                          value={exercise.mode}
-                          onChange={(event) =>
-                            updateExercise(index, {
-                              mode: event.target.value as ExerciseMode,
-                            })
-                          }
-                          className="field"
-                        >
-                          <option value="reps">Reps</option>
-                          <option value="time">Time</option>
-                        </select>
-                      </label>
-                      <label className="field-label">
-                        Sets
-                        <Input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={exercise.sets}
-                          onChange={(event) =>
-                            updateExercise(index, { sets: event.target.value })
-                          }
-                        />
-                      </label>
-                      {exercise.mode === 'reps' ? (
-                        <label className="field-label">
-                          Reps
-                          <Input
-                            type="number"
-                            min={1}
-                            max={1000}
-                            value={exercise.reps}
-                            onChange={(event) =>
-                              updateExercise(index, { reps: event.target.value })
-                            }
-                          />
-                        </label>
-                      ) : (
-                        <label className="field-label">
-                          Seconds
-                          <Input
-                            type="number"
-                            min={1}
-                            max={86400}
-                            value={exercise.duration_sec}
-                            onChange={(event) =>
-                              updateExercise(index, { duration_sec: event.target.value })
-                            }
-                          />
-                        </label>
-                      )}
-                      <label className="field-label">
-                        Weight (kg, optional)
-                        <Input
-                          type="number"
-                          min={0}
-                          max={500}
-                          step="any"
-                          value={exercise.weight_kg}
-                          onChange={(event) =>
-                            updateExercise(index, { weight_kg: event.target.value })
-                          }
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
           {saveError && (
-            <p role="alert" className="text-sm text-(--gold-text)">
+            <p role="alert" className="text-sm text-gold-text">
               Could not save the workout ({saveError.message}). Check the details and try again.
             </p>
           )}
@@ -394,7 +504,6 @@ export function WorkoutEditor({ template, onClose, onDirtyChange, onPendingChang
           </div>
         </fieldset>
       </form>
-
     </div>
   )
 }

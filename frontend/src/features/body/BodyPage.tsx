@@ -14,9 +14,7 @@ import { WorkoutGrid } from './WorkoutGrid'
 import { WorkoutLogger } from './WorkoutLogger'
 import { ENVIRONMENT_LABELS, type WorkoutTemplate } from './schemas'
 
-type EditorState =
-  | { open: false }
-  | { open: true; template: WorkoutTemplate | null }
+type EditorState = { open: false } | { open: true; template: WorkoutTemplate | null }
 
 /**
  * Body route: workout templates on top, then progress and food side by
@@ -59,11 +57,11 @@ export function BodyPage() {
         {templatesQuery.isPending ? (
           <div className="card-grid-4" aria-busy="true">
             {[0, 1, 2, 3].map((index) => (
-              <Skeleton key={index} className="h-44 w-full bg-(--secondary)" />
+              <Skeleton key={index} className="h-44 w-full bg-secondary" />
             ))}
           </div>
         ) : templatesQuery.isError ? (
-          <p role="alert" className="text-sm text-(--gold-text)">
+          <p role="alert" className="text-sm text-gold-text">
             Could not load workouts ({templatesQuery.error.message}). Is the backend running?
           </p>
         ) : (
@@ -96,6 +94,7 @@ export function BodyPage() {
         onOpenChange={(open) => {
           if (!open) setEditor({ open: false })
         }}
+        size="wide"
         title={editor.open && editor.template ? 'Edit workout' : 'Add workout'}
         dirty={editorDirty}
         busyLabel={editorPending ? 'Saving workout' : undefined}
@@ -141,13 +140,11 @@ export function BodyPage() {
                 </Button>
                 <ConfirmButton
                   variant="ghost"
-                  className="text-(--gold-text)"
+                  className="text-gold-text"
                   confirmLabel="Delete this workout?"
                   disabled={deleteTemplateMutation.isPending}
                   onConfirm={() => {
-                    void deleteTemplateMutation
-                      .mutateAsync(selected.id)
-                      .then(closeLogger, () => {})
+                    void deleteTemplateMutation.mutateAsync(selected.id).then(closeLogger, () => {})
                   }}
                 >
                   Delete
@@ -168,7 +165,7 @@ export function BodyPage() {
         {selected && (
           <>
             {deleteTemplateMutation.isError && (
-              <p role="alert" className="mb-3 text-sm text-(--gold-text)">
+              <p role="alert" className="mb-3 text-sm text-gold-text">
                 Could not delete the workout ({deleteTemplateMutation.error.message}).
               </p>
             )}

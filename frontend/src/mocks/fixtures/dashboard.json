@@ -1,8 +1,11 @@
 {
   "briefing": {
     "agent": "neuro",
-    "message": "You have one call tomorrow at 10:00 and a push session at 18:00. Spending is 12% under plan, and 2 new leads have drafted replies.",
-    "suggestions": ["Weekly spending", "Plan tomorrow", "Review leads"],
-    "generatedAt": "2026-12-15T17:55:00"
+    "message": "",
+    "suggestions": [],
+    "generatedAt": "2026-12-15T17:55:00",
+    "reportIds": [],
+    "proposalIds": [],
+    "unseenCount": 0
   }
 }

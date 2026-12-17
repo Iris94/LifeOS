@@ -11,7 +11,8 @@ import { useUiStore } from '@/stores/ui-store'
  * aside and opens its message bubble to the left, over the content.
  */
 export function AgentColumn() {
-  const { greeting, now } = useDayPhase()
+  const chatOpen = useUiStore((state) => state.chatOpen)
+  const { now } = useDayPhase()
   const briefingQuery = useBriefingQuery()
   const agentMessage = useUiStore((state) => state.agentMessage)
   const agentMessageAt = useUiStore((state) => state.agentMessageAt)
@@ -21,16 +22,27 @@ export function AgentColumn() {
   return (
     <aside
       aria-label="Neuro"
-      className="relative z-20 hidden w-24 shrink-0 pt-3 lg:block min-[120rem]:w-32"
+      className="relative z-40 hidden w-24 shrink-0 pt-3 lg:block min-[120rem]:w-32"
     >
       <AgentInfoLink
         avatarClassName="size-24 min-[120rem]:size-28"
-        pendingId={agentPendingAt}
+        // While the chat overlay is open, replies live in the thread —
+        // the avatar bubble stays quiet instead of duplicating them.
+        pendingId={chatOpen ? null : agentPendingAt}
         pendingLabel={agentPendingLabel ?? undefined}
-        messageId={agentMessageAt ?? 'briefing'}
-        // The greeting opens the briefing only, not every chat reply.
-        title={agentMessage === null ? `${greeting}.` : ''}
-        message={agentMessage ?? briefingQuery.data?.message ?? ''}
+        // No hardcoded greeting or canned text: the bubble shows only a
+        // live chat reply or today's DB briefing (new generation reopens it).
+        messageId={agentMessageAt ?? briefingQuery.data?.generatedAt ?? 'briefing'}
+        title=""
+        message={
+          chatOpen
+            ? ''
+            : (agentMessage ??
+              (briefingQuery.data &&
+              !briefingQuery.data.message.startsWith('No new domain recommendations')
+                ? briefingQuery.data.message
+                : ''))
+        }
         timeLabel={formatTime(now)}
         state={briefingQuery.isPending ? 'thinking' : 'idle'}
       />

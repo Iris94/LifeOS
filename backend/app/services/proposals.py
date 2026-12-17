@@ -1,0 +1,134 @@
+"""Agent proposals: structured, validated suggestions a domain agent makes
+(create/edit a workout, ask a question) that the user accepts or rejects.
+Agents never apply their own proposals — accepting calls the existing
+body workout services, so every catalogue/validation rule still applies."""
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.agent_proposal import AgentProposal
+from app.models.schemas import TemplateCreate, TemplateUpdate
+from app.models.workout_template import WorkoutTemplate
+from app.services.body import workouts as workouts_service
+
+
+class ProposalNotFoundError(Exception):
+    pass
+
+
+class ProposalConflictError(Exception):
+    pass
+
+
+class ProposalStateError(Exception):
+    pass
+
+
+def template_snapshot(template: WorkoutTemplate) -> dict:
+    """The proposal-relevant fields of a template, as stored/emitted."""
+    return {
+        "name": template.name,
+        "environment": template.environment,
+        "color_key": template.color_key,
+        "icon_key": template.icon_key,
+        "is_timed": template.is_timed,
+        "duration_sec": template.duration_sec,
+        "exercises": template.exercises,
+    }
+
+
+def _snapshot_hash(snapshot: dict) -> str:
+    encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+async def get_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProposal:
+    result = await session.execute(
+        select(AgentProposal).where(AgentProposal.id == proposal_id)
+    )
+    proposal = result.scalars().first()
+    if proposal is None:
+        raise ProposalNotFoundError("Proposal not found")
+    return proposal
+
+
+async def list_proposals(
+    session: AsyncSession,
+    *,
+    status: str | None = None,
+    domain: str | None = None,
+) -> list[AgentProposal]:
+    result = await session.execute(select(AgentProposal))
+    rows = list(result.scalars().all())
+    if status is not None:
+        rows = [row for row in rows if row.status == status]
+    if domain is not None:
+        rows = [row for row in rows if row.domain == domain]
+    rows.sort(key=lambda row: row.created_at or datetime.min.replace(tzinfo=timezone.utc))
+    return rows
+
+
+async def accept_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProposal:
+    """Apply a pending proposal through the domain services. Idempotent:
+    accepting an already-applied proposal returns it unchanged."""
+    proposal = await get_proposal(session, proposal_id)
+    if proposal.status == "applied":
+        return proposal
+    if proposal.status == "rejected":
+        raise ProposalStateError("This proposal was rejected")
+    if proposal.status != "pending":
+        raise ProposalStateError(f"Proposal is {proposal.status}")
+
+    now = datetime.now(timezone.utc)
+    if proposal.kind == "question":
+        proposal.status = "accepted"
+        proposal.decided_at = now
+    elif proposal.kind == "workout_create":
+        payload = TemplateCreate.model_validate(proposal.payload)
+        template = await workouts_service.create_template(session, payload)
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(template.id)
+        proposal.decided_at = now
+    elif proposal.kind == "workout_update":
+        if proposal.base_template_id is None:
+            raise ProposalConflictError("Proposal has no base template")
+        template = await workouts_service.get_template(session, proposal.base_template_id)
+        if proposal.base_snapshot is not None and _snapshot_hash(
+            template_snapshot(template)
+        ) != _snapshot_hash(proposal.base_snapshot):
+            raise ProposalConflictError(
+                "The workout changed since this proposal was made; regenerate it"
+            )
+        payload = TemplateUpdate.model_validate(proposal.payload)
+        updated = await workouts_service.update_template(
+            session, template.id, payload
+        )
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(updated.id)
+        proposal.decided_at = now
+    else:  # pragma: no cover - guarded by the CHECK constraint
+        raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")
+
+    proposal.updated_at = now
+    await session.commit()
+    await session.refresh(proposal)
+    return proposal
+
+
+async def reject_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProposal:
+    proposal = await get_proposal(session, proposal_id)
+    if proposal.status == "applied":
+        raise ProposalStateError("This proposal was already applied")
+    if proposal.status == "rejected":
+        return proposal
+    proposal.status = "rejected"
+    proposal.decided_at = datetime.now(timezone.utc)
+    proposal.updated_at = proposal.decided_at
+    await session.commit()
+    await session.refresh(proposal)
+    return proposal

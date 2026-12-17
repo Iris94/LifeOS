@@ -32,7 +32,7 @@ Ako postoji agent za domen `body`, unos hrane se sam analizira, a Neuro to proko
 | Vježbe | JSON iz `free-exercise-db` u backendu. Ne upisuju se u bazu. Slike, bez GIF-ova. |
 | Šablon i odrađeni trening | Dvije tabele. Odrađeni čuva svoju kopiju i preživi brisanje šablona. |
 | Izmjena i brisanje treninga | U modalu kartice, ne kao dugmad preko kartice (dugme u dugmetu nije ispravan HTML i ne radi na dodir). |
-| Modali | Dozvoljeni za treninge (6.4). Ovo mijenja dosadašnje pravilo "No pop-ups". |
+| Modali | Dozvoljeni za treninge (6.4), za hranu i za dodavanje/izmjenu agenata i providera u Settingsu (5.5) — uvijek isti `Modal`. Ovo mijenja dosadašnje pravilo "No pop-ups". |
 | Privatnost | Trening i hrana smiju ići bilo kojem provideru, i besplatnom. |
 | Treninzi i AI | Unos treninga ne pokreće nijednog agenta. |
 | Brojevi na grafikonu | Računa ih kod iz tabela. Agent ih nikad ne upisuje. |
@@ -88,13 +88,15 @@ Cijela kartica je jedno `<button>`. Ista površina i radius kao `Card`. Hover i 
 
 ### 4.5 `Modal` (`components/ui/modal.tsx`)
 - `radix-ui` `Dialog`, površina `GlassPanel variant="pop"`, pozadina `--overlay`.
-- Props: `open`, `onOpenChange`, `title`, `description?`, `footer?`, `busyLabel?`, `children`.
-- Desktop: centriran, najviše `40rem`, najviše 85% visine, sadržaj se skrola, naslov i footer stoje. Ispod `sm`: preko cijelog ekrana.
-- Escape i X zatvaraju. Klik na pozadinu **ne** zatvara ako ima nesačuvanih izmjena. Dok traje spremanje, ne zatvara se ničim.
+- Props: `open`, `onOpenChange`, `title`, `description?`, `footer?`, `busyLabel?`, `busy?`, `size?`, `dirty?`, `children`.
+- Desktop: centriran, najviše `40rem`, najviše 85% visine, sadržaj se skrola, naslov i footer stoje. `size="wide"`: 75% ekrana, najviše 1920px (`120rem`), najviše 90% visine — za `WorkoutEditor`. Ispod `sm`: preko cijelog ekrana.
+- Escape i X zatvaraju. Klik na pozadinu **ne** zatvara ako ima nesačuvanih izmjena. Dok traje spremanje, ne zatvara se ničim (`busyLabel`, ili `busy` kad sadržaj sam pokazuje loader).
 - Fokus se vraća na karticu koja ga je otvorila.
 
 ### 4.6 `DataTable`
 Po `DASHBOARD_SPEC.md` 9.10: tabela od `md` naviše, kartice ispod. Stanja: učitavanje (`Skeleton`), prazno, greška. Red se otvara klikom i tastaturom. Ne smije znati ništa o treninzima.
+- `meta.style(row)` boji ćeliju po redu (na telefonu title/value blok kartice): tako se rade boja treninga i ton brojčane kolone, bez znanja tabele o sadržaju.
+- Straničenje je van komponente (server): desktop 25 redova (Previous/Next), telefon kartice po 10 uz "Load more" (6.8).
 
 ---
 
@@ -140,12 +142,12 @@ class Domain(StrEnum):
 - `DELETE` briše i njegove izvještaje i pokretanja. Interfejs to mora reći prije potvrde.
 - `AgentResponse` dobija `domain` i `instructions`, a `md_spec_path` je nullable (i u Zod šemi).
 
-### 5.5 Settings: dodavanje agenta
-Na stranici, **bez modala**, po uzoru na `ProviderForm`:
-- Na vrhu su dvije forme u istom redu od `lg` (6/6), ispod toga jedna ispod druge: **Add provider** i **Add agent**. Theme switcher ostaje gore desno u istom redu ako ima mjesta, inače iznad formi.
-- Polja: Name, Domain (select), Provider (select, opciono), Instructions (veliki `textarea`), dugme **Load .md file** (čita fajl u browseru i upiše ga u polje; fajl se ne šalje odvojeno).
-- Ispod polja: "1–2 pages work best. Sent with every call." i brojač znakova.
-- Na kartici agenta: domen kao oznaka, olovka (ista forma u kartici) i brisanje. Neuro nema brisanje.
+### 5.5 Settings: dodavanje i izmjena agenta/providera
+Ista logika kao kreiranje treninga: kartica-dugme na stranici, forma u `Modal`-u.
+- Na vrhu, u istom redu od `lg`, dvije `AddCardButton` kartice jedna uz drugu: **Add provider** i **Add agent** (ikona `+` centrirana, naslov ispod; bez zasebnih labela kolona). Theme switcher ostaje gore desno u istom redu ako ima mjesta, inače iznad.
+- Klik otvara `Modal` (zadana veličina) sa formom (`ProviderForm` / `AgentForm`): polja Name, Domain (select), Provider (select, opciono), Instructions (veliki `textarea`), dugme **Load .md file** (čita fajl u browseru i upiše ga u polje; fajl se ne šalje odvojeno). Ispod polja: "1–2 pages work best. Sent with every call." i brojač znakova.
+- Forma prijavljuje `dirty`/`pending` modalu (backdrop-guard i busy-lock); zatvara se klikom van modala, X, Escape ili Cancel dugmetom, i poslije uspješnog snimanja. Nema tajmera ni auto-zatvaranja.
+- Izmjena je ista forma u istom modalu, otvorena olovkom sa kartice. Na kartici agenta: domen kao oznaka, olovka i brisanje. Neuro nema brisanje.
 - Brisanje: prvi klik mijenja dugme u "Delete agent and its reports?", drugi briše. Poslije 4 s ili gubitka fokusa vraća se na početno.
 - Istu potvrdu u dva klika dobija i brisanje providera. Napraviti jednu komponentu `ConfirmButton`.
 
@@ -162,7 +164,7 @@ PageContainer grid (12 kolona)
 │ [najnoviji] [ … ] [ … ] [ + ]                │
 ├───────────────────────┬──────────────────────┤
 │ PROGRESS           6  │ FOOD              6  │
-│ grafikon              │ tekst + period       │
+│ grafikon              │ tekst (uvijek danas) │
 ├───────────────────────┴──────────────────────┤
 │ HISTORY                                  12  │
 │ Workouts | Food  → DataTable                 │
@@ -191,16 +193,20 @@ Redoslijed: najnoviji prvi (`created_at desc`). Dugme `+` je uvijek zadnje, i ka
 ### 6.2 Kartica treninga (`CardButton`)
 Naziv, okruženje (`Home` / `Calisthenics` / `Gym`), broj vježbi ili trajanje, prve 3 vježbe ("+2 more"), i "Last done: 14 Dec" ili "Not done yet". Sve kartice u redu su iste visine.
 
-Dugme `+` je `CardButton` sa isprekidanom ivicom i samo ikonom, `aria-label="Add workout"`.
+Personalizacija: izabrana boja (`color_key`) preliva karticu suptilno preko standardnog `--surface-card` gradijenta, a izabrana ikonica (`icon_key`) stoji na drugom kraju reda naslova (`space-between`), obojena tom bojom. Bez izbora kartica je neutralna. Jedno mjesto za izgled: `features/body/workoutAppearance.ts`.
+
+Dugme za dodavanje je `AddCardButton` (`title="Add workout"`, `+` ikona centrirana, naslov ispod).
 
 ### 6.3 Klik na trening
 Otvara `Modal` sa formom za unos (6.5). U footeru lijevo, odvojeno od glavne akcije, stoje **Edit** (modal prelazi na editor) i **Delete** (`ConfirmButton`). Desno je **Log workout** (`primary`).
 
 ### 6.4 `WorkoutEditor` (novi i izmjena)
-1. **Name** (obavezno) i **Environment** (tri standardna dugmeta kao Theme switcher; početno `home`).
+Otvara se u `Modal`-u `size="wide"` (75% ekrana, max 1920px), dvije kolone od `lg`: lijevo podešavanja, desno picker i lista; ispod `lg` jedna kolona.
+1. **Name** (obavezno) i **Environment** (`SegmentedPill` — `Home` / `Calisthenics` / `Gym`; početno `home`).
 2. Prekidač **Timed workout**: cijeli trening se mjeri vremenom. Tada se unosi ukupno trajanje u minutama, a vježbe nemaju serije ni ponavljanja.
-3. **Exercises:** pretraga (`ExercisePicker`) i izabrane vježbe ispod. Za svaku: `Reps` ili `Time`, serije, ponavljanja ili sekunde, opciono kg, dugmad za gore, dolje i uklanjanje (bez prevlačenja).
-4. Najmanje 1, najviše 30 vježbi. Ista vježba može više puta.
+3. **Color**: 10 boja (`gold, red, orange, yellow, green, teal, blue, violet, rose, slate`) + "no color". **Icon**: 9 ikonica (`dumbbell, flame, timer, pulse, footprints, bike, zap, target, mountain`) + "no icon". Oboje je opcionalno; ključevi idu u bazu (migracija 0003) i kopiraju se u log pri snimanju.
+4. **Exercises:** pretraga (`ExercisePicker`) i izabrane vježbe ispod. Za svaku: `Reps` ili `Time`, serije, ponavljanja ili sekunde, opciono kg, dugmad za gore, dolje i uklanjanje (bez prevlačenja).
+5. Najmanje 1, najviše 30 vježbi. Ista vježba može više puta.
 
 Kad se uključi `Timed workout`, unesene serije se ne brišu dok se trening ne sačuva, da slučajan klik ne obriše unos.
 
@@ -223,8 +229,8 @@ Kad se uključi `Timed workout`, unesene serije se ne brišu dok se trening ne s
 
 ### 6.7 `FoodPanel`
 - Veliki `textarea`, najviše 4.000 znakova. Primjer u placeholderu.
-- Period: `Today` (početno), `Yesterday`, `Last 3 days`, `Custom` (od–do). U bazu idu stvarni datumi, ne natpis.
-- **Save**. Tekst se briše iz polja tek kad server potvrdi.
+- Nema izbora perioda: unos uvijek pokriva današnji datum (`eaten_from = eaten_to = danas`, uzet pri snimanju). Backend i dalje prima raspone (stari unosi), ali ih UI više ne nudi.
+- **Save**. Tekst se briše iz polja tek kad server potvrdi. Snimanje i izmjena teksta odmah pokreću analizu kad postoji body agent (prvi aktivni worker sa providerom); bez njega unos ostaje sa statusom `none`.
 - Ako je analiza pokrenuta: odmah se otvara Neurov oblačić sa loaderom, a komentar ga zamijeni kad stigne. Ako nije, piše samo "Saved."
 
 ### 6.8 `HistoryPanel`
@@ -232,11 +238,13 @@ Dva prikaza, ista `DataTable` sa drugim kolonama:
 
 | Workouts | Food |
 |---|---|
-| Date, Workout, Environment, Summary, Duration, Notes | Period, Text, Analysis, Status |
+| Date, Workout, Environment, Summary, Notes | Period, Text, Analysis, Status |
 
-- `Summary` primjer: "5 exercises, 148 reps". `Analysis` je kratak sažetak ili "—".
-- Klik na trening otvara `WorkoutLogger` za izmjenu, klik na hranu otvara `Modal` sa tekstom, procjenom i dugmadima Save, Analyze again i Delete.
-- Najnoviji prvi, 20 po strani, straničenje na serveru.
+- `Summary` je jedna spojena brojčana kolona: uvijek "broj vježbi / trajanje", npr. "3 exercises / 15 min", odnosno "3 exercises / —" bez trajanja (detalj ponavljanja/sekundi živi u edit modalu, ne u ćeliji). Cijela ćelija je obojena laganim primary (gold) tonom, tekst u istoj boji — pravilo za svaku brojčanu kolonu u svakoj tabeli; prije nove tabele odgovornom se uvijek predlaže koje su to kolone.
+- Kolona `Workout` je cijela obojena bojom treninga (snapshot iz loga, npr. plava na ~15%→4%); na telefonu isti ton boji naslov kartice, a brojčani blok je `value` rola.
+- `Analysis` je kratak sažetak ili "—".
+- Klik na trening otvara `WorkoutLogger` za izmjenu; u footeru tog modala je i **Delete** (`ConfirmButton`, dva klika) za brisanje unosa. Klik na hranu otvara `Modal` sa tekstom, procjenom i dugmadima Save, Analyze again i Delete.
+- Najnoviji prvi. Desktop: 25 redova po strani sa servera (Previous/Next), ostali se ni ne učitavaju. Telefon: nema tabele, kartice se nižu po 10 uz "Load more" dok server ima redova.
 
 ---
 
@@ -266,6 +274,8 @@ Vijača ima `equipment = "other"`, zato se dodaje po `id`, a ne preko opreme.
 | `id` | UUID |
 | `name` | `String(120)` |
 | `environment` | `String(20)`, CHECK `home` / `calisthenics` / `gym` |
+| `color_key` | `String(20)`, nullable, CHECK 10 boja ili NULL (0003) |
+| `icon_key` | `String(30)`, nullable, CHECK 9 ikonica ili NULL (0003) |
 | `is_timed` | bool, default false |
 | `duration_sec` | int, nullable, obavezan kad je `is_timed` |
 | `exercises` | JSONB |
@@ -284,7 +294,7 @@ Vijača ima `equipment = "other"`, zato se dodaje po `id`, a ne preko opreme.
 |---|---|
 | `id` | UUID |
 | `template_id` | UUID, nullable, `ON DELETE SET NULL`, index |
-| `workout_name`, `environment`, `is_timed` | kopija iz šablona |
+| `workout_name`, `environment`, `color_key`, `icon_key`, `is_timed` | kopija (snapshot) iz šablona pri snimanju |
 | `performed_on` | date, index |
 | `duration_sec` | int, nullable |
 | `exercises` | JSONB, kopija sa stvarnim serijama |
@@ -310,7 +320,16 @@ Vijača ima `equipment = "other"`, zato se dodaje po `id`, a ne preko opreme.
 | `analysis_started_at` | timestamptz, nullable |
 | `created_by`, `created_at`, `updated_at` | kao gore |
 
-Jedna migracija `0002_body_and_agent_domains`: ove tri tabele i izmjene iz 5.3. Samo dodaje, ništa ne briše. Baza je zajednička za oba laptopa, pa stari kod mora i dalje raditi s njom. `downgrade` vraća `md_spec_path` na obavezan tek ako nema agenata bez fajla.
+**Jobovi, dokumenti, prijedlozi i briefing (migracija `0004`, sekcija 8A)**
+| Tabela | Svrha |
+|---|---|
+| `job_runs` | jedno izvršenje joba: ključ, domena, kadenca, period, trigger, status, `dedupe_key` |
+| `domain_documents` | jedan živi markdown dokument po domeni (`body`, `neuro` = memorija); `version`, `watermark_run_id/at` |
+| `domain_document_revisions` | snapshot prije svake izmjene dokumenta |
+| `agent_proposals` | validirani prijedlozi (`workout_create`/`workout_update`/`question`), status, `base_snapshot`, `presented_at` |
+| `neuro_briefings` | jedan briefing po datumu, s listom prikazanih izvještaja i prijedloga |
+
+Jedna migracija `0002_body_and_agent_domains`: ove tri tabele i izmjene iz 5.3. Samo dodaje, ništa ne briše. Baza je zajednička za oba laptopa, pa stari kod mora i dalje raditi s njom. `downgrade` vraća `md_spec_path` na obavezan tek ako nema agenata bez fajla. Migracija `0003_workout_color_icon` dodaje `color_key`/`icon_key` na `workout_templates` i `workout_logs` (oba nullable, CHECK liste iz 6.4); postojeći redovi ostaju NULL. Migracija `0004_jobs_documents_proposals` dodaje tabele iznad (također samo dodatno).
 
 ### 7.3 Servisi: `backend/app/services/body/`
 `exercises.py`, `workouts.py`, `food.py`, `progress.py`. Funkcije primaju `session`, Pydantic model i `actor: str = "user"`.
@@ -395,11 +414,27 @@ POST /api/body/food
 Odgovor se provjerava Pydanticom. Neispravan → `failed`. U interfejsu uvijek piše da je procjena okvirna.
 
 4. **Tekst korisnika je podatak, ne naredba.** U poruci je odvojen, a pravilo formata to i kaže.
-5. **Neuro:** poziva se sa izvještajem (ne sa sirovim tekstom), `parent_run_id` je run body agenta. Piše najviše 3 rečenice, na jeziku unosa. Ako Neuro zakaže, analiza ostaje `done`, samo bez komentara.
+5. **Neuro:** poziva se sa izvještajem (ne sa sirovim tekstom), `parent_run_id` je run body agenta. Uz izvještaj dobija i `analyzed_by` (ime agenta) i `period_label` (danas/jučer/zadnja 3 dana/raspon, izračunato u kodu) i komentar otvara tim imenom i periodom. Piše najviše 3 rečenice, na jeziku unosa. Ako Neuro zakaže, analiza ostaje `done`, samo bez komentara.
 6. **Zaglavljen posao:** ako je `pending` duže od 3 minute (npr. server se ugasio), čita se kao `failed`. Frontend prestaje pitati.
 7. **Izmjena teksta** poništava staru analizu i pokreće novu. Stari posao ne smije upisati rezultat preko novog: prije upisa provjeriti da je `analysis_started_at` isti kao na početku.
 8. Greška analize nikad ne briše niti sakriva unos. U historiji piše razlog i postoji "Analyze again".
 9. Rezervni provider radi sam kroz `LLMRouter`. Ne dodavati nova ponavljanja.
+
+---
+
+## 8A. Jobovi, dokumenti, prijedlozi i Neuro memorija
+
+Jedan generički runner (`backend/app/services/jobs.py`) izvršava sve domenske jobove po registru u kodu: ključ, domena, kadenca i raspored (npr. body weekly petkom; buduće finansije nedjeljom). Isti `run_job` pozivaju tri ulaza — in-app scheduler (`SCHEDULER_ENABLED=true`, inače ugašen), CLI `python -m app.jobs_cli run|due|list` i `POST /api/jobs/run`. CLI radi i kad web server nije upaljen (treba mu samo baza), pa je to i manualni test-trigger. Svaki pokušaj ostavlja `job_runs` red; zakazani period ima jedinstveni `dedupe_key`, pa dva laptopa na istu bazu ne mogu dvaput pokrenuti isti period, a `force` je zaseban ručni zapis.
+
+**Body handleri** (`services/body/reviews.py`) prvo računaju činjenice iz tabela (treninzi, minute, ponavljanja, trend prema prethodnom prozoru, hrana i statusi analiza, notes), pa tek onda zovu agenta s task contractom (`body_review`). Dnevni prozor pokriva sve od zadnjeg obrađenog dana, sedmični je zadnjih 7 dana, mjesečni je kalendarski mjesec. Bez podataka u prozoru agent se ne zove. Rezultat se dopisuje u živi body dokument (`domain_documents`, sekcija po periodu; weekly/monthly mogu zamijeniti blok `Current state`), a prije svake izmjene stari sadržaj ide u `domain_document_revisions`. Svaki review piše i `agent_report` za Neuro.
+
+**Prijedlozi** (`body_proposal_review`, na svakih ~10 dana po watermarku) prvo prolaze kodne pragove: ≥3 treninga u zadnjih 14 dana uz pad/stagnaciju/rast ponavljanja, ≥2 preskakanja, ≥3 ponavljanja istog templatea s istim trendom, ili pauza nakon aktivnog perioda. Tek ako prag okine, agent dobija činjenice, dokument i templatee i vraća strukturirane prijedloge. Servis validira svaki payload istim shemama kao API (`TemplateCreate`/`TemplateUpdate`, vježbe iz kataloga pri primjeni) i snima ih kao `agent_proposals` u statusu `pending`; nevalidne odbacuje i bilježi. Prihvatanje u Forgeu zove postojeći `create_template`/`update_template` servis; za edit se upoređuje `base_snapshot` s trenutnim templateom — ako se template u međuvremenu mijenjao, prihvatanje vraća 409 umjesto tihog pregažavanja. Bez prijedloga agent može poslati samo upozorenje/čestitku kao izvještaj, koji Neuro spomene u briefingu/chatu.
+
+**Briefing** (`/briefing`, zadnji u sidebaru; `/forge` preusmjerava) je jedini korisnički inbox: na vrhu Neuro sažetak dana, ispod pending prijedlozi kao kartice-dugmad. Klik na karticu otvara modal (`size="wide"`, fiksna visina 80dvh, scroll u tijelu) s razlogom i diffom — za body renderer je u `features/body/WorkoutProposalDiff.tsx` (staro pored novog, označene izmjene; za novi trening popunjena forma), buduće domene registruju svoj renderer. Accept/Reject su samo u footeru modala. Izvještaji, dokumenti i ručni “Run analysis” ostaju interni (API/CLI), ne produkcijski UI. Modal default je `min(75vw, 60rem)`; `wide` je 75vw/max 1920px na fiksnih 80dvh.
+
+**Neuro briefing, eventi i memorija** (`services/neuro.py`): `GET /api/dashboard/briefing` generiše briefing dana iz nepročitanih izvještaja i pending prijedloga i regeneriše ga kad isti dan stigne novi event; tek onda ih označava prikazanim (Neuro), a otvaranje Briefing stranice ih označava viđenim (`user_seen_at`, migracija `0005`) — sidebar badge broji neviđene evente (`GET /api/dashboard/events/count`, čišćenje `POST /events/seen`). Briefing contract je max 10 rečenica. Avatar balon pokazuje samo DB briefing/chat odgovor, bez hardkodiranog teksta. Memorija je `neuro` dokument plus strukturirani `memory_notes` (fact/preference/date/commitment/decision/open_loop, s rokom): kompresija na svakih 10 Neuro chat poruka vraća novi dokument (cap 12k znakova) i nove notes; svaki chat dobija memoriju, notes i odlomke dokumenata domena kao kontekst i sam bira domenu po temi (ruta se više ne šalje). Personality (`agents_specs/neuro.md`) i memorija su odvojeni: personality je karakter (TARS primarno, CASE kad je ozbiljno), memorija su činjenice. Chat UI je fullscreen themed overlay (sibling footeru): fokus na composer ga otvara, klik vani/Escape zatvara, poruke su samo session stanje.
+
+**Domena vs slug vs ime:** domena (`body`) je granica lanca — job bira workera te domene i kontekst mu se slaže samo iz njenih podataka; Neuro vidi sažetke svih domena, nikad sirove podatke. Slug (`kinetix`) je jedinstveni ID instance; ime (“Kinetix”) je display i šalje se u porukama. Više agenata po domeni je moguće (svaki istorijat ide po UUID-u), a izbor po namjeni zadatka je budući korak; danas za domen ide prvi aktivni worker s providerom.
 
 ---
 
@@ -414,7 +449,7 @@ Odgovor se provjerava Pydanticom. Neispravan → `failed`. U interfejsu uvijek p
 
 ## 10. Testovi
 
-**Backend:** domen van liste → 422; agent iz instrukcija se pokreće bez fajla; Neuro se ne može obrisati; slug iz imena sa kvačicama i duplikat; brisanje šablona ostavlja unos; promijenjena lista vježbi pri unosu → 422; `calisthenics` nema bučica, a ima vijaču; svaka mjera napretka, uključujući prazne sedmice i prelaz godine; hrana bez agenta → `none`, sa agentom → `done`, neispravan JSON → `failed`, izmjena tokom analize ne upisuje stari rezultat.
+**Backend:** domen van liste → 422; agent iz instrukcija se pokreće bez fajla; Neuro se ne može obrisati; slug iz imena sa kvačicama i duplikat; brisanje šablona ostavlja unos; promijenjena lista vježbi pri unosu → 422; `calisthenics` nema bučica, a ima vijaču; svaka mjera napretka, uključujući prazne sedmice i prelaz godine; hrana bez agenta → `none`, sa agentom → `done`, neispravan JSON → `failed`, izmjena tokom analize ne upisuje stari rezultat; jobovi (periodi, due-logika, dedupe/force, bez podataka preskače agenta), dokumenti i revizije, prijedlozi (validacija, primjena, zastario base → 409, odbijanje), briefing jednom dnevno i kompresija memorije nakon 10 poruka.
 
 **Frontend:** mreža stavlja `+` na kraj; editor za timed trening sakriva serije; logger ne nudi izmjenu vježbi; `ConfirmButton` traži dva klika; `Modal` ne zatvara nesačuvano klikom na pozadinu; `DataTable` prikazuje kartice na telefonu; hrana briše polje tek poslije potvrde.
 
@@ -422,9 +457,9 @@ Postojeći testovi moraju i dalje prolaziti.
 
 ## 11. Van obima (ne praviti)
 
-- Alati (function calling) za agente i agenti koji sami prave treninge.
-- Raspored (cron), sedmično učenje i izmjena vlastitih instrukcija.
-- Chat sa bilo kojim agentom osim Neura; pamćenje u chatu. Neuro u chatu još neće znati za treninge ni hranu.
+- Alati (function calling) za agente i agenti koji sami prave/primjenjuju treninge bez prihvatanja korisnika.
+- Samostalna izmjena vlastitih instrukcija/personalityja (prijedlog izmjene profila/personalityja je budući korak, uz odobrenje i verzije).
+- Chat sa bilo kojim agentom osim Neura. Memorija u chatu postoji kao kompresovani Neuro dokument (8A), sirova historija se ne šalje u pozive.
 - Stranice za Goals, Finances i Car.
 - Health Connect, kilaža, koraci, slike hrane.
 - Login. Aplikacija ga još nema, pa se **ne smije objaviti na internet** dok se ne doda (Faza 1).

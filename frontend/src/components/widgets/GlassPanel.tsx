@@ -22,16 +22,17 @@ const PADDING = {
  * `wrap` is the most transparent layer (content wrapper), `card` the raised
  * card/chat surface, `side` the sidebar, `pop` the opaque dialog/popover
  * layer. All surfaces go through here; no per-component surface styles.
- * The tokens are gradients, so they need bg-(image:...): a plain
- * bg-(--surface-...) compiles to background-color and paints nothing. They
- * also need bg-origin-border, or the gradient repeats under the border and its
- * dark end shows as a line along the top edge.
+ * The tokens are gradients, so they paint through the bg-surface-*
+ * utilities (registered with @utility in styles/utilities.css): a plain
+ * bg-(--surface-...) would compile to background-color and paint nothing.
+ * They also need bg-origin-border, or the gradient repeats under the
+ * border and its dark end shows as a line along the top edge.
  */
 const VARIANTS: Record<GlassPanelVariant, string> = {
-  wrap: 'rounded-[14px] border border-(--edge) bg-origin-border bg-(image:--surface-wrap) shadow-[var(--highlight)] backdrop-blur-[3px]',
-  card: 'rounded-[10px] border border-(--edge) bg-origin-border bg-(image:--surface-card) shadow-[var(--highlight),var(--shadow-card)]',
-  side: 'rounded-[12px] border border-(--edge) bg-origin-border bg-(image:--surface-side) shadow-[var(--highlight)] backdrop-blur-[3px]',
-  pop: 'rounded-[12px] border border-(--edge) bg-origin-border bg-(image:--surface-pop) shadow-[var(--highlight),var(--shadow-pop)]',
+  wrap: 'rounded-panel border border-edge bg-origin-border bg-surface-wrap shadow-highlight backdrop-blur-[3px]',
+  card: 'rounded-chat border border-edge bg-origin-border bg-surface-card shadow-raised-card',
+  side: 'rounded-nav border border-edge bg-origin-border bg-surface-side shadow-highlight backdrop-blur-[3px]',
+  pop: 'rounded-nav border border-edge bg-origin-border bg-surface-pop shadow-raised-pop',
 }
 
 export function GlassPanel({

@@ -63,9 +63,9 @@ export function SideScroller({ label, children, className }: SideScrollerProps) 
           }}
           className="sticky -top-5 z-10 flex h-6 cursor-pointer touch-none items-start"
         >
-          <div className="relative h-1 w-full bg-(--track)">
+          <div className="relative h-1 w-full bg-track">
             <div
-              className="absolute inset-y-0 bg-(--gold)"
+              className="absolute inset-y-0 bg-gold"
               style={{ left: `${view.start * 100}%`, width: `${view.size * 100}%` }}
             />
           </div>

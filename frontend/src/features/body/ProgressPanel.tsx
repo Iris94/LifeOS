@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { SegmentedPill } from '@/components/ui/segmented-pill'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDayMonth } from '@/lib/format'
 import { useProgressQuery } from './api'
@@ -16,6 +17,7 @@ const METRIC_OPTIONS: { value: ProgressMetric; label: string }[] = [
 ]
 
 const PERIODS = [8, 12, 26] as const
+const PERIOD_OPTIONS = PERIODS.map((period) => ({ value: String(period), label: `${period}w` }))
 
 function formatValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1)
@@ -40,8 +42,7 @@ export function ProgressPanel() {
   )
   const data = progressQuery.data
   const noData =
-    data !== undefined &&
-    data.points.every((point) => point.value === null || point.value === 0)
+    data !== undefined && data.points.every((point) => point.value === null || point.value === 0)
 
   const pickExercise = (exercise: ExerciseSearchItem) => {
     setExerciseId(exercise.id)
@@ -66,33 +67,22 @@ export function ProgressPanel() {
           </select>
         </label>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-(--text)" id="progress-period-label">
+          <span className="text-[13px] font-medium text-text" id="progress-period-label">
             Period
           </span>
-          <div
-            role="group"
-            aria-labelledby="progress-period-label"
-            className="flex gap-1 rounded-full bg-(image:--surface-pop) px-2 py-1 shadow-[var(--highlight),var(--shadow-card)]"
-          >
-            {PERIODS.map((period) => (
-              <Button
-                key={period}
-                type="button"
-                size="chip"
-                variant={weeks === period ? 'primary' : 'ghost'}
-                aria-pressed={weeks === period}
-                onClick={() => setWeeks(period)}
-              >
-                {period}w
-              </Button>
-            ))}
-          </div>
+          <SegmentedPill
+            options={PERIOD_OPTIONS}
+            value={String(weeks)}
+            onChange={(value) => setWeeks(Number(value))}
+            ariaLabelledBy="progress-period-label"
+            className="w-44"
+          />
         </div>
       </div>
 
       {metric === 'best_set' &&
         (chosenExercise ? (
-          <p className="flex items-center gap-3 text-sm text-(--text)">
+          <p className="flex items-center gap-3 text-sm text-text">
             <span>
               Exercise: <span className="font-semibold">{chosenExercise.name}</span>
             </span>
@@ -113,28 +103,28 @@ export function ProgressPanel() {
         ))}
 
       {metric === 'best_set' && !exerciseId ? (
-        <p className="text-sm text-(--text-muted)">Choose an exercise to see its best sets.</p>
+        <p className="text-sm text-text-muted">Choose an exercise to see its best sets.</p>
       ) : progressQuery.isPending ? (
-        <Skeleton className="h-64 w-full bg-(--secondary)" aria-busy="true" />
+        <Skeleton className="h-64 w-full bg-secondary" aria-busy="true" />
       ) : progressQuery.isError ? (
-        <p role="alert" className="text-sm text-(--gold-text)">
+        <p role="alert" className="text-sm text-gold-text">
           Could not load progress ({progressQuery.error.message}).
         </p>
       ) : (
         data && (
           <>
             <div className="flex flex-wrap gap-x-8 gap-y-2">
-              <p className="text-sm text-(--text)">
+              <p className="text-sm text-text">
                 <span className="section-label block">Last 4 weeks</span>
                 {formatValue(data.comparison.current)}{' '}
-                <span className="text-(--text-muted)">{data.unit}</span>
+                <span className="text-text-muted">{data.unit}</span>
               </p>
-              <p className="text-sm text-(--text)">
+              <p className="text-sm text-text">
                 <span className="section-label block">Previous 4 weeks</span>
                 {formatValue(data.comparison.previous)}{' '}
-                <span className="text-(--text-muted)">{data.unit}</span>
+                <span className="text-text-muted">{data.unit}</span>
               </p>
-              <p className="text-sm text-(--text)">
+              <p className="text-sm text-text">
                 <span className="section-label block">Change</span>
                 {data.comparison.change_pct === null
                   ? '—'
@@ -142,7 +132,7 @@ export function ProgressPanel() {
               </p>
             </div>
 
-            <Suspense fallback={<Skeleton className="h-64 w-full bg-(--secondary)" />}>
+            <Suspense fallback={<Skeleton className="h-64 w-full bg-secondary" />}>
               <ProgressChart points={data.points} unit={data.unit} />
             </Suspense>
 
@@ -156,21 +146,18 @@ export function ProgressPanel() {
             </ul>
 
             {noData && (
-              <p className="text-sm text-(--text-muted)">
-                Log your first workout to see progress.
-              </p>
+              <p className="text-sm text-text-muted">Log your first workout to see progress.</p>
             )}
             {metric === 'minutes' && data.missing_duration > 0 && (
-              <p className="text-xs text-(--text-muted)">
+              <p className="text-xs text-text-muted">
                 {data.missing_duration}{' '}
-                {data.missing_duration === 1 ? 'workout has' : 'workouts have'} no duration
-                and {data.missing_duration === 1 ? 'is' : 'are'} not counted.
+                {data.missing_duration === 1 ? 'workout has' : 'workouts have'} no duration and{' '}
+                {data.missing_duration === 1 ? 'is' : 'are'} not counted.
               </p>
             )}
             {data.focus && (
-              <p className="text-sm text-(--text)">
-                {data.focus.note}{' '}
-                <span className="text-(--text-muted)">— {data.focus.agent}</span>
+              <p className="text-sm text-text">
+                {data.focus.note} <span className="text-text-muted">— {data.focus.agent}</span>
               </p>
             )}
           </>

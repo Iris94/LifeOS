@@ -9,10 +9,12 @@ import { SidebarClock } from './SidebarClock'
 interface SidebarProps {
   groups: NavGroup[]
   collapsed?: boolean
+  /** Unseen Briefing events, shown as a badge on the Briefing item. */
+  briefingBadge?: number
   className?: string
 }
 
-export function Sidebar({ groups, collapsed = false, className }: SidebarProps) {
+export function Sidebar({ groups, collapsed = false, briefingBadge, className }: SidebarProps) {
   return (
     <GlassPanel
       as="nav"
@@ -28,10 +30,15 @@ export function Sidebar({ groups, collapsed = false, className }: SidebarProps) 
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {groups.map((group, groupIndex) => (
           <div key={group.title} className={groupIndex > 0 ? 'mt-2' : undefined}>
-            {groupIndex > 0 && <Separator className="mx-1 mb-2 bg-(--edge)" />}
+            {groupIndex > 0 && <Separator className="bg-edge mx-1 mb-2" />}
             <div className="flex flex-col gap-1">
               {group.items.map((item) => (
-                <NavItem key={item.to} {...item} collapsed={collapsed} />
+                <NavItem
+                  key={item.to}
+                  {...item}
+                  collapsed={collapsed}
+                  badge={item.to === '/briefing' ? briefingBadge : undefined}
+                />
               ))}
             </div>
           </div>
@@ -40,7 +47,7 @@ export function Sidebar({ groups, collapsed = false, className }: SidebarProps) 
 
       {/* Settings + clock pinned at the bottom while the nav list scrolls. */}
       <div className="shrink-0 pt-4">
-        <Separator className="mb-3 bg-(--edge)" />
+        <Separator className="bg-edge mb-3" />
         <div
           className={cn(
             'flex items-center',

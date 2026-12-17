@@ -9,6 +9,8 @@ const TEMPLATE: WorkoutTemplate = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Upper body',
   environment: 'home',
+  color_key: null,
+  icon_key: null,
   is_timed: false,
   duration_sec: null,
   exercises: [
@@ -66,7 +68,10 @@ describe('WorkoutLogger', () => {
           exercise_id: exercise.exercise_id,
           name: exercise.name,
           mode: exercise.mode,
-          sets: exercise.sets !== null ? Array(exercise.sets).fill({ reps: 15, duration_sec: null, weight_kg: null }) : [],
+          sets:
+            exercise.sets !== null
+              ? Array(exercise.sets).fill({ reps: 15, duration_sec: null, weight_kg: null })
+              : [],
         })),
       }),
     )

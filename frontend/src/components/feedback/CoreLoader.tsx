@@ -37,7 +37,7 @@ export function CoreLoader({ label, size = 72, variant = 'overlay', className }:
       className={cn(
         'flex items-center',
         variant === 'overlay'
-          ? 'absolute inset-0 z-10 flex-col justify-center gap-3 rounded-[inherit] bg-(image:--surface-wrap) backdrop-blur-[6px]'
+          ? 'absolute inset-0 z-10 flex-col justify-center gap-3 rounded-[inherit] bg-surface-wrap backdrop-blur-[6px]'
           : 'gap-3',
         className,
       )}

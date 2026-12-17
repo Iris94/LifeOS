@@ -1,0 +1,35 @@
+/* Custom utilities (@utility): single-purpose classes that work with
+   variants like any built-in utility. */
+
+/* Chamfered corners for small elements (buttons, chips, active nav item,
+   NEURO chip). clip-path cuts box-shadow, so chamfered elements use only
+   the inset highlight, never an outer shadow. */
+@utility cut-sm {
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+
+/* Gradient surface tokens as background-image utilities
+   (canonical replacement for bg-(image:--surface-…)). */
+@utility bg-surface-wrap {
+  background-image: var(--surface-wrap);
+}
+@utility bg-surface-side {
+  background-image: var(--surface-side);
+}
+@utility bg-surface-card {
+  background-image: var(--surface-card);
+}
+@utility bg-surface-pop {
+  background-image: var(--surface-pop);
+}
+@utility bg-surface-add {
+  background-image: var(--surface-add);
+}
+@utility bg-surface-add-hover {
+  background-image: var(--surface-add-hover);
+}
+
+/* The themed app background gradient (chat overlay fullscreen layer). */
+@utility bg-app-gradient {
+  background-image: var(--bg);
+}

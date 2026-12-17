@@ -21,7 +21,7 @@ const MS_PER_CHAR = 33 // ~30 characters per second
 // HTML is never rendered (react-markdown default).
 const MARKDOWN_COMPONENTS = {
   strong: ({ children }: React.ComponentProps<'strong'>) => (
-    <strong className="font-semibold text-(--text)">{children}</strong>
+    <strong className="font-semibold text-text">{children}</strong>
   ),
   em: ({ children }: React.ComponentProps<'em'>) => <em>{children}</em>,
   a: ({ href, children }: React.ComponentProps<'a'>) => (
@@ -29,7 +29,7 @@ const MARKDOWN_COMPONENTS = {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="text-(--gold-text) transition-colors duration-150 hover:text-(--text) hover:underline hover:decoration-(--underline) hover:decoration-2 hover:underline-offset-[5px]"
+      className="text-gold-text transition-colors duration-150 hover:text-text hover:underline hover:decoration-underline hover:decoration-2 hover:underline-offset-[5px]"
     >
       {children}
     </a>
@@ -117,7 +117,7 @@ export function AgentSpeech({
           <p className="sr-only">{stripMarkdownMarkers(cleanMessage)}</p>
           <p
             aria-hidden="true"
-            className="cursor-pointer text-[15px] leading-[1.5] break-words text-(--text)"
+            className="cursor-pointer text-[15px] leading-[1.5] break-words text-text"
             onClick={finish}
             title="Show full message"
           >

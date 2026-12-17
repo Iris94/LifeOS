@@ -1,0 +1,38 @@
+/* Form fields and labels, styled once: every input, select and textarea
+   wears .field, its wrapping label .field-label. Underline field with no
+   box; the line turns into a 2px gold one on focus. Utilities can still
+   override (components layer). */
+@layer components {
+  .field {
+    @apply h-10 w-full min-w-0 rounded-none border-b border-edge bg-field px-3 text-sm leading-5 text-text outline-none transition-[border-color] duration-150;
+
+    @variant focus-visible {
+      @apply border-b-2 border-gold outline-none;
+    }
+    @variant disabled {
+      @apply cursor-not-allowed text-text-muted;
+    }
+
+    &[aria-invalid='true'] {
+      @apply border-gold-text;
+    }
+
+    /* An example, not a value: barely visible so it never reads as typed text. */
+    &::placeholder {
+      @apply text-placeholder opacity-100;
+    }
+  }
+
+  textarea.field {
+    @apply h-auto min-h-16 py-2 field-sizing-content;
+  }
+
+  .field-label {
+    @apply flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-text;
+  }
+
+  /* Section label inside cards and nav groups: Saira, tracked uppercase. */
+  .section-label {
+    @apply font-heading text-[12px] font-semibold tracking-[0.18em] text-text-muted uppercase;
+  }
+}

@@ -220,6 +220,22 @@ async def _current_entry(
     return entry
 
 
+def _period_label(entry: FoodEntry) -> str:
+    """Human period for Neuro's opening line, derived in code so the
+    wording never depends on the model guessing dates."""
+    today = date.today()
+    start, end = entry.eaten_from, entry.eaten_to
+    if start == end:
+        if end == today:
+            return "today"
+        if end == today - timedelta(days=1):
+            return "yesterday"
+        return str(end)
+    if end == today and (end - start).days == 2:
+        return "the last 3 days"
+    return f"{start} to {end}"
+
+
 async def _fail(
     session: AsyncSession, entry_id, started_at: datetime, message: str
 ) -> None:
@@ -309,6 +325,8 @@ async def run_food_analysis(entry_id, started_at: datetime) -> None:
                     "neuro",
                     {
                         "report": {
+                            "analyzed_by": agent.name,
+                            "period_label": _period_label(entry),
                             "summary": analysis.summary,
                             "estimate": analysis.estimate.model_dump(),
                             "observations": analysis.observations,

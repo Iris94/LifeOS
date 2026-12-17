@@ -86,6 +86,45 @@ describe('DataTable', () => {
     expect(screen.queryByText('hidden-one')).not.toBeInTheDocument()
   })
 
+  it('applies a column style to the cell on desktop and to the card block on phones', () => {
+    const styledColumns = [
+      helper.accessor('name', {
+        header: 'Name',
+        meta: {
+          mobile: 'title',
+          style: () => ({
+            backgroundImage:
+              'linear-gradient(90deg, rgba(78, 127, 184, 0.15), rgba(78, 127, 184, 0.04))',
+          }),
+        },
+      }),
+      helper.accessor('age', {
+        header: 'Age',
+        meta: {
+          mobile: 'value',
+          align: 'right',
+          style: () => ({
+            backgroundImage: 'linear-gradient(90deg, rgb(184, 145, 74), transparent)',
+          }),
+        },
+      }),
+    ]
+
+    stubMatchMedia(true)
+    const { rerender } = render(
+      <DataTable columns={styledColumns} data={PEOPLE} getRowId={(row) => row.id} />,
+    )
+    expect(screen.getByText('Ada').closest('td')?.getAttribute('style')).toContain(
+      'rgba(78, 127, 184, 0.15)',
+    )
+    expect(screen.getByText('36').closest('td')?.getAttribute('style')).toContain('184, 145, 74')
+
+    stubMatchMedia(false)
+    rerender(<DataTable columns={styledColumns} data={PEOPLE} getRowId={(row) => row.id} />)
+    expect(screen.getByText('Ada').getAttribute('style')).toContain('rgba(78, 127, 184, 0.15)')
+    expect(screen.getByText('36').getAttribute('style')).toContain('184, 145, 74')
+  })
+
   it('shows loading, error and empty states', () => {
     stubMatchMedia(true)
     const { rerender } = render(<DataTable columns={columns} data={[]} loading />)

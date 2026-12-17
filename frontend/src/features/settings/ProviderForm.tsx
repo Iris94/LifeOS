@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,8 +42,12 @@ interface ProviderFormProps {
   provider?: Provider
   /** Receives the connection test that runs right after a provider is saved. */
   onTested: (providerId: string, result: TestConnectionResult) => void
-  /** Editing only: called after the test, or when the user cancels. */
+  /** Called after the test (in a Modal), or when the user cancels. */
   onClose?: () => void
+  /** Reports unsaved changes so the enclosing Modal can guard its backdrop. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Reports saving/testing so the enclosing Modal can block closing. */
+  onPendingChange?: (pending: boolean) => void
 }
 
 /**
@@ -51,7 +55,13 @@ interface ProviderFormProps {
  * page surface for adding and inside a provider card for editing; Name and
  * Base URL share a row when the form itself is wide enough.
  */
-export function ProviderForm({ provider, onTested, onClose }: ProviderFormProps) {
+export function ProviderForm({
+  provider,
+  onTested,
+  onClose,
+  onDirtyChange,
+  onPendingChange,
+}: ProviderFormProps) {
   const createMutation = useCreateProviderMutation()
   const updateMutation = useUpdateProviderMutation()
   const testMutation = useTestProviderMutation()
@@ -66,6 +76,23 @@ export function ProviderForm({ provider, onTested, onClose }: ProviderFormProps)
       : EMPTY_FORM,
   )
   const [phase, setPhase] = useState<keyof typeof PHASE_LABEL | null>(null)
+
+  const initialSnapshot = JSON.stringify(
+    provider
+      ? {
+          name: provider.name,
+          base_url: provider.base_url,
+          api_key: '',
+          default_model: provider.default_model,
+        }
+      : EMPTY_FORM,
+  )
+  useEffect(() => {
+    onDirtyChange?.(JSON.stringify(form) !== initialSnapshot)
+  }, [form, initialSnapshot, onDirtyChange])
+  useEffect(() => {
+    onPendingChange?.(phase !== null)
+  }, [phase, onPendingChange])
 
   const saveError = provider ? updateMutation.error : createMutation.error
   // The stored key never comes back, so an empty one means "keep it".
@@ -131,14 +158,14 @@ export function ProviderForm({ provider, onTested, onClose }: ProviderFormProps)
             </label>
           ))}
 
-          <p className="text-xs text-(--text-muted) @md:col-span-2">
+          <p className="text-xs text-text-muted @md:col-span-2">
             {provider
               ? 'Leave the API key empty to keep the saved one.'
               : 'OpenAI-compatible. The key is encrypted and never shown again.'}
           </p>
 
           {saveError && (
-            <p role="alert" className="text-sm text-(--gold-text) @md:col-span-2">
+            <p role="alert" className="text-sm text-gold-text @md:col-span-2">
               Could not save the provider ({saveError.message}). Check the details and try again.
             </p>
           )}
@@ -147,7 +174,7 @@ export function ProviderForm({ provider, onTested, onClose }: ProviderFormProps)
             <Button type="submit" variant="primary" disabled={incomplete} className="flex-1">
               {provider ? 'Save' : 'Add provider'}
             </Button>
-            {provider && (
+            {onClose && (
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
@@ -156,7 +183,7 @@ export function ProviderForm({ provider, onTested, onClose }: ProviderFormProps)
         </fieldset>
       </form>
 
-      {phase && <CoreLoader label={PHASE_LABEL[phase]} className="-inset-2 rounded-[10px]" />}
+      {phase && <CoreLoader label={PHASE_LABEL[phase]} className="-inset-2 rounded-chat" />}
     </div>
   )
 }

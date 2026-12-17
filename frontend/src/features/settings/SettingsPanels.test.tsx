@@ -192,7 +192,7 @@ describe('AgentsPanel', () => {
 })
 
 describe('ProviderForm', () => {
-  it('saves a provider in place, then tests its connection', async () => {
+  it('saves a provider from the modal, then tests its connection', async () => {
     const user = userEvent.setup()
     const fetchMock = stubFetch([
       {
@@ -213,7 +213,9 @@ describe('ProviderForm', () => {
 
     renderWithClient(<SettingsPage />)
 
-    const form = within(screen.getByRole('form', { name: 'Add provider' }))
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add provider' }))
+    const form = within(dialog.getByRole('form', { name: 'Add provider' }))
     const submit = form.getByRole('button', { name: 'Add provider' })
     expect(submit).toBeDisabled()
 
@@ -228,8 +230,7 @@ describe('ProviderForm', () => {
     await user.click(submit)
 
     expect(await screen.findByText(/Connected in 57ms/)).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(form.getByLabelText('API key')).toHaveValue('')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     const posts = fetchCalls(fetchMock).filter((call) => call.method === 'POST')
     expect(posts.map((call) => call.url)).toEqual([
@@ -247,7 +248,7 @@ describe('ProviderForm', () => {
 })
 
 describe('editing a provider', () => {
-  it('edits in the card, keeps the stored key when it is left empty and tests again', async () => {
+  it('edits in the modal, keeps the stored key when it is left empty and tests again', async () => {
     const user = userEvent.setup()
     const fetchMock = stubFetch([
       {
@@ -330,7 +331,9 @@ describe('AgentForm', () => {
 
     renderWithClient(<SettingsPage />)
 
-    const form = within(screen.getByRole('form', { name: 'Add agent' }))
+    await user.click(screen.getByRole('button', { name: 'Add agent' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add agent' }))
+    const form = within(dialog.getByRole('form', { name: 'Add agent' }))
     await user.click(form.getByLabelText('Name'))
     await user.paste('Body Coach')
 
@@ -359,6 +362,8 @@ describe('AgentForm', () => {
         model_override: null,
       })
     })
-    expect(form.getByLabelText('Name')).toHaveValue('')
+    await waitFor(() =>
+      expect(screen.queryByRole('form', { name: 'Add agent' })).not.toBeInTheDocument(),
+    )
   })
 })

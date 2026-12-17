@@ -52,6 +52,27 @@ def test_log_workout_copies_template_and_stores_real_sets(client):
     assert body["exercises"][1]["sets"][0]["weight_kg"] == 9
 
 
+def test_log_snapshots_color_and_icon_from_the_template(client):
+    template = client.post(
+        "/api/body/workouts",
+        json={**TEMPLATE_PAYLOAD, "color_key": "blue", "icon_key": "zap"},
+    ).json()
+    log = client.post(
+        f"/api/body/workouts/{template['id']}/logs", json=LOG_PAYLOAD
+    ).json()
+    assert log["color_key"] == "blue"
+    assert log["icon_key"] == "zap"
+
+    # Recolouring the template afterwards does not rewrite history.
+    client.put(
+        f"/api/body/workouts/{template['id']}",
+        json={**TEMPLATE_PAYLOAD, "color_key": "red", "icon_key": "flame"},
+    )
+    listing = client.get("/api/body/workout-logs").json()
+    assert listing["items"][0]["color_key"] == "blue"
+    assert listing["items"][0]["icon_key"] == "zap"
+
+
 def test_changed_exercise_list_is_422(client):
     template = _make_template(client)
     swapped = {

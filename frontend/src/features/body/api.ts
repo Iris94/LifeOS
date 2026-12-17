@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client'
 import {
   exerciseSearchSchema,
@@ -31,7 +31,13 @@ export interface ExerciseSearchParams {
   offset?: number
 }
 
-export function useExercisesQuery({ environment, query, muscle, limit = 20, offset = 0 }: ExerciseSearchParams) {
+export function useExercisesQuery({
+  environment,
+  query,
+  muscle,
+  limit = 20,
+  offset = 0,
+}: ExerciseSearchParams) {
   const params = new URLSearchParams({
     environment,
     limit: String(limit),
@@ -84,16 +90,33 @@ export function useDeleteTemplateMutation() {
   })
 }
 
-export function useWorkoutLogsQuery(limit: number, offset: number) {
+export function useWorkoutLogsQuery(limit: number, offset: number, enabled = true) {
   return useQuery<PaginatedLogs>({
     queryKey: ['body-workout-logs', limit, offset],
     queryFn: ({ signal }) =>
+      apiGet(`/api/body/workout-logs?limit=${limit}&offset=${offset}`, paginatedLogsSchema, signal),
+    staleTime: 30_000,
+    enabled,
+  })
+}
+
+/** Phone history: pages of `limit` accumulate until the server runs out. */
+export function useWorkoutLogsInfiniteQuery(limit = 10, enabled = true) {
+  return useInfiniteQuery<PaginatedLogs, Error>({
+    queryKey: ['body-workout-logs', 'infinite', limit],
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
       apiGet(
-        `/api/body/workout-logs?limit=${limit}&offset=${offset}`,
+        `/api/body/workout-logs?limit=${limit}&offset=${pageParam}`,
         paginatedLogsSchema,
         signal,
       ),
+    getNextPageParam: (lastPage, allPages) => {
+      const fetched = allPages.reduce((count, page) => count + page.items.length, 0)
+      return fetched < lastPage.total ? fetched : undefined
+    },
     staleTime: 30_000,
+    enabled,
   })
 }
 
@@ -110,8 +133,7 @@ function useInvalidateAfterLog() {
 export function useCreateLogMutation(templateId: string | undefined) {
   const invalidate = useInvalidateAfterLog()
   return useMutation<WorkoutLog, Error, LogBody>({
-    mutationFn: (body) =>
-      apiPost(`/api/body/workouts/${templateId}/logs`, body, workoutLogSchema),
+    mutationFn: (body) => apiPost(`/api/body/workouts/${templateId}/logs`, body, workoutLogSchema),
     onSuccess: invalidate,
   })
 }
@@ -119,8 +141,7 @@ export function useCreateLogMutation(templateId: string | undefined) {
 export function useUpdateLogMutation() {
   const invalidate = useInvalidateAfterLog()
   return useMutation<WorkoutLog, Error, { id: string; body: LogBody }>({
-    mutationFn: ({ id, body }) =>
-      apiPut(`/api/body/workout-logs/${id}`, body, workoutLogSchema),
+    mutationFn: ({ id, body }) => apiPut(`/api/body/workout-logs/${id}`, body, workoutLogSchema),
     onSuccess: invalidate,
   })
 }
@@ -143,17 +164,39 @@ function useInvalidateFood() {
   }
 }
 
-export function useFoodEntriesQuery(limit: number, offset: number) {
+export function useFoodEntriesQuery(limit: number, offset: number, enabled = true) {
   return useQuery<PaginatedFood>({
     queryKey: ['body-food', limit, offset],
     queryFn: ({ signal }) =>
       apiGet(`/api/body/food?limit=${limit}&offset=${offset}`, paginatedFoodSchema, signal),
     staleTime: 30_000,
+    enabled,
     // A row that says "Analyzing…" updates by itself.
     refetchInterval: (query) =>
-      query.state.data?.items.some((entry) => entry.analysis_status === 'pending')
+      query.state.data?.items.some((entry) => entry.analysis_status === 'pending') ? 3000 : false,
+  })
+}
+
+/** Phone food history: pages of `limit` accumulate until the server runs out. */
+export function useFoodEntriesInfiniteQuery(limit = 10, enabled = true) {
+  return useInfiniteQuery<PaginatedFood, Error>({
+    queryKey: ['body-food', 'infinite', limit],
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
+      apiGet(`/api/body/food?limit=${limit}&offset=${pageParam}`, paginatedFoodSchema, signal),
+    getNextPageParam: (lastPage, allPages) => {
+      const fetched = allPages.reduce((count, page) => count + page.items.length, 0)
+      return fetched < lastPage.total ? fetched : undefined
+    },
+    staleTime: 30_000,
+    // A row that says "Analyzing…" updates by itself.
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.items.some((entry) => entry.analysis_status === 'pending'),
+      )
         ? 3000
         : false,
+    enabled,
   })
 }
 
@@ -164,8 +207,7 @@ export function useFoodEntryQuery(
 ) {
   return useQuery<FoodEntry>({
     queryKey: ['body-food-entry', entryId],
-    queryFn: ({ signal }) =>
-      apiGet(`/api/body/food/${entryId}`, foodEntrySchema, signal),
+    queryFn: ({ signal }) => apiGet(`/api/body/food/${entryId}`, foodEntrySchema, signal),
     enabled: enabled && entryId !== null,
     refetchInterval: refetchIntervalMs,
   })
@@ -189,13 +231,8 @@ export function useCreateFoodMutation() {
 
 export function useUpdateFoodMutation() {
   const invalidate = useInvalidateFood()
-  return useMutation<
-    FoodEntry,
-    Error,
-    { id: string; body: Partial<FoodBody> }
-  >({
-    mutationFn: ({ id, body }) =>
-      apiPatch(`/api/body/food/${id}`, body, foodEntrySchema),
+  return useMutation<FoodEntry, Error, { id: string; body: Partial<FoodBody> }>({
+    mutationFn: ({ id, body }) => apiPatch(`/api/body/food/${id}`, body, foodEntrySchema),
     onSuccess: (entry) => invalidate(entry.id),
   })
 }
@@ -208,11 +245,7 @@ export function useDeleteFoodMutation() {
   })
 }
 
-export function useProgressQuery(
-  metric: ProgressMetric,
-  weeks: number,
-  exerciseId?: string,
-) {
+export function useProgressQuery(metric: ProgressMetric, weeks: number, exerciseId?: string) {
   const params = new URLSearchParams({ metric, weeks: String(weeks) })
   if (exerciseId) params.set('exercise_id', exerciseId)
   return useQuery<Progress>({

@@ -29,7 +29,102 @@ TASK_CONTRACTS: dict[str, str] = {
     "neuro_food_comment": (
         "TASK CONTRACT: You receive a food-analysis report in the input. "
         "Write a short comment on it: at most three sentences, in the same "
-        "language as the report summary, plain text only (no JSON)."
+        "language as the report summary, plain text only (no JSON). Open by "
+        "naming who analysed the food and for which period, using the "
+        "`analyzed_by` and `period_label` fields (for example: 'Vanguard "
+        "analysed what you ate today:')."
+    ),
+    "body_review": (
+        "TASK CONTRACT: You receive computed facts about a period in the "
+        "input (`facts`), the domain document so far (`previous_document`, "
+        "may be empty) and the `cadence`. Reply with a single JSON object "
+        "and nothing else, shaped as: "
+        '{"section_md": string, "summary": string, '
+        '"current_state": string | null, "priority": integer 1-3, '
+        '"title": string}. '
+        "`section_md` is a concise markdown section analysing only the "
+        "supplied facts (name missing data instead of inventing it); "
+        "`summary` is one or two sentences for a report; `current_state` "
+        "is a short replacement summary for weekly/monthly reviews and "
+        "null for daily ones. Write in the language of the supplied notes "
+        "and food text, usually Bosnian or English."
+    ),
+    "body_proposal_review": (
+        "TASK CONTRACT: You receive computed training facts, trend signals, "
+        "the domain document and relevant workout templates in the input. "
+        "Reply with a single JSON object and nothing else, shaped as: "
+        '{"should_propose": boolean, "summary": string, '
+        '"priority": integer 1-3, "notify": boolean, '
+        '"questions": [string], "proposals": [{"kind": '
+        '"workout_create" | "workout_update" | "question", '
+        '"title": string, "rationale": string, '
+        '"template_id": string | null, "payload": object}]}. '
+        "For workout proposals, `payload` is a full template object: "
+        '{"name": string, "environment": "home" | "calisthenics" | "gym", '
+        '"color_key": string | null, "icon_key": string | null, '
+        '"is_timed": boolean, "duration_sec": int | null, '
+        '"exercises": [{"exercise_id": string, "mode": "reps" | "time", '
+        '"sets": int | null, "reps": int | null, '
+        '"duration_sec": int | null, "weight_kg": number | null}]}. '
+        "Use only exercise_ids from the supplied templates/facts. For a "
+        "question proposal, payload is {\"question\": string}. "
+        "`template_id` is required for workout_update and null otherwise. "
+        "Proposals are suggestions for the user to approve, never actions "
+        "you execute yourself. Keep the summary in the language of the "
+        "supplied notes, usually Bosnian or English."
+    ),
+    "finance_review": (
+        "TASK CONTRACT: You receive computed money facts about a period "
+        "in the input (`facts`), the finances document so far "
+        "(`previous_document`, may be empty) and the `cadence`. Reply "
+        "with a single JSON object and nothing else, shaped as: "
+        '{"section_md": string, "summary": string, '
+        '"current_state": string | null, "priority": integer 1-3, '
+        '"title": string}. '
+        "`section_md` is a concise markdown section analysing only the "
+        "supplied facts (name missing data instead of inventing it); "
+        "`summary` is one or two sentences for a report; `current_state` "
+        "is a short replacement summary for weekly/monthly reviews and "
+        "null for daily ones. Write in the language of the transaction "
+        "notes/descriptions, usually Bosnian or English."
+    ),
+    "finance_opinion": (
+        "TASK CONTRACT: You receive computed money facts, trend context "
+        "and the finances document in the input. Reply with a single "
+        "JSON object and nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, '
+        '"notify": boolean, "observations": [string]}. '
+        "Give a short opinion on spending and account state from the "
+        "supplied facts only. `notify` is true only when Neuro should "
+        "surface this to the user (a notable warning or milestone). "
+        "Do not propose actions, categories or subscriptions in this "
+        "phase; observations and summary only."
+    ),
+    "neuro_daily_briefing": (
+        "TASK CONTRACT: You receive unread domain reports and pending "
+        "proposals in the input. Write today's briefing as plain text "
+        "bullets (no JSON, no markdown headings): pending proposals first, "
+        "then the most important warnings or congratulations, at most ten "
+        "sentences in total, in English. Name the proposing agent and "
+        "domain for each item, and keep your personality (TARS-like dry "
+        "wit is fine for routine items; drop all humour for urgent or "
+        "serious ones). Do not invent anything that is not in the input."
+    ),
+    "neuro_memory_compress": (
+        "TASK CONTRACT: You receive the current memory document and the "
+        "next batch of chat messages. Reply with a single JSON object and "
+        "nothing else, shaped as: "
+        '{"memory_md": string, "notes": [{"kind": '
+        '"fact" | "preference" | "date" | "commitment" | "decision" | '
+        '"open_loop", "content": string, '
+        '"expires_at": "YYYY-MM-DD" | null, "confidence": integer 1-100}]}. '
+        "`memory_md` is the full updated memory document in markdown: keep "
+        "durable facts, preferences, decisions and open loops under clear "
+        "headings; drop small talk and anything superseded; stay under "
+        "roughly 1200 words, in the language of the existing document. "
+        "`notes` lists only NEW durable specifics worth recalling later "
+        "(important dates with expiry, commitments, firm preferences) — "
+        "never repeat notes already in the document."
     ),
 }
 

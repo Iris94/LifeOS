@@ -12,6 +12,8 @@ interface ChatComposerProps {
   placeholder?: string
   suggestions?: string[]
   onSend: (text: string) => void | Promise<void>
+  /** Fired when the input gains focus (opens the chat overlay in the shell). */
+  onFocus?: () => void
   onVoice?: () => void
   disabled?: boolean
   isSending?: boolean
@@ -26,6 +28,7 @@ export function ChatComposer({
   placeholder,
   suggestions,
   onSend,
+  onFocus,
   onVoice,
   disabled = false,
   isSending = false,
@@ -109,12 +112,13 @@ export function ChatComposer({
             onKeyDown={handleKeyDown}
             placeholder={placeholder ?? `Talk to ${agentName}…`}
             disabled={disabled || isSending}
+            onFocus={onFocus}
             autoFocus={autoFocus}
             rows={1}
             spellCheck={false}
             autoCorrect="off"
             aria-label={`Message to ${agentName}`}
-            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-(--gold) lg:not-focus:placeholder:text-(--text-muted)"
+            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-gold lg:not-focus:placeholder:text-text-muted"
           />
           {onVoice && (
             <Button
@@ -136,7 +140,7 @@ export function ChatComposer({
             aria-label="Send message"
             className="h-11 w-[46px] shrink-0"
           >
-            <TriangleMark size={14} className="text-(--on-gold)" />
+            <TriangleMark size={14} className="text-on-gold" />
           </Button>
         </GlassPanel>
       </form>

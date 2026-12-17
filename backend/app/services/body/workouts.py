@@ -88,6 +88,8 @@ async def create_template(
     template = WorkoutTemplate(
         name=payload.name,
         environment=payload.environment,
+        color_key=payload.color_key,
+        icon_key=payload.icon_key,
         is_timed=payload.is_timed,
         duration_sec=payload.duration_sec if payload.is_timed else None,
         exercises=_planned_exercises(payload),
@@ -105,6 +107,8 @@ async def update_template(
     template = await get_template(session, template_id)
     template.name = payload.name
     template.environment = payload.environment
+    template.color_key = payload.color_key
+    template.icon_key = payload.icon_key
     template.is_timed = payload.is_timed
     template.duration_sec = payload.duration_sec if payload.is_timed else None
     template.exercises = _planned_exercises(payload)
@@ -212,6 +216,8 @@ async def log_workout(
         template_id=template.id,
         workout_name=template.name,
         environment=template.environment,
+        color_key=template.color_key,
+        icon_key=template.icon_key,
         is_timed=template.is_timed,
         performed_on=payload.performed_on,
         duration_sec=payload.duration_sec,

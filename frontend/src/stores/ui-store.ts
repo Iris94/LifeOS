@@ -28,9 +28,22 @@ const safeStorage: StateStorage = {
   },
 }
 
+export interface ChatThreadMessage {
+  id: string
+  role: 'user' | 'neuro'
+  text: string
+  at: number
+}
+
 interface UiState {
   phaseOverride: DayPhase | null
   mobileNavOpen: boolean
+  /** Fullscreen chat overlay open (session only, never persisted). */
+  chatOpen: boolean
+  /** Session chat thread (session only; durable memory lives in the DB). */
+  chatMessages: ChatThreadMessage[]
+  /** Footer-chat request in flight (kept separate from event pending). */
+  chatPending: boolean
   /** Latest Neuro chat reply shown in the header (not persisted). */
   agentMessage: string | null
   agentMessageAt: number | null
@@ -42,6 +55,9 @@ interface UiState {
   watchedFoodId: string | null
   setPhaseOverride: (phase: DayPhase | null) => void
   setMobileNavOpen: (open: boolean) => void
+  setChatOpen: (open: boolean) => void
+  setChatPending: (pending: boolean) => void
+  appendChatMessage: (role: ChatThreadMessage['role'], text: string) => void
   beginAgentReply: (label?: string) => void
   setAgentMessage: (message: string | null) => void
   setWatchedFoodId: (id: string | null) => void
@@ -52,6 +68,9 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       phaseOverride: null,
       mobileNavOpen: false,
+      chatOpen: false,
+      chatMessages: [],
+      chatPending: false,
       agentMessage: null,
       agentMessageAt: null,
       agentPendingAt: null,
@@ -59,6 +78,20 @@ export const useUiStore = create<UiState>()(
       watchedFoodId: null,
       setPhaseOverride: (phase) => set({ phaseOverride: phase }),
       setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
+      setChatOpen: (open) => set({ chatOpen: open }),
+      setChatPending: (pending) => set({ chatPending: pending }),
+      appendChatMessage: (role, text) =>
+        set((state) => ({
+          chatMessages: [
+            ...state.chatMessages,
+            {
+              id: `${Date.now()}-${role}-${state.chatMessages.length}`,
+              role,
+              text,
+              at: Date.now(),
+            },
+          ].slice(-50),
+        })),
       beginAgentReply: (label?: string) =>
         set({ agentPendingAt: Date.now(), agentPendingLabel: label ?? null }),
       setAgentMessage: (message) =>

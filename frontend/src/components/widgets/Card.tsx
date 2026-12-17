@@ -30,7 +30,7 @@ export function Card({ title, badge, lines, footer, busyLabel, className, childr
       className={cn('relative flex h-full flex-col gap-3', className)}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className="font-heading min-w-0 truncate text-base font-semibold tracking-[0.02em] text-(--text)">
+        <p className="font-heading min-w-0 truncate text-base font-semibold tracking-[0.02em] text-text">
           {title}
         </p>
         {badge}
@@ -39,7 +39,7 @@ export function Card({ title, badge, lines, footer, busyLabel, className, childr
       {lines?.map((line, index) => (
         <p
           key={index}
-          className="truncate font-mono text-[11px] text-(--text-muted)"
+          className="truncate font-mono text-[11px] text-text-muted"
           title={line}
         >
           {line}

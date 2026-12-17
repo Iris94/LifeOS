@@ -244,14 +244,14 @@ export function WorkoutLogger({
         {exercises.map((exercise, exerciseIndex) => (
           <div
             key={`${exercise.exercise_id}-${exerciseIndex}`}
-            className="rounded-[10px] border border-(--edge) p-3"
+            className="rounded-chat border border-edge p-3"
           >
             <div className="mb-2 flex items-center gap-2">
-              <p className="min-w-0 truncate text-sm font-semibold text-(--text)">
+              <p className="min-w-0 truncate text-sm font-semibold text-text">
                 {exercise.name}
               </p>
               {!timed && isSkipped(exercise) && (
-                <span className="shrink-0 font-mono text-[11px] text-(--gold-text)">
+                <span className="shrink-0 font-mono text-[11px] text-gold-text">
                   skipped
                 </span>
               )}
@@ -261,7 +261,7 @@ export function WorkoutLogger({
               <div className="flex flex-col gap-2">
                 {exercise.sets.map((set, setIndex) => (
                   <div key={setIndex} className="flex items-end gap-2">
-                    <span className="pb-2.5 font-mono text-[11px] text-(--text-muted)">
+                    <span className="pb-2.5 font-mono text-[11px] text-text-muted">
                       {setIndex + 1}
                     </span>
                     {exercise.mode === 'reps' ? (
@@ -368,17 +368,17 @@ export function WorkoutLogger({
             placeholder="How it went…"
           />
         </label>
-        <p className="-mt-2 text-right text-xs text-(--text-muted)">
+        <p className="-mt-2 text-right text-xs text-text-muted">
           {notes.length.toLocaleString()} / 2,000
         </p>
 
         {saveError && (
-          <p role="alert" className="text-sm text-(--gold-text)">
+          <p role="alert" className="text-sm text-gold-text">
             Could not save the workout ({saveError.message}). Your entries stay as typed.
           </p>
         )}
         {deleteMutation.isError && (
-          <p role="alert" className="text-sm text-(--gold-text)">
+          <p role="alert" className="text-sm text-gold-text">
             Could not delete the log ({deleteMutation.error.message}).
           </p>
         )}
@@ -387,7 +387,7 @@ export function WorkoutLogger({
           <div>
             <ConfirmButton
               variant="ghost"
-              className="text-(--gold-text)"
+              className="text-gold-text"
               confirmLabel="Delete this workout log?"
               disabled={pending}
               onConfirm={() => {

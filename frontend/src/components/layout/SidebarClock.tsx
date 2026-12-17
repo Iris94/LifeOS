@@ -45,11 +45,11 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
       <Tooltip delayDuration={0}>
         <TooltipTrigger asChild>
           <div className="flex flex-col items-center gap-1">
-            <Clock className="size-4 text-(--gold-text)" aria-hidden="true" />
+            <Clock className="size-4 text-gold-text" aria-hidden="true" />
             <time
               dateTime={now.toISOString()}
               aria-label={fullLabel}
-              className="text-center font-heading text-[13px] leading-tight font-semibold text-(--text) tabular-nums"
+              className="text-center font-heading text-[13px] leading-tight font-semibold text-text tabular-nums"
             >
               <span className="block">{hours}</span>
               <span className="block">{minutes}</span>
@@ -66,12 +66,12 @@ export function SidebarClock({ collapsed = false }: SidebarClockProps) {
       <time
         dateTime={now.toISOString()}
         aria-label={fullLabel}
-        className="block font-heading text-[18px] leading-tight font-semibold text-(--text) tabular-nums min-[150rem]:text-[22px]"
+        className="block font-heading text-[18px] leading-tight font-semibold text-text tabular-nums min-[150rem]:text-[22px]"
       >
         {time}
       </time>
       {/* The long date only fits the sidebar at its full width. */}
-      <p className="text-xs leading-snug text-(--text-muted)">
+      <p className="text-xs leading-snug text-text-muted">
         <span className="min-[150rem]:hidden">{formatShortDate(now)}</span>
         <span className="hidden min-[150rem]:inline">{formatLongDate(now)}</span>
       </p>

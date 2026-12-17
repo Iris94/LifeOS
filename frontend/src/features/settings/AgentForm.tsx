@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,8 +14,12 @@ interface AgentFormProps {
   agent?: Agent
   providers: Provider[]
   domains: DomainOption[]
-  /** Editing only: called after a successful save, or on Cancel. */
+  /** Called after a successful save (in a Modal), or on Cancel. */
   onClose?: () => void
+  /** Reports unsaved changes so the enclosing Modal can guard its backdrop. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Reports saving so the enclosing Modal can block closing. */
+  onPendingChange?: (pending: boolean) => void
 }
 
 function isNeuro(agent: Agent): boolean {
@@ -28,7 +32,14 @@ function isNeuro(agent: Agent): boolean {
  * no domain and keeps its instructions in the spec file, so its form only
  * carries name, provider and model.
  */
-export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps) {
+export function AgentForm({
+  agent,
+  providers,
+  domains,
+  onClose,
+  onDirtyChange,
+  onPendingChange,
+}: AgentFormProps) {
   const createMutation = useCreateAgentMutation()
   const updateMutation = useUpdateAgentMutation()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -43,6 +54,20 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
   const neuro = agent !== undefined && isNeuro(agent)
   const domain = form.domain || domains[0]?.key || ''
   const pending = createMutation.isPending || updateMutation.isPending
+
+  const initialSnapshot = JSON.stringify({
+    name: agent?.name ?? '',
+    domain: agent?.domain ?? '',
+    provider_id: agent?.provider_id ?? '',
+    model_override: agent?.model_override ?? '',
+    instructions: agent?.instructions ?? '',
+  })
+  useEffect(() => {
+    onDirtyChange?.(JSON.stringify(form) !== initialSnapshot)
+  }, [form, initialSnapshot, onDirtyChange])
+  useEffect(() => {
+    onPendingChange?.(pending)
+  }, [pending, onPendingChange])
   const saveError = agent ? updateMutation.error : createMutation.error
   const incomplete = neuro
     ? !form.name.trim()
@@ -89,13 +114,17 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
           provider_id: form.provider_id || null,
           model_override: form.model_override.trim() || null,
         })
-        setForm({
-          name: '',
-          domain: '',
-          provider_id: '',
-          model_override: '',
-          instructions: '',
-        })
+        if (onClose) {
+          onClose()
+        } else {
+          setForm({
+            name: '',
+            domain: '',
+            provider_id: '',
+            model_override: '',
+            instructions: '',
+          })
+        }
       }
     } catch {
       // saveError renders the message; the typed values stay.
@@ -157,9 +186,7 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
             <Input
               value={form.model_override}
               onChange={(event) => setForm({ ...form, model_override: event.target.value })}
-              placeholder={
-                providers.find((p) => p.id === form.provider_id)?.default_model ?? ''
-              }
+              placeholder={providers.find((p) => p.id === form.provider_id)?.default_model ?? ''}
               autoComplete="off"
             />
           </label>
@@ -170,9 +197,7 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
                 Instructions
                 <Textarea
                   value={form.instructions}
-                  onChange={(event) =>
-                    setForm({ ...form, instructions: event.target.value })
-                  }
+                  onChange={(event) => setForm({ ...form, instructions: event.target.value })}
                   placeholder="You are a body coach. You write about training, recovery and food…"
                   className="min-h-44"
                   spellCheck={false}
@@ -180,11 +205,11 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
               </label>
 
               <div className="flex flex-wrap items-center justify-between gap-3 @md:col-span-2">
-                <p className="text-xs text-(--text-muted)">
+                <p className="text-xs text-text-muted">
                   1–2 pages work best. Sent with every call.
                 </p>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-(--text-muted)">
+                  <span className="text-xs text-text-muted">
                     {form.instructions.length.toLocaleString()} /{' '}
                     {MAX_INSTRUCTIONS.toLocaleString()}
                   </span>
@@ -210,7 +235,7 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
           )}
 
           {saveError && (
-            <p role="alert" className="text-sm text-(--gold-text) @md:col-span-2">
+            <p role="alert" className="text-sm text-gold-text @md:col-span-2">
               Could not save the agent ({saveError.message}). Check the details and try again.
             </p>
           )}
@@ -219,7 +244,7 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
             <Button type="submit" variant="primary" disabled={incomplete} className="flex-1">
               {agent ? 'Save' : 'Add agent'}
             </Button>
-            {agent && (
+            {onClose && (
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
@@ -228,7 +253,7 @@ export function AgentForm({ agent, providers, domains, onClose }: AgentFormProps
         </fieldset>
       </form>
 
-      {pending && <CoreLoader label="Saving agent" className="-inset-2 rounded-[10px]" />}
+      {pending && <CoreLoader label="Saving agent" className="-inset-2 rounded-chat" />}
     </div>
   )
 }

@@ -1,0 +1,134 @@
+/* Buttons (Graphite & Gold): component classes built with @apply.
+   Solid state tokens only (no translucent gold, no brightness filters,
+   no opacity tricks). Primary is solid gold with the chamfered cut-sm
+   corners; secondary is solid --btn-2, the opposite of the theme
+   (charcoal by day, platinum at night); chip/icon are quiet surfaces
+   with the inset highlight line. Living in the components layer means
+   utility classes on the element (via the className prop) override these.
+   Focus uses the global :focus-visible outline from the base layer. */
+@layer components {
+  .btn {
+    @apply inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-sm whitespace-nowrap transition-colors duration-150 select-none disabled:cursor-not-allowed;
+    @apply active:not-aria-[haspopup]:translate-y-px;
+
+    & svg {
+      @apply pointer-events-none shrink-0;
+    }
+    & svg:not([class*='size-']) {
+      @apply size-4;
+    }
+  }
+
+  .btn-default,
+  .btn-primary {
+    @apply cut-sm bg-gold font-semibold text-on-gold shadow-highlight;
+    @variant hover {
+      @apply bg-gold-hover;
+    }
+    @variant disabled {
+      @apply bg-secondary text-text-muted shadow-none;
+    }
+  }
+
+  .btn-glass,
+  .btn-outline,
+  .btn-secondary {
+    @apply cut-sm bg-btn-2 font-medium text-on-btn-2;
+    @variant hover {
+      @apply bg-btn-2-hover;
+    }
+    @variant aria-expanded {
+      @apply bg-btn-2-hover;
+    }
+    @variant disabled {
+      @apply bg-btn-2-off text-on-btn-2-off;
+    }
+  }
+
+  .btn-ghost {
+    @apply bg-transparent font-medium text-text;
+    @variant hover {
+      @apply bg-secondary-hover;
+    }
+    @variant disabled {
+      @apply text-text-muted;
+    }
+  }
+
+  .btn-chip {
+    @apply cut-sm bg-secondary text-[13px] font-medium text-text shadow-highlight;
+    @variant hover {
+      @apply bg-secondary-hover;
+    }
+    @variant disabled {
+      @apply text-text-muted;
+    }
+  }
+
+  .btn-icon {
+    @apply cut-sm bg-secondary text-text-muted shadow-highlight;
+    @variant hover {
+      @apply bg-secondary-hover text-text;
+    }
+    @variant disabled {
+      @apply text-text-muted;
+    }
+  }
+
+  .btn-destructive {
+    @apply cut-sm bg-secondary font-medium text-gold-text shadow-highlight;
+    @variant hover {
+      @apply bg-secondary-hover;
+    }
+    @variant disabled {
+      @apply text-text-muted;
+    }
+  }
+
+  .btn-link {
+    @apply text-text underline-offset-[5px];
+    @variant hover {
+      @apply underline decoration-underline decoration-2;
+    }
+  }
+
+  /* Sizes. inline-end/inline-start padding comes from a data-icon child. */
+  .btn-sm {
+    @apply h-11 min-h-11 gap-1.5 px-4;
+    &:has(> [data-icon='inline-end']) {
+      @apply pr-3;
+    }
+    &:has(> [data-icon='inline-start']) {
+      @apply pl-3;
+    }
+  }
+
+  .btn-md,
+  .btn-size-default {
+    @apply h-11 min-h-11 gap-1.5 px-5;
+    &:has(> [data-icon='inline-end']) {
+      @apply pr-4;
+    }
+    &:has(> [data-icon='inline-start']) {
+      @apply pl-4;
+    }
+  }
+
+  .btn-lg {
+    @apply h-12 min-h-12 gap-2 px-6 text-base;
+    &:has(> [data-icon='inline-end']) {
+      @apply pr-5;
+    }
+    &:has(> [data-icon='inline-start']) {
+      @apply pl-5;
+    }
+  }
+
+  .btn-chip-size {
+    @apply h-9 min-h-9 gap-1.5 px-3.5 text-[13px];
+  }
+
+  .btn-icon-size {
+    @apply size-11 min-h-11;
+  }
+}

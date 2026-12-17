@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     fernet_key: str = ""
     owner_user_id: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # In-app scheduler (off by default locally; enable on the dedicated
+    # scheduler process — see docs/ARCHITECTURE.md deploy section).
+    scheduler_enabled: bool = False
+    scheduler_interval_seconds: int = 60
+    sms_webhook_key: str = ""
 
     @field_validator("database_url", mode="before")
     @classmethod

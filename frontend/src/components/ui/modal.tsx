@@ -16,6 +16,12 @@ interface ModalProps {
   /** While set, the modal is saving: it cannot be closed by anything and
    * shows the CoreLoader overlay with this label. */
   busyLabel?: string
+  /** Blocks closing without the modal's own loader (the content shows its
+   * loader, e.g. the Settings forms' Saving/Establishing phases). */
+  busy?: boolean
+  /** `wide`: 75% of the screen (max 1920px) at a fixed 80dvh height with
+   * the body scrolling — workout editor, proposal details. */
+  size?: 'default' | 'wide'
   /** Unsaved changes exist: a click on the backdrop does not close the
    * modal (Escape and the X button still do). */
   dirty?: boolean
@@ -24,9 +30,10 @@ interface ModalProps {
 
 /**
  * The one modal (BODY_SPEC 6.4): Radix Dialog over the --overlay backdrop,
- * surface GlassPanel `pop`. Centred and at most 40rem wide / 85% of the
- * height on desktop, with the title and footer pinned and the body
- * scrolling; full-screen below sm. Focus returns to the element that
+ * surface GlassPanel `pop`. Centred; `default` is min(75vw, 60rem) wide
+ * and grows with content to 85dvh, `wide` is min(75vw, 1920px) at a fixed
+ * min(80dvh, 72rem) height. Title and footer are pinned and the body
+ * scrolls; full-screen below sm. Focus returns to the element that
  * opened it.
  */
 export function Modal({
@@ -37,9 +44,11 @@ export function Modal({
   footer,
   busyLabel,
   dirty = false,
+  busy: busyProp = false,
+  size = 'default',
   children,
 }: ModalProps) {
-  const busy = busyLabel !== undefined
+  const busy = busyProp || busyLabel !== undefined
   // Focus returns to the element that opened the modal (usually the card).
   const openerRef = useRef<Element | null>(null)
 
@@ -55,13 +64,16 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay
           data-slot="modal-overlay"
-          className="fixed inset-0 z-50 bg-(--overlay) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+          className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 bg-overlay fixed inset-0 z-50"
         />
         <Dialog.Content
           data-slot="modal-content"
           aria-describedby={undefined}
           className={cn(
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(40rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+            'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col',
+            size === 'wide'
+              ? 'h-[min(80dvh,72rem)] w-[min(75vw,120rem)]'
+              : 'max-h-[85dvh] w-[min(75vw,60rem)]',
             'max-sm:top-0 max-sm:left-0 max-sm:h-full max-sm:max-h-full max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0',
           )}
           onEscapeKeyDown={(event) => {
@@ -88,11 +100,11 @@ export function Modal({
           >
             <div className="flex items-start justify-between gap-3 px-5 pt-5">
               <div className="min-w-0">
-                <Dialog.Title className="font-heading text-lg font-semibold text-(--text)">
+                <Dialog.Title className="font-heading text-text text-lg font-semibold">
                   {title}
                 </Dialog.Title>
                 {description && (
-                  <Dialog.Description className="mt-1 text-sm text-(--text-muted)">
+                  <Dialog.Description className="text-text-muted mt-1 text-sm">
                     {description}
                   </Dialog.Description>
                 )}
@@ -113,9 +125,7 @@ export function Modal({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
-            {footer && (
-              <div className="border-t border-(--edge) px-5 py-4">{footer}</div>
-            )}
+            {footer && <div className="border-edge border-t px-5 py-4">{footer}</div>}
 
             {busyLabel && <CoreLoader label={busyLabel} />}
           </GlassPanel>

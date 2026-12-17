@@ -25,6 +25,10 @@ class WorkoutTemplate(Base):
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Personalisation keys (validated by the API literals and a CHECK):
+    # the card gradient tint and the icon shown next to the title.
+    color_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    icon_key: Mapped[str | None] = mapped_column(String(30), nullable=True)
     is_timed: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )

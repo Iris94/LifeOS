@@ -95,7 +95,7 @@ export function AgentInfoLink({
         disabled={!hasContent}
         aria-expanded={open}
         aria-label={open ? 'Hide Neuro message' : 'Show Neuro message'}
-        className="block rounded-full transition-[--accent,--text-muted,filter] duration-200 [--text-muted:var(--core-ring)] enabled:hover:[--accent:var(--gold-hover)] enabled:hover:[--text-muted:var(--text)] enabled:hover:drop-shadow-[0_0_10px_var(--gold)] disabled:cursor-default motion-reduce:transition-none"
+        className="block rounded-full transition-[--accent,--text-muted,filter] duration-200 [--text-muted:var(--core-ring)] enabled:hover:[--accent:var(--gold-hover)] enabled:hover:[--text-muted:var(--text)] enabled:hover:drop-shadow-glow disabled:cursor-default motion-reduce:transition-none"
       >
         <AgentAvatar state={speaking ? 'speaking' : pending ? 'thinking' : state} className={avatarClassName} />
       </button>
@@ -111,15 +111,15 @@ export function AgentInfoLink({
           className="absolute top-3 right-full mr-3 w-[30rem] animate-in px-4 py-3 duration-200 fade-in slide-in-from-right-2 motion-reduce:animate-none"
         >
           <div className="flex items-center gap-2.5">
-            <span className="cut-sm bg-(--gold) px-2.5 py-[3px] font-heading text-[11px] font-semibold tracking-[0.22em] text-(--on-gold)">
+            <span className="cut-sm bg-gold px-2.5 py-[3px] font-heading text-[11px] font-semibold tracking-[0.22em] text-on-gold">
               NEURO
             </span>
-            {timeLabel && <span className="text-xs text-(--text-muted)">{timeLabel}</span>}
+            {timeLabel && <span className="text-xs text-text-muted">{timeLabel}</span>}
             <button
               type="button"
               onClick={close}
               aria-label="Close Neuro message"
-              className="-my-1 -mr-1.5 ml-auto flex size-7 items-center justify-center rounded-md text-(--text-muted) transition-colors duration-150 hover:bg-(--secondary-hover) hover:text-(--text)"
+              className="-my-1 -mr-1.5 ml-auto flex size-7 items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-secondary-hover hover:text-text"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -130,7 +130,7 @@ export function AgentInfoLink({
           ) : (
             <>
               <div
-                className={cn('mt-2', expanded ? 'max-h-[60dvh] overflow-y-auto' : 'line-clamp-3')}
+                className={cn('mt-2', expanded ? 'max-h-[40dvh] overflow-y-auto' : 'line-clamp-3')}
               >
                 <AgentSpeech
                   title={title}
@@ -146,7 +146,7 @@ export function AgentInfoLink({
                   type="button"
                   onClick={() => setExpanded((value) => !value)}
                   aria-expanded={expanded}
-                  className="mt-1.5 text-sm text-(--gold-text) transition-colors duration-150 hover:text-(--text) hover:underline hover:decoration-(--underline) hover:decoration-2 hover:underline-offset-[5px]"
+                  className="mt-1.5 text-sm text-gold-text transition-colors duration-150 hover:text-text hover:underline hover:decoration-underline hover:decoration-2 hover:underline-offset-[5px]"
                 >
                   {expanded ? 'Show less' : isBriefing ? 'Open briefing →' : 'Show all'}
                 </button>

@@ -65,4 +65,46 @@ describe('WorkoutEditor', () => {
     expect(await screen.findByLabelText('Sets')).toHaveValue(3)
     expect(screen.getByLabelText('Reps')).toHaveValue(10)
   })
+
+  it('sends the picked color and icon with the template', async () => {
+    const user = userEvent.setup()
+    let postedBody: { color_key?: string | null; icon_key?: string | null } | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/api/body/exercises')) {
+          return jsonResponse({ items: [PUSHUP_ITEM], total: 1, muscles: ['chest'] })
+        }
+        if (url.includes('/api/body/workouts') && (init?.method ?? 'GET') === 'POST') {
+          postedBody = init?.body ? JSON.parse(String(init.body)) : undefined
+          return jsonResponse({
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Upper body',
+            environment: 'home',
+            color_key: 'blue',
+            icon_key: 'flame',
+            is_timed: false,
+            duration_sec: null,
+            exercises: [],
+            created_by: 'user',
+            created_at: '2026-12-16T00:00:00Z',
+            updated_at: '2026-12-16T00:00:00Z',
+            last_performed_on: null,
+          })
+        }
+        return jsonResponse({ detail: 'not mocked' })
+      }),
+    )
+    renderEditor()
+
+    await user.type(screen.getByLabelText('Name'), 'Upper body')
+    await user.click(await screen.findByRole('button', { name: /Pushups/ }))
+    await user.click(screen.getByRole('button', { name: 'Blue' }))
+    await user.click(screen.getByRole('button', { name: 'Flame' }))
+    await user.click(screen.getByRole('button', { name: 'Add workout' }))
+
+    await waitFor(() => expect(postedBody?.color_key).toBe('blue'))
+    expect(postedBody?.icon_key).toBe('flame')
+  })
 })

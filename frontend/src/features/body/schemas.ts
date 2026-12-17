@@ -8,6 +8,35 @@ export const ENVIRONMENT_LABELS = {
 
 export type WorkoutEnvironment = keyof typeof ENVIRONMENT_LABELS
 
+// Personalisation keys picked in the workout editor (same lists as the
+// backend literals and the 0003 migration CHECKs).
+export const workoutColorSchema = z.enum([
+  'gold',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'rose',
+  'slate',
+])
+export type WorkoutColor = z.infer<typeof workoutColorSchema>
+
+export const workoutIconSchema = z.enum([
+  'dumbbell',
+  'flame',
+  'timer',
+  'pulse',
+  'footprints',
+  'bike',
+  'zap',
+  'target',
+  'mountain',
+])
+export type WorkoutIcon = z.infer<typeof workoutIconSchema>
+
 export const exerciseModeSchema = z.enum(['reps', 'time'])
 export type ExerciseMode = z.infer<typeof exerciseModeSchema>
 
@@ -44,6 +73,8 @@ export const templateSchema = z.object({
   id: z.string(),
   name: z.string(),
   environment: z.enum(['home', 'calisthenics', 'gym']),
+  color_key: workoutColorSchema.nullable().default(null),
+  icon_key: workoutIconSchema.nullable().default(null),
   is_timed: z.boolean(),
   duration_sec: z.number().nullable(),
   exercises: z.array(plannedExerciseSchema),
@@ -62,6 +93,8 @@ export type PlannedExerciseInput = Omit<PlannedExercise, 'name'>
 export interface TemplateBody {
   name: string
   environment: WorkoutEnvironment
+  color_key: WorkoutColor | null
+  icon_key: WorkoutIcon | null
   is_timed: boolean
   duration_sec: number | null
   exercises: PlannedExerciseInput[]
@@ -89,6 +122,8 @@ export const workoutLogSchema = z.object({
   template_id: z.string().nullable(),
   workout_name: z.string(),
   environment: z.enum(['home', 'calisthenics', 'gym']),
+  color_key: workoutColorSchema.nullable().default(null),
+  icon_key: workoutIconSchema.nullable().default(null),
   is_timed: z.boolean(),
   performed_on: z.string(),
   duration_sec: z.number().nullable(),

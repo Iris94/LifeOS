@@ -33,10 +33,10 @@ export function MobileNav({ groups }: MobileNavProps) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="left"
-          className="w-70 border-(--edge) bg-origin-border bg-(image:--surface-pop) text-(--text) shadow-[var(--highlight),var(--shadow-pop)]"
+          className="w-70 border-edge bg-origin-border bg-surface-pop text-text shadow-raised-pop"
         >
           <SheetHeader>
-            <SheetTitle className="text-left font-heading text-[17px] font-semibold tracking-[0.24em] text-(--text) uppercase">
+            <SheetTitle className="text-left font-heading text-[17px] font-semibold tracking-[0.24em] text-text uppercase">
               Life OS
             </SheetTitle>
           </SheetHeader>
@@ -52,7 +52,7 @@ export function MobileNav({ groups }: MobileNavProps) {
             ))}
 
             <div>
-              <Separator className="mx-1 mb-3 bg-(--edge)" />
+              <Separator className="mx-1 mb-3 bg-edge" />
               <div className="flex items-center justify-between gap-2 px-1">
                 <SettingsLink onClick={close} />
                 <SidebarClock />

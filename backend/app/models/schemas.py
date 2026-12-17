@@ -158,6 +158,8 @@ class DomainResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    # Deprecated: chat context is topical (memory + domain documents),
+    # not route-based. Accepted and ignored so older clients keep working.
     current_route: str = Field(default="", max_length=500)
 
     @field_validator("message", mode="before")
@@ -189,6 +191,16 @@ class AgentRunResponse(BaseModel):
 
 WorkoutEnvironment = Literal["home", "calisthenics", "gym"]
 ExerciseMode = Literal["reps", "time"]
+# Personalisation keys picked in the workout editor; the same lists live in
+# the 0003 migration CHECKs and in the frontend appearance map.
+WorkoutColor = Literal[
+    "gold", "red", "orange", "yellow", "green",
+    "teal", "blue", "violet", "rose", "slate",
+]
+WorkoutIcon = Literal[
+    "dumbbell", "flame", "timer", "pulse", "footprints",
+    "bike", "zap", "target", "mountain",
+]
 
 
 class ExerciseSearchItem(BaseModel):
@@ -228,6 +240,8 @@ class PlannedExerciseOut(BaseModel):
 class WorkoutTemplateInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     environment: WorkoutEnvironment
+    color_key: WorkoutColor | None = None
+    icon_key: WorkoutIcon | None = None
     is_timed: bool = False
     duration_sec: int | None = Field(default=None, ge=60, le=86400)
     exercises: list[PlannedExerciseInput] = Field(min_length=1, max_length=30)
@@ -260,6 +274,8 @@ class TemplateResponse(BaseModel):
     id: UUID
     name: str
     environment: str
+    color_key: WorkoutColor | None = None
+    icon_key: WorkoutIcon | None = None
     is_timed: bool
     duration_sec: int | None
     exercises: list[PlannedExerciseOut]
@@ -315,6 +331,8 @@ class LogResponse(BaseModel):
     template_id: UUID | None
     workout_name: str
     environment: str
+    color_key: WorkoutColor | None = None
+    icon_key: WorkoutIcon | None = None
     is_timed: bool
     performed_on: date
     duration_sec: int | None
@@ -433,3 +451,212 @@ class FoodEntryResponse(BaseModel):
 class PaginatedFoodEntries(BaseModel):
     items: list[FoodEntryResponse]
     total: int
+
+
+# --- Jobs, domain documents, proposals (agent automation) ---
+
+
+class JobRunRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=50)
+    cadence: str = Field(min_length=1, max_length=30)
+    as_of: date | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    force: bool = False
+
+
+class JobDefinitionOut(BaseModel):
+    key: str
+    domain: str
+    cadence: str
+    weekday: int | None
+    description: str
+
+
+class JobRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_key: str
+    domain: str
+    cadence: str
+    period_start: date
+    period_end: date
+    trigger: str
+    status: str
+    agent_run_id: UUID | None
+    output: dict
+    error: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DomainDocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    domain: str
+    title: str
+    content_md: str
+    version: int
+    watermark_run_id: UUID | None
+    watermark_at: datetime | None
+    generated_by_agent_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentProposalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    domain: str
+    agent_id: UUID | None
+    run_id: UUID | None
+    report_id: UUID | None
+    kind: str
+    title: str
+    rationale: str
+    payload: dict
+    base_template_id: UUID | None
+    base_snapshot: dict | None
+    status: str
+    decided_at: datetime | None
+    applied_resource_id: str | None
+    presented_at: datetime | None
+    user_seen_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentProposalDecision(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class AgentReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    domain: str
+    agent_id: UUID | None
+    agent_name: str | None = None
+    run_id: UUID | None
+    title: str
+    summary: str
+    priority: int
+    payload: dict
+    read_by_neuro_at: datetime | None
+    user_seen_at: datetime | None = None
+    created_at: datetime
+
+
+class EventsSeenRequest(BaseModel):
+    report_ids: list[UUID] = Field(default_factory=list)
+    proposal_ids: list[UUID] = Field(default_factory=list)
+
+
+# --- Finances ---
+
+FinanceTxType = Literal["expense", "income", "atm_withdrawal"]
+
+
+class FinanceCategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    group: str = Field(min_length=1, max_length=30)
+    merchant_keywords: list[str] = Field(default_factory=list)
+
+
+class FinanceCategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    group: str
+    merchant_keywords: list
+    is_system: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class SubscriptionCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    expected_amount_bam: float | None = Field(default=None, ge=0)
+    billing_day: int | None = Field(default=None, ge=1, le=31)
+    category_id: UUID | None = None
+    merchant_keywords: list[str] = Field(default_factory=list)
+    first_due_date: date | None = None
+
+
+class SubscriptionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    merchant_keywords: list
+    expected_amount_bam: float | None
+    billing_day: int | None
+    category_id: UUID | None
+    last_paid_at: datetime | None
+    next_due_date: date | None
+    missed_cycles: int = 0
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class MarkPaidRequest(BaseModel):
+    amount_bam: float = Field(gt=0)
+    occurred_at: datetime
+
+
+class TransactionCreate(BaseModel):
+    type: FinanceTxType
+    amount_bam: float = Field(gt=0)
+    merchant: str = Field(min_length=1, max_length=160)
+    occurred_at: datetime
+    category_id: UUID | None = None
+    category_name: str | None = Field(default=None, max_length=64)
+    category_group: str | None = Field(default=None, max_length=30)
+
+
+class TransactionPatch(BaseModel):
+    merchant: str | None = Field(default=None, min_length=1, max_length=160)
+    amount_bam: float | None = Field(default=None, gt=0)
+    type: FinanceTxType | None = None
+    category_id: UUID | None = None
+    occurred_at: datetime | None = None
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    type: str
+    amount_bam: float
+    original_amount: float | None
+    original_currency: str
+    fx_estimated: bool
+    balance_after_bam: float | None
+    merchant: str
+    category_id: UUID | None
+    category_name: str | None = None
+    category_group: str | None = None
+    subscription_id: UUID | None
+    subscription_cycle_id: UUID | None
+    source: str
+    occurred_at: datetime
+    created_at: datetime
+    updated_at: datetime
+
+
+class PaginatedTransactions(BaseModel):
+    items: list[TransactionOut]
+    total: int
+
+
+class SmsWebhookRequest(BaseModel):
+    sender: str = Field(min_length=1, max_length=100)
+    raw_text: str = Field(min_length=1, max_length=5000)
+    received_at: datetime | None = None

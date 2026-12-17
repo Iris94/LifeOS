@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react'
+import { PageContainer } from '@/components/layout/PageContainer'
+import { PageSection } from '@/components/layout/PageSection'
+import { CardButton } from '@/components/widgets/CardButton'
+import { GlassPanel } from '@/components/widgets/GlassPanel'
+import { useBriefingQuery, useMarkEventsSeenMutation } from '@/features/dashboard/api'
+import { formatDayMonth } from '@/lib/format'
+import { useProposalsQuery } from './api'
+import { KIND_LABELS } from './kinds'
+import { ProposalModal } from './ProposalModal'
+import type { AgentProposal } from './schemas'
+
+/**
+ * Briefing: Neuro's digest of new domain events, plus the pending
+ * proposals waiting for a yes/no. Opening the page is what counts as
+ * seeing the events (they are marked seen here, which clears the
+ * sidebar badge). Reports, documents and manual job runs stay internal
+ * (CLI/API) — this page is only the decision inbox.
+ */
+export function BriefingPage() {
+  const briefingQuery = useBriefingQuery()
+  const proposalsQuery = useProposalsQuery('pending')
+  const markSeenMutation = useMarkEventsSeenMutation()
+  const [selected, setSelected] = useState<AgentProposal | null>(null)
+  const seenKeyRef = useRef<string | null>(null)
+
+  const briefing = briefingQuery.data
+  const briefingKey = briefing
+    ? `${briefing.generatedAt}:${briefing.reportIds.join(',')}:${briefing.proposalIds.join(',')}`
+    : null
+
+  useEffect(() => {
+    if (!briefing || !briefingKey || seenKeyRef.current === briefingKey) return
+    if (briefing.reportIds.length === 0 && briefing.proposalIds.length === 0) return
+    seenKeyRef.current = briefingKey
+    markSeenMutation.mutate({
+      report_ids: briefing.reportIds,
+      proposal_ids: briefing.proposalIds,
+    })
+    // markSeenMutation identity changes per render cycle; the ref guards repeats.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [briefing, briefingKey])
+
+  const briefingMessage = briefing?.message ?? ''
+  const hasBriefing =
+    briefingMessage.length > 0 && !briefingMessage.startsWith('No new domain recommendations')
+
+  return (
+    <PageContainer>
+      <PageSection title="Briefing">
+        {briefingQuery.isPending ? (
+          <p className="text-text-muted mt-3 text-sm" aria-busy="true">
+            Loading briefing…
+          </p>
+        ) : briefingQuery.isError ? (
+          <p role="alert" className="text-gold-text mt-3 text-sm">
+            Could not load the briefing ({briefingQuery.error.message}).
+          </p>
+        ) : hasBriefing ? (
+          <GlassPanel variant="pop" padding="md" className="mt-3">
+            <p className="text-text text-sm whitespace-pre-line">{briefingMessage}</p>
+          </GlassPanel>
+        ) : (
+          <p className="text-text-muted mt-3 text-sm">
+            No new events. Neuro will surface domain recommendations here first.
+          </p>
+        )}
+      </PageSection>
+
+      <hr className="rule-fade my-8" />
+
+      <PageSection title="Pending proposals">
+        {proposalsQuery.isPending ? (
+          <p className="text-text-muted mt-3 text-sm" aria-busy="true">
+            Loading proposals…
+          </p>
+        ) : proposalsQuery.isError ? (
+          <p role="alert" className="text-gold-text mt-3 text-sm">
+            Could not load proposals ({proposalsQuery.error.message}).
+          </p>
+        ) : proposalsQuery.data.length === 0 ? (
+          <p className="text-text-muted mt-3 text-sm">
+            No pending proposals. Domain reviews that suggest a change will appear here.
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-4 xl:grid-cols-2">
+            {proposalsQuery.data.map((proposal) => (
+              <CardButton key={proposal.id} onClick={() => setSelected(proposal)}>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-heading text-text min-w-0 truncate text-base font-semibold">
+                    {proposal.title}
+                  </span>
+                  <span className="cut-sm bg-secondary text-text shrink-0 px-2 py-0.5 font-mono text-[11px]">
+                    {proposal.domain} · {KIND_LABELS[proposal.kind]}
+                  </span>
+                </span>
+                <span className="text-text-muted mt-1 block font-mono text-[11px]">
+                  {formatDayMonth(proposal.created_at.slice(0, 10))} · {proposal.status}
+                </span>
+                {proposal.rationale && (
+                  <span className="text-text-muted mt-2 line-clamp-3 block text-sm">
+                    {proposal.rationale}
+                  </span>
+                )}
+              </CardButton>
+            ))}
+          </div>
+        )}
+      </PageSection>
+
+      {selected && <ProposalModal proposal={selected} onClose={() => setSelected(null)} />}
+    </PageContainer>
+  )
+}

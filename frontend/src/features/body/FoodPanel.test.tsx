@@ -22,10 +22,12 @@ function renderPanel() {
 describe('FoodPanel', () => {
   it('clears the text only after the server confirms the save', async () => {
     const user = userEvent.setup()
+    let requestBody: { eaten_from?: string; eaten_to?: string } | undefined
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        ({
+      vi.fn(async (_input: unknown, init?: RequestInit) => {
+        requestBody = init?.body ? JSON.parse(String(init.body)) : undefined
+        return {
           ok: true,
           status: 201,
           json: async () => ({
@@ -42,8 +44,8 @@ describe('FoodPanel', () => {
             created_at: '2026-12-16T00:00:00Z',
             updated_at: '2026-12-16T00:00:00Z',
           }),
-        }) as unknown as Response,
-      ),
+        } as unknown as Response
+      }),
     )
     renderPanel()
 
@@ -53,18 +55,26 @@ describe('FoodPanel', () => {
 
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
     await waitFor(() => expect(box).toHaveValue(''))
+    // No period choice any more: the entry always covers today.
+    const today = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const expected = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+    expect(requestBody?.eaten_from).toBe(expected)
+    expect(requestBody?.eaten_to).toBe(expected)
+    expect(screen.queryByLabelText('Period')).not.toBeInTheDocument()
   })
 
   it('keeps the typed text when the save fails', async () => {
     const user = userEvent.setup()
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        ({
-          ok: false,
-          status: 500,
-          json: async () => ({ detail: 'boom' }),
-        }) as unknown as Response,
+      vi.fn(
+        async () =>
+          ({
+            ok: false,
+            status: 500,
+            json: async () => ({ detail: 'boom' }),
+          }) as unknown as Response,
       ),
     )
     renderPanel()
@@ -96,12 +106,13 @@ describe('FoodPanel', () => {
     }
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        ({
-          ok: true,
-          status: 201,
-          json: async () => entry,
-        }) as unknown as Response,
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            status: 201,
+            json: async () => entry,
+          }) as unknown as Response,
       ),
     )
     renderPanel()

@@ -1,4 +1,5 @@
 .env
+.body_test_scenario_state.json
 .venv/
 __pycache__/
 *.py[cod]

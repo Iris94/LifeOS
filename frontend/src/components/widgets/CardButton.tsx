@@ -15,7 +15,7 @@ export function CardButton({ className, children, type = 'button', ...props }: C
     <button
       type={type}
       className={cn(
-        'relative flex h-full w-full flex-col rounded-[10px] border border-(--edge) bg-origin-border bg-(image:--surface-card) p-5 text-left shadow-[var(--highlight),var(--shadow-card)] transition-colors hover:border-(--gold) disabled:cursor-not-allowed',
+        'relative flex h-full w-full flex-col rounded-chat border border-edge bg-origin-border bg-surface-card p-5 text-left shadow-raised-card transition-colors hover:border-gold disabled:cursor-not-allowed',
         className,
       )}
       {...props}

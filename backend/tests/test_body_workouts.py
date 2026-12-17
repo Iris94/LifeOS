@@ -116,6 +116,31 @@ def test_timed_template_without_duration_is_422(client):
     assert response.status_code == 422
 
 
+def test_template_color_and_icon_round_trip_and_invalid_keys_are_422(client):
+    created = client.post(
+        "/api/body/workouts",
+        json={**TEMPLATE_PAYLOAD, "color_key": "blue", "icon_key": "zap"},
+    )
+    assert created.status_code == 201
+    assert created.json()["color_key"] == "blue"
+    assert created.json()["icon_key"] == "zap"
+
+    bad_color = client.post(
+        "/api/body/workouts", json={**TEMPLATE_PAYLOAD, "color_key": "pink"}
+    )
+    assert bad_color.status_code == 422
+
+    bad_icon = client.post(
+        "/api/body/workouts", json={**TEMPLATE_PAYLOAD, "icon_key": "rocket"}
+    )
+    assert bad_icon.status_code == 422
+
+    # Without a choice the keys stay null (no tint, no icon).
+    plain = client.post("/api/body/workouts", json=TEMPLATE_PAYLOAD)
+    assert plain.json()["color_key"] is None
+    assert plain.json()["icon_key"] is None
+
+
 def test_missing_template_is_404(client):
     from uuid import uuid4
 
