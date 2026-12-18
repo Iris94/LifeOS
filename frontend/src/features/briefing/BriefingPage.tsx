@@ -9,6 +9,7 @@ import { useProposalsQuery } from './api'
 import { KIND_LABELS } from './kinds'
 import { ProposalModal } from './ProposalModal'
 import type { AgentProposal } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 /**
  * Briefing: Neuro's digest of new domain events, plus the pending
@@ -53,9 +54,9 @@ export function BriefingPage() {
             Loading briefing…
           </p>
         ) : briefingQuery.isError ? (
-          <p role="alert" className="text-gold-text mt-3 text-sm">
+          <InlineError className="mt-3">
             Could not load the briefing ({briefingQuery.error.message}).
-          </p>
+          </InlineError>
         ) : hasBriefing ? (
           <GlassPanel variant="card" padding="md" className="mt-3">
             <p className="text-text text-sm whitespace-pre-line">{briefingMessage}</p>
@@ -75,9 +76,9 @@ export function BriefingPage() {
             Loading proposals…
           </p>
         ) : proposalsQuery.isError ? (
-          <p role="alert" className="text-gold-text mt-3 text-sm">
+          <InlineError className="mt-3">
             Could not load proposals ({proposalsQuery.error.message}).
-          </p>
+          </InlineError>
         ) : proposalsQuery.data.length === 0 ? (
           <p className="text-text-muted mt-3 text-sm">
             No pending proposals. Domain reviews that suggest a change will appear here.

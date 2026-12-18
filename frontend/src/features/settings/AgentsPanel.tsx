@@ -10,6 +10,7 @@ import { AGENT_GRID_CLASS } from './card-grid'
 import { useAgentsQuery, useDeleteAgentMutation, useDomainsQuery, useProvidersQuery } from './api'
 import { AgentForm } from './AgentForm'
 import type { Agent, DomainOption, Provider } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 function isNeuro(agent: Agent): boolean {
   return agent.role === 'orchestrator' || agent.slug === 'neuro'
@@ -110,9 +111,9 @@ export function AgentsPanel() {
     <>
       <PageSection title="Agents">
         {deleteMutation.isError && (
-          <p role="alert" className="mb-3 text-sm text-gold-text">
+          <InlineError className="mb-3">
             Could not delete the agent ({deleteMutation.error.message}).
-          </p>
+          </InlineError>
         )}
 
         {loading ? (
@@ -121,9 +122,9 @@ export function AgentsPanel() {
             <Skeleton className="h-[210px] w-full bg-secondary" />
           </div>
         ) : failed ? (
-          <p role="alert" className="mt-3 text-sm text-gold-text">
+          <InlineError className="mt-3">
             Could not load agents. Is the backend running?
-          </p>
+          </InlineError>
         ) : agentsQuery.data.length === 0 ? (
           <p className="mt-3 text-sm text-text-muted">
             No agents yet. Run <span className="font-mono">python -m app.seed</span> in backend/.

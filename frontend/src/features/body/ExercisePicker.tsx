@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Dumbbell } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useExercisesQuery } from './api'
 import type { ExerciseSearchItem, WorkoutEnvironment } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 interface ExercisePickerProps {
   environment: WorkoutEnvironment
@@ -79,21 +82,19 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
       <div className="grid grid-cols-1 gap-2 laptop:grid-cols-[1fr_12rem]">
         <label className="field-label">
           Search exercises
-          <input
+          <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Push-up, squat, row…"
-            className="field"
             type="search"
             autoComplete="off"
           />
         </label>
         <label className="field-label">
           Muscle
-          <select
+          <Select
             value={muscle}
             onChange={(event) => setMuscle(event.target.value)}
-            className="field"
           >
             <option value="">All muscles</option>
             {(exercisesQuery.data?.muscles ?? []).map((name) => (
@@ -101,7 +102,7 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
 
@@ -112,9 +113,9 @@ export function ExercisePicker({ environment, onPick }: ExercisePickerProps) {
           ))}
         </div>
       ) : exercisesQuery.isError ? (
-        <p role="alert" className="text-sm text-gold-text">
+        <InlineError>
           Could not load exercises ({exercisesQuery.error.message}).
-        </p>
+        </InlineError>
       ) : exercisesQuery.data.items.length === 0 ? (
         <p className="text-sm text-text-muted">No exercises found.</p>
       ) : (

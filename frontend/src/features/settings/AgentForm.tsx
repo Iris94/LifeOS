@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useCreateAgentMutation, useUpdateAgentMutation } from './api'
 import type { Agent, DomainOption, Provider } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const MAX_INSTRUCTIONS = 20000
 
@@ -151,26 +153,24 @@ export function AgentForm({
           {!neuro && (
             <label className="field-label">
               Domain
-              <select
+              <Select
                 value={domain}
                 onChange={(event) => setForm({ ...form, domain: event.target.value })}
-                className="field"
               >
                 {domains.map((option) => (
                   <option key={option.key} value={option.key}>
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
 
           <label className={cn('field-label', neuro && '@md:col-span-2')}>
             Provider
-            <select
+            <Select
               value={form.provider_id}
               onChange={(event) => setForm({ ...form, provider_id: event.target.value })}
-              className="field"
             >
               <option value="">No provider assigned</option>
               {providers.map((provider) => (
@@ -178,7 +178,7 @@ export function AgentForm({
                   {provider.name} — {provider.default_model}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <label className="field-label">
@@ -235,9 +235,9 @@ export function AgentForm({
           )}
 
           {saveError && (
-            <p role="alert" className="text-sm text-gold-text @md:col-span-2">
+            <InlineError className="@md:col-span-2">
               Could not save the agent ({saveError.message}). Check the details and try again.
-            </p>
+            </InlineError>
           )}
 
           <div className="flex gap-2 @md:col-span-2">

@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Chart } from '@/components/charts/Chart'
 import { Button } from '@/components/ui/button'
 import { SegmentedPill } from '@/components/ui/segmented-pill'
+import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDayMonth } from '@/lib/format'
 import { useProgressQuery } from './api'
 import { ExercisePicker } from './ExercisePicker'
 import type { ExerciseSearchItem, ProgressMetric } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const METRIC_OPTIONS: { value: ProgressMetric; label: string }[] = [
   { value: 'workouts', label: 'Workouts per week' },
@@ -53,17 +55,16 @@ export function ProgressPanel() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="field-label min-w-52 flex-1">
           Measure
-          <select
+          <Select
             value={metric}
             onChange={(event) => setMetric(event.target.value as ProgressMetric)}
-            className="field"
           >
             {METRIC_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <div className="flex flex-col gap-1.5">
           <span className="text-text text-[13px] font-medium" id="progress-period-label">
@@ -106,9 +107,9 @@ export function ProgressPanel() {
       ) : progressQuery.isPending ? (
         <Skeleton className="bg-secondary h-72 w-full" aria-busy="true" />
       ) : progressQuery.isError ? (
-        <p role="alert" className="text-gold-text text-sm">
+        <InlineError>
           Could not load progress ({progressQuery.error.message}).
-        </p>
+        </InlineError>
       ) : (
         data && (
           <>

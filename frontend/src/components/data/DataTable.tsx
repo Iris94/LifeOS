@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
+import { InlineError } from '@/components/feedback/InlineError'
 
 export type DataTableMobileRole = 'title' | 'subtitle' | 'value' | 'meta' | 'actions' | 'hidden'
 
@@ -184,9 +185,9 @@ export function DataTable<TData extends RowData>({
   if (error !== null) {
     return (
       <GlassPanel variant="card" padding="md">
-        <p role="alert" className="text-sm text-gold-text">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       </GlassPanel>
     )
   }

@@ -4,6 +4,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toInputDate } from '@/lib/format'
 import { useCreateFoodMutation } from './api'
 import { useFollowFoodAnalysis } from './useFoodAnalysis'
+import { InlineError } from '@/components/feedback/InlineError'
 
 /**
  * Writes down what was eaten today, as plain text. There is no period
@@ -67,9 +68,9 @@ export function FoodPanel() {
       </div>
 
       {createMutation.isError && (
-        <p role="alert" className="text-sm text-gold-text">
+        <InlineError>
           Could not save the entry ({createMutation.error.message}). Your text is still here.
-        </p>
+        </InlineError>
       )}
       {saved && !createMutation.isError && (
         <p role="status" className="text-sm text-text-muted">

@@ -10,6 +10,7 @@ import {
   useUpdateProviderMutation,
 } from './api'
 import type { Provider, TestConnectionResult } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const EMPTY_FORM = { name: '', base_url: '', api_key: '', default_model: '' }
 
@@ -165,9 +166,9 @@ export function ProviderForm({
           </p>
 
           {saveError && (
-            <p role="alert" className="text-sm text-gold-text @md:col-span-2">
+            <InlineError className="@md:col-span-2">
               Could not save the provider ({saveError.message}). Check the details and try again.
-            </p>
+            </InlineError>
           )}
 
           <div className="flex gap-2 @md:col-span-2">

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedPill } from '@/components/ui/segmented-pill'
+import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { useCreateTemplateMutation, useUpdateTemplateMutation } from './api'
 import { ExercisePicker } from './ExercisePicker'
@@ -17,6 +18,7 @@ import {
   type WorkoutTemplate,
 } from './schemas'
 import { WORKOUT_COLOR_OPTIONS, WORKOUT_ICON_OPTIONS } from './workoutAppearance'
+import { InlineError } from '@/components/feedback/InlineError'
 
 interface EditorExercise {
   exercise_id: string
@@ -414,18 +416,17 @@ export function WorkoutEditor({
                         <div className="grid grid-cols-2 gap-2 laptop:grid-cols-4">
                           <label className="field-label">
                             Measure
-                            <select
+                            <Select
                               value={exercise.mode}
                               onChange={(event) =>
                                 updateExercise(index, {
                                   mode: event.target.value as ExerciseMode,
                                 })
                               }
-                              className="field"
                             >
                               <option value="reps">Reps</option>
                               <option value="time">Time</option>
-                            </select>
+                            </Select>
                           </label>
                           <label className="field-label">
                             Sets
@@ -489,9 +490,9 @@ export function WorkoutEditor({
           </div>
 
           {saveError && (
-            <p role="alert" className="text-sm text-gold-text">
+            <InlineError>
               Could not save the workout ({saveError.message}). Check the details and try again.
-            </p>
+            </InlineError>
           )}
 
           <div className="flex gap-2">

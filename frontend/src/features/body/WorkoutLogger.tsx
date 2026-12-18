@@ -15,6 +15,7 @@ import type {
   WorkoutLog,
   WorkoutTemplate,
 } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 interface LoggerSet {
   reps: string
@@ -373,14 +374,14 @@ export function WorkoutLogger({
         </p>
 
         {saveError && (
-          <p role="alert" className="text-sm text-gold-text">
+          <InlineError>
             Could not save the workout ({saveError.message}). Your entries stay as typed.
-          </p>
+          </InlineError>
         )}
         {deleteMutation.isError && (
-          <p role="alert" className="text-sm text-gold-text">
+          <InlineError>
             Could not delete the log ({deleteMutation.error.message}).
-          </p>
+          </InlineError>
         )}
 
         {log && (

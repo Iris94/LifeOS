@@ -13,6 +13,7 @@ import {
 } from './api'
 import { money, monthLabel, TYPE_COLOR } from './display'
 import type { MonthlyKind, Transaction } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const KIND_OPTIONS = [
   { value: 'subscription', label: 'Subscription' },
@@ -72,9 +73,9 @@ export function MakeMonthlyModal({
           appears as expected on the 1st. The real amount replaces it once it is paid.
         </p>
         {repeat.error && (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not add it ({repeat.error.message}).
-          </p>
+          </InlineError>
         )}
       </div>
     </Modal>
@@ -179,9 +180,9 @@ function MonthlyRow({ row, currentMonth }: { row: Transaction; currentMonth: str
         )}
       </div>
       {error && (
-        <p role="alert" className="text-gold-text pl-5 text-xs">
+        <InlineError className="pl-5 text-xs">
           Could not change it ({error.message}).
-        </p>
+        </InlineError>
       )}
     </li>
   )

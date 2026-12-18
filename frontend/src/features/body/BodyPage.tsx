@@ -13,6 +13,7 @@ import { WorkoutEditor } from './WorkoutEditor'
 import { WorkoutGrid } from './WorkoutGrid'
 import { WorkoutLogger } from './WorkoutLogger'
 import { ENVIRONMENT_LABELS, type WorkoutTemplate } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 type EditorState = { open: false } | { open: true; template: WorkoutTemplate | null }
 
@@ -61,9 +62,9 @@ export function BodyPage() {
             ))}
           </div>
         ) : templatesQuery.isError ? (
-          <p role="alert" className="text-sm text-gold-text">
+          <InlineError>
             Could not load workouts ({templatesQuery.error.message}). Is the backend running?
-          </p>
+          </InlineError>
         ) : (
           <WorkoutGrid
             templates={templatesQuery.data}
@@ -165,9 +166,9 @@ export function BodyPage() {
         {selected && (
           <>
             {deleteTemplateMutation.isError && (
-              <p role="alert" className="mb-3 text-sm text-gold-text">
+              <InlineError className="mb-3">
                 Could not delete the workout ({deleteTemplateMutation.error.message}).
-              </p>
+              </InlineError>
             )}
             <WorkoutLogger
               key={selected.id}

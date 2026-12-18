@@ -17,6 +17,7 @@ import { MakeMonthlyModal, MonthlyListModal } from './MonthlyModals'
 import type { FinanceOverview, Transaction } from './schemas'
 import { TransactionModal } from './TransactionModal'
 import { TransactionsSection } from './TransactionsSection'
+import { InlineError } from '@/components/feedback/InlineError'
 
 type Period = '7' | '30' | '90'
 type ModalState =
@@ -75,9 +76,9 @@ function CashFlowSection() {
       {flow.isPending ? (
         <Skeleton className="bg-secondary h-80 w-full" />
       ) : flow.isError ? (
-        <p role="alert" className="text-gold-text text-sm">
+        <InlineError>
           Could not load cash flow ({flow.error.message}).
-        </p>
+        </InlineError>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-x-8 gap-y-3">
@@ -152,9 +153,9 @@ export function FinancesPage() {
         {overviewQuery.isPending ? (
           <Skeleton className="bg-secondary h-80 w-full" />
         ) : !overview ? (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not load this month ({overviewQuery.error?.message}).
-          </p>
+          </InlineError>
         ) : (
           <MonthCharts tab="overview" overview={overview} />
         )}
@@ -172,9 +173,9 @@ export function FinancesPage() {
           <hr className="rule-fade col-span-12" />
 
           {repeat.error && (
-            <p role="alert" className="text-gold-text col-span-12 text-sm">
+            <InlineError className="col-span-12">
               Could not add it to monthly ({repeat.error.message}).
-            </p>
+            </InlineError>
           )}
           <TransactionsSection
             // A new month moves the table to it.

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { LoadMore, Pager } from '@/components/data/Paging'
 import { PageSection } from '@/components/layout/PageSection'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import {
   useDeleteTransactionMutation,
@@ -12,6 +13,7 @@ import {
 import { monthLabel, shiftMonth } from './display'
 import type { Transaction } from './schemas'
 import { TransactionsTable } from './TransactionsTable'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const DESKTOP_PAGE_SIZE = 25
 const MOBILE_PAGE_SIZE = 10
@@ -85,9 +87,9 @@ export function TransactionsSection({
             <ChevronRight />
           </Button>
         </div>
-        <input
+        <Input
           type="search"
-          className="field laptop:w-72"
+          className="laptop:w-72"
           aria-label="Search this month"
           placeholder="Search this month"
           value={search}
@@ -98,9 +100,9 @@ export function TransactionsSection({
         />
       </div>
       {remove.error && (
-        <p role="alert" className="text-gold-text mb-3 text-sm">
+        <InlineError className="mb-3">
           Could not delete it ({remove.error.message}).
-        </p>
+        </InlineError>
       )}
       <TransactionsTable
         rows={rows}

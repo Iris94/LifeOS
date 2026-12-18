@@ -8,6 +8,7 @@ import { formatDayMonth } from '@/lib/format'
 import { useAcceptProposalMutation, useRejectProposalMutation } from './api'
 import { KIND_LABELS } from './kinds'
 import type { AgentProposal } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 /**
  * Detail view for one pending proposal: rationale, the domain diff
@@ -78,9 +79,9 @@ export function ProposalModal({
           <WorkoutProposalDiff proposal={proposal} />
         )}
         {error && (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not apply this decision ({error.message}).
-          </p>
+          </InlineError>
         )}
       </div>
     </Modal>

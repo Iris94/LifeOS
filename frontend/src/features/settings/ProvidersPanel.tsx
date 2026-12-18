@@ -15,6 +15,7 @@ import {
 import { PROVIDER_GRID_CLASS } from './card-grid'
 import { ProviderForm } from './ProviderForm'
 import type { Provider, TestConnectionResult } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 interface ProvidersPanelProps {
   testResults: Record<string, TestConnectionResult>
@@ -45,10 +46,10 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
     <>
       <PageSection title="AI providers">
         {deleteMutation.isError && (
-          <p role="alert" className="mt-3 text-sm text-gold-text">
+          <InlineError className="mt-3">
             Could not delete the provider ({deleteMutation.error.message}). It may still be assigned
             to an agent.
-          </p>
+          </InlineError>
         )}
 
         {providersQuery.isPending ? (

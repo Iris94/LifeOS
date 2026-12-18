@@ -21,6 +21,7 @@ import { useFollowFoodAnalysis } from './useFoodAnalysis'
 import { WorkoutLogger } from './WorkoutLogger'
 import { ENVIRONMENT_LABELS, type FoodEntry, type WorkoutLog } from './schemas'
 import { NUMERIC_CELL_STYLE, workoutCellStyle } from './workoutAppearance'
+import { InlineError } from '@/components/feedback/InlineError'
 
 /** Desktop pages server-side, 25 newest at a time; phones load 10 by 10. */
 const TABS = [
@@ -233,9 +234,9 @@ function FoodEntryModal({ entry, onClose }: { entry: FoodEntry; onClose: () => v
         <p className="text-text-muted text-xs">Status: {foodStatusLabel(entry)}</p>
 
         {entry.analysis_status === 'failed' && (
-          <p role="alert" className="text-gold-text text-sm break-words">
+          <InlineError className="break-words">
             Analysis failed{entry.analysis_error ? `: ${entry.analysis_error}` : ''}.
-          </p>
+          </InlineError>
         )}
 
         {entry.analysis && (
@@ -265,19 +266,19 @@ function FoodEntryModal({ entry, onClose }: { entry: FoodEntry; onClose: () => v
         )}
 
         {updateMutation.isError && (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not save the entry ({updateMutation.error.message}).
-          </p>
+          </InlineError>
         )}
         {deleteMutation.isError && (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not delete the entry ({deleteMutation.error.message}).
-          </p>
+          </InlineError>
         )}
         {analyzeMutation.isError && (
-          <p role="alert" className="text-gold-text text-sm">
+          <InlineError>
             Could not start the analysis ({analyzeMutation.error.message}).
-          </p>
+          </InlineError>
         )}
       </div>
     </Modal>
@@ -478,9 +479,9 @@ export function HistoryPanel() {
         {editingLog && (
           <>
             {deleteLogMutation.isError && (
-              <p role="alert" className="text-gold-text mb-3 text-sm">
+              <InlineError className="mb-3">
                 Could not delete the workout log ({deleteLogMutation.error.message}).
-              </p>
+              </InlineError>
             )}
             <WorkoutLogger
               key={editingLog.id}

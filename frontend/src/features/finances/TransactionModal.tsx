@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
+import { Select } from '@/components/ui/select'
 import { Tabs } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import {
   useCategoriesQuery,
   useCreateTransactionMutation,
@@ -10,6 +13,7 @@ import {
 } from './api'
 import { UNSORTED } from './display'
 import type { Transaction, TransactionPatchBody, TransactionType } from './schemas'
+import { InlineError } from '@/components/feedback/InlineError'
 
 const TYPE_OPTIONS = [
   { value: 'income', label: 'Income' },
@@ -118,8 +122,7 @@ export function TransactionModal({
         )}
         <label className="field-label">
           Title
-          <input
-            className="field"
+          <Input
             value={form.title}
             onChange={(event) => set({ title: event.target.value })}
             placeholder="Bingo"
@@ -129,8 +132,7 @@ export function TransactionModal({
         </label>
         <label className="field-label">
           Amount (KM)
-          <input
-            className="field"
+          <Input
             type="number"
             min={isSavings ? undefined : '0.01'}
             step="0.01"
@@ -141,8 +143,7 @@ export function TransactionModal({
         </label>
         <label className="field-label">
           Date and time
-          <input
-            className="field"
+          <Input
             type="datetime-local"
             value={form.at}
             disabled={Boolean(transaction?.closes_month)}
@@ -152,8 +153,7 @@ export function TransactionModal({
         {transaction && !isSavings && (
           <label className="field-label">
             Category
-            <select
-              className="field"
+            <Select
               value={form.category}
               onChange={(event) => set({ category: event.target.value })}
             >
@@ -165,13 +165,12 @@ export function TransactionModal({
                     {category.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         )}
         <label className="field-label laptop:col-span-2">
           Notes
-          <textarea
-            className="field"
+          <Textarea
             rows={4}
             value={form.notes}
             maxLength={4000}
@@ -181,9 +180,9 @@ export function TransactionModal({
         </label>
         <p className="text-text-muted text-xs laptop:col-span-2">{helpText(transaction)}</p>
         {error && (
-          <p role="alert" className="text-gold-text text-sm laptop:col-span-2">
+          <InlineError className="laptop:col-span-2">
             Could not save it ({error.message}).
-          </p>
+          </InlineError>
         )}
       </form>
     </Modal>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { useCategoriesQuery } from './api'
 import { money } from './display'
 import { questionSchema, type FinanceAnswer, type OverdueChoice } from './question'
@@ -27,8 +29,7 @@ function CategoryAnswer({
     <div className="grid gap-4 laptop:grid-cols-2">
       <label className="field-label">
         Category
-        <select
-          className="field"
+        <Select
           value={choice}
           onChange={(event) => {
             setChoice(event.target.value)
@@ -46,13 +47,12 @@ function CategoryAnswer({
             </option>
           ))}
           <option value={NEW_CATEGORY}>New category…</option>
-        </select>
+        </Select>
       </label>
       {choice === NEW_CATEGORY && (
         <label className="field-label">
           Name of the new category
-          <input
-            className="field"
+          <Input
             maxLength={64}
             autoFocus
             onChange={(event) => answer(event.target.value)}
@@ -122,8 +122,7 @@ export function FinanceQuestion({ payload, onAnswer }: { payload: unknown; onAns
   return (
     <label className="field-label laptop:w-1/2">
       Left of that month (KM)
-      <input
-        className="field"
+      <Input
         type="number"
         step="0.01"
         defaultValue={question.amount}
