@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.agent import Agent
-from app.models.schemas import ChatRequest, ChatResponse
+from app.models.schemas import ChatRequest, ChatResponse, GoalCreate
 from app.services import documents, neuro
 from app.services.agent_engine import (
     AgentEngine,
@@ -15,6 +15,7 @@ from app.services.agent_engine import (
     AgentNotFoundError,
 )
 from app.services.llm_router import LLMRouterError
+from app.services.goals.goals import create_goal, list_goals
 from app.services.proposals import (
     ProposalNotFoundError,
     ProposalStateError,
@@ -26,6 +27,12 @@ router = APIRouter(tags=["chat"])
 
 NEURO_SLUG = "neuro"
 MEMORY_CONTEXT_MAX_CHARS = 12000
+
+
+class GoalExtractOut(BaseModel):
+    is_goal: bool = False
+    reply: str = Field(min_length=1)
+    goal: GoalCreate | None = None
 
 
 class ProposalModifyOut(BaseModel):
@@ -59,6 +66,33 @@ async def _worker_chat(
             }
 
     try:
+        if agent.domain == "goals":
+            # The goals agent doubles as the chat goal-capture: one
+            # structured turn either answers normally or saves a new goal
+            # through the same service the Goals page uses.
+            input_data["open_goals"] = [
+                goal.title
+                for goal in await list_goals(session)
+                if goal.status in ("active", "extended")
+            ]
+            run = await engine.run_agent(
+                agent.slug,
+                input_data,
+                triggered_by="user",
+                task="goal_extract",
+                json_mode=True,
+            )
+            try:
+                out = GoalExtractOut.model_validate(
+                    json.loads((run.output_data or {}).get("result") or "")
+                )
+            except (ValueError, ValidationError) as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Agent returned an invalid reply: {exc}"
+                ) from exc
+            if out.is_goal and out.goal is not None:
+                await create_goal(session, out.goal)
+            return ChatResponse(reply=out.reply.strip(), agent=agent.slug)
         run = await engine.run_agent(agent.slug, input_data, triggered_by="user")
     except AgentNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

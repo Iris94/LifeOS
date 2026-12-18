@@ -642,6 +642,77 @@ class VinDecodeOut(BaseModel):
     drivetrain: str | None = None
 
 
+# --- Goals domain ---
+
+GoalStatus = Literal["active", "extended", "completed", "failed"]
+GoalDomain = Literal["body", "goals", "finances", "car"]
+
+
+class GoalCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(default="", max_length=4000)
+    domain: GoalDomain | None = None
+    target_date: date
+    target_amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _clean_goal_text(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class GoalUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    text: str | None = Field(default=None, max_length=4000)
+    domain: GoalDomain | None = None
+    target_date: date | None = None
+    target_amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _clean_goal_text(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class GoalStatusUpdate(BaseModel):
+    status: GoalStatus
+    target_date: date | None = None
+
+
+class GoalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    text: str
+    domain: str | None
+    target_date: date
+    target_amount_bam: Decimal | None
+    monthly_saving_bam: Decimal | None
+    finance_note: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
 # --- Jobs, domain documents, proposals (agent automation) ---
 
 

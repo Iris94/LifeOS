@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api import agents, body, car, chat, dashboard, domains, finances, forge, jobs, providers, webhooks
+from app.api import agents, body, car, chat, dashboard, domains, finances, forge, goals, jobs, providers, webhooks
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(providers.router)
@@ -13,4 +13,5 @@ api_router.include_router(forge.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(finances.router)
 api_router.include_router(car.router)
+api_router.include_router(goals.router)
 api_router.include_router(webhooks.router)

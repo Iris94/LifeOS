@@ -453,6 +453,22 @@ Otvorena pitanja:
 
 ## Korak 13 — Goals domena
 
+Status: **urađeno** (spec: `docs/GOALS_SPEC.md`).
+
+- Tabela `goals` (migracija `0010_goals`, primijenjena): title, text,
+  optional domain, target_date, optional target_amount, finance procjena
+  (monthly_saving + note — piše samo Python), status
+  active/extended/completed/failed. Extend = novi datum + status extended.
+- Finance veza bez tokena: daily job osvježava mjesečne procjene
+  (`refresh_goal_estimates`) i za trošak koji liči na ispunjenje cilja
+  pravi `goal_spend` pitanje u Briefingu — tek korisnikov odgovor zatvara
+  cilj. Finance review facts uključuju otvorene ciljeve sa procjenama.
+- Agent **Summit** kreiran u bazi (spec `agents_specs/goals.md`); jobovi
+  weekly/monthly/opinion. Chat sa Summitom radi `goal_extract`: poruka
+  koja navodi novi cilj sprema se istim `create_goal` servisom.
+- Frontend `/goals`: add card-button, goal kartice sa akcijama
+  Complete/Extend/Failed/Reopen, edit/delete, modal za add/edit/extend.
+
 Domen ključ `goals` već postoji; gradi se feature, agent i jobovi.
 
 Kartica cilja:

@@ -17,6 +17,7 @@ from app.models.finance_category import FinanceCategory
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
+from app.models.goal import Goal
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
 from app.models.neuro_briefing import NeuroBriefing
@@ -42,6 +43,7 @@ MODELS = (
     FinanceTransaction,
     CarVehicle,
     CarEntry,
+    Goal,
 )
 
 
@@ -64,6 +66,10 @@ def _matches(row, clause) -> bool:
         wanted = {"true": True, "false": False}.get(str(clause.right).lower())
         return (actual is wanted) == (clause.operator is is_)
     expected = getattr(clause.right, "value", None)
+    if getattr(clause.operator, "__name__", "") == "in_op":
+        return actual in (expected or [])
+    if getattr(clause.operator, "__name__", "") == "not_in_op":
+        return actual not in (expected or [])
     if getattr(clause.operator, "opstring", None) == "@>":
         return isinstance(actual, dict) and expected.items() <= actual.items()
     return bool(clause.operator(actual, expected))

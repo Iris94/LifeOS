@@ -4,7 +4,12 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { useCategoriesQuery } from './api'
 import { money } from './display'
-import { questionSchema, type FinanceAnswer, type OverdueChoice } from './question'
+import {
+  questionSchema,
+  type FinanceAnswer,
+  type GoalSpendChoice,
+  type OverdueChoice,
+} from './question'
 
 type Answered = (answer: FinanceAnswer | undefined) => void
 
@@ -101,6 +106,50 @@ function OverdueAnswer({ isIncome, onAnswer }: { isIncome: boolean; onAnswer: An
   )
 }
 
+function GoalSpendAnswer({
+  question,
+  onAnswer,
+}: {
+  question: { goal_title: string; title: string; amount: number }
+  onAnswer: Answered
+}) {
+  const [choice, setChoice] = useState<GoalSpendChoice | null>(null)
+  const options: { value: GoalSpendChoice; help: string }[] = [
+    {
+      value: 'completed',
+      help: 'Marks the goal completed. The expense stays in this month.',
+    },
+    { value: 'not_yet', help: 'The goal stays open; this expense counts as an expense.' },
+  ]
+  return (
+    <div>
+      <p className="text-gold-text text-base font-semibold">{money(question.amount)}</p>
+      <p className="text-text mt-2 text-sm">
+        “{question.title}” might be for your goal “{question.goal_title}”. Did it finish the goal?
+      </p>
+      <div role="group" aria-label="Did it finish the goal" className="mt-3 flex flex-wrap gap-2">
+        {options.map((option) => (
+          <Button
+            key={option.value}
+            type="button"
+            variant={choice === option.value ? 'primary' : 'secondary'}
+            aria-pressed={choice === option.value}
+            onClick={() => {
+              setChoice(option.value)
+              onAnswer({ choice: option.value })
+            }}
+          >
+            {option.value === 'completed' ? 'Yes, goal completed' : 'Not yet'}
+          </Button>
+        ))}
+      </div>
+      <p className="text-text-muted mt-3 min-h-5 text-sm">
+        {options.find((option) => option.value === choice)?.help}
+      </p>
+    </div>
+  )
+}
+
 /** The answer field of a finance question. The answer goes up on every
  * change; undefined means it cannot be saved yet. */
 export function FinanceQuestion({ payload, onAnswer }: { payload: unknown; onAnswer: Answered }) {
@@ -118,6 +167,9 @@ export function FinanceQuestion({ payload, onAnswer }: { payload: unknown; onAns
         <OverdueAnswer isIncome={question.type === 'income'} onAnswer={onAnswer} />
       </>
     )
+  }
+  if (question.topic === 'goal_spend') {
+    return <GoalSpendAnswer question={question} onAnswer={onAnswer} />
   }
   return (
     <label className="field-label laptop:w-1/2">

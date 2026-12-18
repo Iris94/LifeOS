@@ -5,6 +5,7 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { FinancesPage } from '@/features/finances/FinancesPage'
 import { BriefingPage } from '@/features/briefing/BriefingPage'
 import { CarPage } from '@/features/car/CarPage'
+import { GoalsPage } from '@/features/goals/GoalsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 
 /**
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
       { path: 'body', element: <BodyPage /> },
       { path: 'finances', element: <FinancesPage /> },
       { path: 'car', element: <CarPage /> },
+      { path: 'goals', element: <GoalsPage /> },
       { path: 'briefing', element: <BriefingPage /> },
       { path: 'forge', element: <Navigate to="/briefing" replace /> },
       { path: 'health', element: <Navigate to="/body" replace /> },

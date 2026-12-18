@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
+from app.models.goal import Goal
+from app.services.goals.goals import OPEN_STATUSES, monthly_needed
 from app.services.finances.categories import UNSORTED, category_names
 from app.services.finances.dates import as_local, day_start, first_day, last_day, month_of
 from app.services.finances.months import ZERO, month_rows
@@ -214,6 +216,15 @@ async def collect_finance_facts(
     previous, _ = await window(previous_start, previous_end)
     month = month_of(end)
     in_month = await overdue_rows(session, month) + await month_rows(session, month)
+    goal_rows = list(
+        (
+            await session.execute(
+                select(Goal)
+                .where(Goal.status.in_(OPEN_STATUSES))
+                .order_by(Goal.target_date)
+            )
+        ).scalars().all()
+    )
     return {
         "current": current,
         "previous": previous,
@@ -232,6 +243,22 @@ async def collect_finance_facts(
             }
             for row in in_month
             if row.monthly_id is not None and row.status == "expected"
+        ],
+        "goals": [
+            {
+                "title": goal.title,
+                "domain": goal.domain,
+                "status": goal.status,
+                "target_date": str(goal.target_date),
+                "target_amount_bam": (
+                    float(goal.target_amount_bam) if goal.target_amount_bam is not None else None
+                ),
+                "monthly_needed_bam": (
+                    float(needed) if (needed := monthly_needed(goal, end)) is not None else None
+                ),
+                "finance_note": goal.finance_note,
+            }
+            for goal in goal_rows
         ],
         "transactions": [
             {

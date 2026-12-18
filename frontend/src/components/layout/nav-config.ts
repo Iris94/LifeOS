@@ -1,4 +1,4 @@
-import { CarFront, Dumbbell, Inbox, LayoutDashboard, Settings, Wallet, type LucideIcon } from 'lucide-react'
+import { CarFront, Dumbbell, Inbox, LayoutDashboard, Settings, Target, Wallet, type LucideIcon } from 'lucide-react'
 
 export interface NavItemConfig {
   to: string
@@ -20,6 +20,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/body', label: 'Body', icon: Dumbbell },
       { to: '/finances', label: 'Finances', icon: Wallet },
       { to: '/car', label: 'Car', icon: CarFront },
+      { to: '/goals', label: 'Goals', icon: Target },
       // Briefing is always last in the main navigation: Neuro's new
       // domain events and pending proposals land here, never above the
       // domains themselves. Its badge counts unseen events.

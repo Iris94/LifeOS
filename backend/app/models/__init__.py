@@ -10,6 +10,7 @@ from app.models.finance_category import FinanceCategory
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
+from app.models.goal import Goal
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
 from app.models.neuro_briefing import NeuroBriefing
@@ -30,6 +31,7 @@ __all__ = [
     "FoodEntry",
     "CarEntry",
     "CarVehicle",
+    "Goal",
     "JobRun",
     "MemoryNote",
     "NeuroBriefing",

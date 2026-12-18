@@ -216,6 +216,15 @@
   Weekly/monthly/opinion jobs only — no daily job. Worker agent Apex
   (`agents_specs/car.md`) interprets computed facts; it never invents
   mechanical facts about the specific car.
+- The Goals domain (`docs/GOALS_SPEC.md`): frontend `frontend/src/features/goals/`
+  (goal cards with Complete/Extend/Failed/Reopen, add/edit/extend in the `Modal`)
+  talks to `backend/app/api/goals.py` (`/api/goals`) and
+  `backend/app/services/goals/`. Money estimates are Python-only
+  (`refresh_goal_estimates` in the finance daily job); an expense that might
+  fulfil a money goal becomes a `goal_spend` finance question and never
+  completes the goal by itself. Chat with the goals agent (Summit,
+  `agents_specs/goals.md`) runs `goal_extract` and saves stated goals through
+  the same `create_goal` service.
 - Domain jobs and proposals: one generic runner (`backend/app/services/jobs.py`,
   registry of domain/cadence definitions) executed by the in-app scheduler
   (`SCHEDULER_ENABLED=true`, off by default locally), the CLI

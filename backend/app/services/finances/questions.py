@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_proposal import AgentProposal
 from app.models.finance_transaction import FinanceTransaction
+from app.models.goal import Goal
 from app.services.finances.categories import get_or_create_category, title_key
 from app.services.finances.dates import day_start, first_day, month_label, month_of
 from app.services.finances.errors import FinanceValidationError
@@ -33,6 +34,10 @@ class OverdueAnswer(BaseModel):
 
 class SavingsAnswer(BaseModel):
     amount: Decimal = Field(max_digits=10, decimal_places=2)
+
+
+class GoalSpendAnswer(BaseModel):
+    choice: Literal["completed", "not_yet"]
 
 
 async def is_asked(session: AsyncSession, key: str) -> bool:
@@ -151,6 +156,33 @@ async def ask_month_questions(
     return asked
 
 
+async def ask_goal_spend(
+    session: AsyncSession,
+    *,
+    goal_id: str,
+    goal_title: str,
+    transaction_id: str,
+    title: str,
+    amount: float,
+    agent_id: UUID | None = None,
+) -> bool:
+    """A completed expense that might fulfil a money goal. The user
+    decides; Python never completes a goal on a token match alone."""
+    return await _ask(
+        session,
+        key=f"goal_spend:{goal_id}:{transaction_id}",
+        title=f"Did {title} finish your goal “{goal_title}”?",
+        payload={
+            "topic": "goal_spend",
+            "goal_id": goal_id,
+            "goal_title": goal_title,
+            "transaction_id": transaction_id,
+            "amount": amount,
+        },
+        agent_id=agent_id,
+    )
+
+
 async def _open_rows(session: AsyncSession, payload: dict) -> list[FinanceTransaction]:
     """The rows a pending question is still about."""
     if payload.get("topic") == "category":
@@ -181,10 +213,20 @@ async def answer(session: AsyncSession, proposal: AgentProposal, given: dict | N
             category = CategoryAnswer.model_validate(given or {}).category
         elif topic == "overdue":
             choice = OverdueAnswer.model_validate(given or {}).choice
+        elif topic == "goal_spend":
+            choice = GoalSpendAnswer.model_validate(given or {}).choice
         else:
             amount = SavingsAnswer.model_validate(given or {}).amount
     except ValidationError as exc:
         raise FinanceValidationError("This question needs an answer") from exc
+
+    if topic == "goal_spend":
+        if choice == "completed":
+            goal = await session.get(Goal, UUID(payload["goal_id"]))
+            if goal is not None and goal.status in ("active", "extended"):
+                goal.status = "completed"
+                goal.updated_at = datetime.now(timezone.utc)
+        return
 
     rows = await _open_rows(session, payload)
     if not rows:

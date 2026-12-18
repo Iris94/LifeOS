@@ -15,10 +15,21 @@ export const questionSchema = z.discriminatedUnion('topic', [
     amount: z.number(),
   }),
   z.object({ topic: z.literal('savings'), amount: z.number() }),
+  z.object({
+    topic: z.literal('goal_spend'),
+    goal_title: z.string(),
+    title: z.string(),
+    amount: z.number(),
+  }),
 ])
 
 export type OverdueChoice = 'paid' | 'owed' | 'skipped'
-export type FinanceAnswer = { category: string } | { choice: OverdueChoice } | { amount: number }
+export type GoalSpendChoice = 'completed' | 'not_yet'
+export type FinanceAnswer =
+  | { category: string }
+  | { choice: OverdueChoice }
+  | { amount: number }
+  | { choice: GoalSpendChoice }
 
 /** The answer already filled in when the question opens. An unpaid item has
  * none: guessing there would move money. */

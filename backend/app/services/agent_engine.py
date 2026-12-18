@@ -176,6 +176,52 @@ TASK_CONTRACTS: dict[str, str] = {
         "a long silence). Observations only, no actions, no invented "
         "mechanical facts about a specific car that are not in the input."
     ),
+    "goal_review": (
+        "TASK CONTRACT: You receive computed goal facts about a period in "
+        "the input (`facts`: open goals with days left, overdue and "
+        "due-soon flags, monthly saving estimates, and goals decided in "
+        "the period), the domain document so far (`previous_document`, "
+        "may be empty) and the `cadence`. Reply with a single JSON object "
+        "and nothing else, shaped as: "
+        '{"section_md": string, "summary": string, '
+        '"current_state": string | null, "priority": integer 1-3, '
+        '"title": string}. '
+        "`section_md` is a concise markdown section analysing only the "
+        "supplied facts (name missing data instead of inventing it); "
+        "`summary` is one or two sentences for a report; `current_state` "
+        "is a short replacement summary for weekly/monthly reviews. Use "
+        "only the numbers given. Be honest about drift and overdue goals "
+        "without guilt-tripping. Write in the language of the goal texts, "
+        "usually Bosnian or English."
+    ),
+    "goal_opinion": (
+        "TASK CONTRACT: You receive computed goal facts, trend context "
+        "and the goals document in the input. Reply with a single "
+        "JSON object and nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, '
+        '"notify": boolean, "observations": [string]}. '
+        "Give a short opinion on the user's direction from the supplied "
+        "facts only. `notify` is true only when Neuro should surface this "
+        "(a goal overdue, due within days, or a quiet win worth naming). "
+        "Observations only, no actions, never invent progress."
+    ),
+    "goal_extract": (
+        "TASK CONTRACT: The user is talking to the goals agent. Decide "
+        "whether the message states a NEW goal worth saving. Reply with a "
+        "single JSON object and nothing else, shaped as: "
+        '{"is_goal": boolean, "reply": string, "goal": object | null}. '
+        "If it is a goal: `goal` is {\"title\": string, \"text\": string, "
+        "\"domain\": \"body\" | \"goals\" | \"finances\" | \"car\" | null, "
+        "\"target_date\": \"YYYY-MM-DD\", \"target_amount_bam\": number | null}. "
+        "Resolve relative dates against the current date in the input "
+        "(for example 'by the end of summer' -> that year's 2026-08-31; "
+        "'in three months' -> today plus three months). `target_amount_bam` "
+        "is only the price when the user named one. `reply` confirms what "
+        "you saved, in the language of the message. If it is not a goal "
+        "(a question, a correction, small talk): `is_goal` is false, "
+        "`goal` is null, and `reply` is your normal short answer. Never "
+        "invent a date or an amount the user did not imply."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "
