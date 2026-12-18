@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/widgets/Card'
 import { CardButton } from '@/components/widgets/CardButton'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
+import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
 import { formatDayMonth, toInputDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useDeleteGoalMutation, useGoalsQuery, useSetGoalStatusMutation } from './api'
@@ -210,6 +211,8 @@ export function GoalsPage() {
           </div>
         )}
       </PageSection>
+
+      <DomainFinanceForm domain="goals" />
 
       <Modal
         open={modal !== null}

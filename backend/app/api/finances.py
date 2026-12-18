@@ -12,8 +12,12 @@ from app.core.database import get_db
 from app.models.finance_transaction import FinanceTransaction
 from app.models.schemas import (
     CashFlowPoint,
+    DomainEntryCreate,
+    DomainLinkOut,
+    DomainLinkUpdate,
     FinanceCategoryOut,
     FinanceOverviewOut,
+    LinkableDomain,
     MonthlyKindRequest,
     PaginatedTransactions,
     TransactionCreate,
@@ -21,6 +25,7 @@ from app.models.schemas import (
     TransactionPatch,
     TransactionStatusRequest,
 )
+from app.services.finances import links as links_service
 from app.services.finances import stats, transactions
 from app.services.finances.categories import list_categories
 from app.services.finances.dates import local_today, month_of
@@ -60,6 +65,27 @@ async def cash_flow(
     session: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     return await stats.get_cash_flow(session, local_today(), int(days))
+
+
+@router.get("/links", response_model=list[DomainLinkOut])
+async def get_links(session: AsyncSession = Depends(get_db)) -> list[dict]:
+    return await links_service.list_links(session)
+
+
+@router.put("/links/{domain}", response_model=DomainLinkOut)
+async def put_link(
+    domain: LinkableDomain, payload: DomainLinkUpdate, session: AsyncSession = Depends(get_db)
+) -> dict:
+    return await links_service.set_link(session, domain, payload.connected)
+
+
+@router.post("/domain-entries", response_model=TransactionOut, status_code=201)
+async def post_domain_entry(
+    payload: DomainEntryCreate, session: AsyncSession = Depends(get_db)
+) -> dict:
+    async with _http_errors():
+        row = await links_service.create_domain_entry(session, payload)
+    return await _out(session, row)
 
 
 @router.get("/categories", response_model=list[FinanceCategoryOut])

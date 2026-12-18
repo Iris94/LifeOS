@@ -975,6 +975,30 @@ class MonthlyKindRequest(BaseModel):
     kind: FinanceMonthlyKind
 
 
+LinkableDomain = Literal["body", "goals", "car", "schedule"]
+
+
+class DomainLinkOut(BaseModel):
+    domain: str
+    connected: bool
+
+
+class DomainLinkUpdate(BaseModel):
+    connected: bool
+
+
+class DomainEntryCreate(BaseModel):
+    """A money input from inside another domain (its finance form)."""
+
+    domain: LinkableDomain
+    type: Literal["income", "expense", "savings"]
+    title: FinanceTitle
+    amount: FinanceAmount = Field(gt=0)
+    kind: Literal["subscription", "recurring", "planned"] = "planned"
+    on_date: date | None = None
+    notes: FinanceNotes = ""
+
+
 class TransactionOut(BaseModel):
     id: UUID
     type: Literal["income", "expense", "savings"]
@@ -988,6 +1012,7 @@ class TransactionOut(BaseModel):
     category: str
     monthly_id: UUID | None
     period_month: str | None
+    domain: str | None = None
     closes_month: str | None
     repeats: bool  # the monthly item is still active
     source: Literal["manual", "sms", "system"]
@@ -1022,6 +1047,9 @@ class FinanceOverviewOut(BaseModel):
     savings_total: float
     savings_planned: list[TransactionOut]
     monthly: list[TransactionOut]
+    # Rows tagged with an origin domain (this month, plus overdue expected);
+    # the charts group these separately so nothing is counted twice.
+    domain_rows: list[TransactionOut] = Field(default_factory=list)
 
 
 class CashFlowPoint(BaseModel):

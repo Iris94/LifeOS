@@ -7,6 +7,7 @@ import { PageSection } from '@/components/layout/PageSection'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
+import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
 import { formatDayMonth, toInputDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useCompleteNoteMutation, useDeleteEventMutation, useDeleteNoteMutation, useScheduleEventsQuery, useScheduleNotesQuery } from './api'
@@ -229,6 +230,8 @@ export function SchedulePage() {
           </ul>
         )}
       </PageSection>
+
+      <DomainFinanceForm domain="schedule" />
     </PageContainer>
   )
 }

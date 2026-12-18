@@ -7,6 +7,7 @@ from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.domain_document import DomainDocument, DomainDocumentRevision
 from app.models.finance_category import FinanceCategory
+from app.models.finance_domain_link import FinanceDomainLink
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
@@ -28,6 +29,7 @@ __all__ = [
     "DomainDocument",
     "DomainDocumentRevision",
     "FinanceCategory",
+    "FinanceDomainLink",
     "FinanceMonthlyItem",
     "FinanceTransaction",
     "FoodEntry",

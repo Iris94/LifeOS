@@ -87,6 +87,7 @@ def _expected_row(
         category_locked=False,
         monthly_id=item.id,
         period_month=period,
+        domain=item.domain,
         source="system",
     )
 

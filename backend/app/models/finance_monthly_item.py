@@ -30,6 +30,7 @@ class FinanceMonthlyItem(Base):
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     amount_bam: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     day: Mapped[int] = mapped_column(Integer, nullable=False)
+    domain: Mapped[str | None] = mapped_column(String(20), nullable=True)
     generated_through: Mapped[str] = mapped_column(String(7), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

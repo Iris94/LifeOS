@@ -12,6 +12,7 @@ import { ProgressPanel } from './ProgressPanel'
 import { WorkoutEditor } from './WorkoutEditor'
 import { WorkoutGrid } from './WorkoutGrid'
 import { WorkoutLogger } from './WorkoutLogger'
+import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
 import { ENVIRONMENT_LABELS, type WorkoutTemplate } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
 
@@ -83,6 +84,8 @@ export function BodyPage() {
       <PageSection title="Food" className="col-span-12 laptop:col-span-6">
         <FoodPanel />
       </PageSection>
+
+      <DomainFinanceForm domain="body" />
 
       <hr className="rule-fade col-span-12" />
 

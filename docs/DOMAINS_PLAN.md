@@ -389,6 +389,25 @@ Otvorena pitanja:
 
 ## Korak 10 — Povezivanje domena sa financijama
 
+Status: **urađeno** (migracija `0012_finance_domains`, primijenjena).
+
+- `finance_domain_links` + `domain` kolone na `transactions` i
+  `finance_monthly_items`. Uključivanje/isključivanje iz Finances
+  kartice "Connected domains" (modal). Isključivanje samo skriva forme
+  i chart grupe; redovi zadržavaju oznaku i ostaju u ciframa.
+- Zajednička `DomainFinanceForm` na Body/Car/Goals/Schedule stranici
+  (samo kad je domena povezana): type, kind
+  (planned/subscription/recurring), title, amount, datum, notes.
+  Upis preko `links.create_domain_entry` — monthly vrste koriste
+  postojeći monthly sistem, planned je jedan red (expected dok je u
+  budućnosti).
+- Chartovi: domain redovi izuzeti iz kategorija/monthly grupa i
+  grupisani po domeni (brojanje tačno jednom); planned redovi u Monthly
+  modalu (grupa Planned) sa istim Mark paid/Skip dugmadima.
+- Schedule događaj sa iznosom automatski postaje expected planned
+  trošak u svom mjesecu (finance daily, jednom po pojavljivanju).
+- Ostaje kasnije: tekstualna pravila tipa "1000 km prije servisa".
+
 Osnova je već opisana u `docs/FINANCES_SPEC.md` (povezane domene), ali se mora uskladiti sa aktuelnom rework verzijom financija.
 
 Dizajn:

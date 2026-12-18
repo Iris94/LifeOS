@@ -23,6 +23,8 @@ export const transactionSchema = z.object({
   monthly_id: z.string().nullable(),
   /** The month a monthly row belongs to, even when paid in a later one. */
   period_month: z.string().nullable(),
+  /** Originating domain for rows typed in another domain's finance form. */
+  domain: z.string().nullable().default(null),
   /** Set on the savings row that carries what was left of this month. */
   closes_month: z.string().nullable(),
   /** The monthly item behind it is still active. */
@@ -65,7 +67,27 @@ export const overviewSchema = z.object({
   savings_planned: z.array(transactionSchema),
   /** This month's monthly rows, plus unpaid ones of earlier months. */
   monthly: z.array(transactionSchema),
+  /** Rows tagged with an origin domain; grouped separately in the charts. */
+  domain_rows: z.array(transactionSchema).default([]),
 })
+
+export const domainLinkSchema = z.object({
+  domain: z.enum(['body', 'goals', 'car', 'schedule']),
+  connected: z.boolean(),
+})
+export type DomainLink = z.infer<typeof domainLinkSchema>
+export type LinkableDomain = DomainLink['domain']
+export const domainLinksSchema = z.array(domainLinkSchema)
+
+export interface DomainEntryBody {
+  domain: LinkableDomain
+  type: 'income' | 'expense' | 'savings'
+  title: string
+  amount: number
+  kind: 'subscription' | 'recurring' | 'planned'
+  on_date: string
+  notes: string
+}
 export type FinanceOverview = z.infer<typeof overviewSchema>
 
 export const cashFlowSchema = z.array(

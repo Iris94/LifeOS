@@ -160,15 +160,16 @@ async def set_status(
     row = await get_transaction(session, transaction_id)
     if row.status == status:
         return row
-    if row.monthly_id is None or row.period_month is None:
-        raise FinanceValidationError("Only monthly transactions can change status")
+    if row.monthly_id is None and row.kind != "planned":
+        raise FinanceValidationError("Only monthly or planned transactions can change status")
     before = month_of(row.occurred_at)
-    item = await _get_item(session, row.monthly_id)
+    item = await _get_item(session, row.monthly_id) if row.monthly_id is not None else None
     if status == "completed":
         row.occurred_at = as_local(at) if at else datetime.now(timezone.utc)
         _check_not_future(row.occurred_at)
-    elif status == "expected":
+    elif status == "expected" and item is not None and row.period_month is not None:
         row.occurred_at = due_at(row.period_month, item.day)
+    # A planned row going back to expected keeps its planned date.
     row.status = status
     row.updated_at = datetime.now(timezone.utc)
     await _finish(session, before, month_of(row.occurred_at))
@@ -190,12 +191,15 @@ async def repeat_monthly(
         if item.is_active:
             return row
         item.is_active = True
+        if row.domain:
+            item.domain = row.domain
     else:
         item = FinanceMonthlyItem(
             type=row.type,
             title=row.title,
             amount_bam=row.amount_bam,
             day=at.day,
+            domain=row.domain,
             is_active=True,
         )
     period = row.period_month or month_of(at)

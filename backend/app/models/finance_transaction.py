@@ -47,6 +47,10 @@ class FinanceTransaction(Base):
             "status IN ('expected', 'completed', 'skipped')", name="ck_transactions_status"
         ),
         CheckConstraint("source IN ('manual', 'sms', 'system')", name="ck_transactions_source"),
+        CheckConstraint(
+            "domain IS NULL OR domain IN ('body', 'goals', 'car', 'schedule')",
+            name="ck_transactions_domain",
+        ),
         CheckConstraint("type = 'savings' OR amount_bam > 0", name="ck_transactions_amount"),
         CheckConstraint(
             "(monthly_id IS NOT NULL) = COALESCE(kind IN ('subscription', 'recurring'), false)"
@@ -75,6 +79,9 @@ class FinanceTransaction(Base):
         PGUUID(as_uuid=True), ForeignKey("finance_monthly_items.id"), nullable=True
     )
     period_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    # Originating domain when this row came from a domain finance form;
+    # null for rows typed straight into Finances.
+    domain: Mapped[str | None] = mapped_column(String(20), index=True, nullable=True)
     closes_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     # Bank SMS details, filled only by the webhook.

@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { CardButton } from '@/components/widgets/CardButton'
 import { NUMERIC_CELL_STYLE } from '@/features/body/workoutAppearance'
+import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
 import { formatDayMonth, toInputDate } from '@/lib/format'
 import {
   useCreateEntryMutation,
@@ -355,6 +356,8 @@ export function CarPage() {
               emptyText="No entries yet."
             />
           </PageSection>
+
+          <DomainFinanceForm domain="car" />
         </>
       )}
 

@@ -73,9 +73,40 @@ function rowSlices(rows: Transaction[], color: (row: Transaction) => string): Sl
     .sort((a, b) => Number(a.expected) - Number(b.expected) || b.value - a.value)
 }
 
+export const DOMAIN_LABELS: Record<string, string> = {
+  body: 'Body',
+  goals: 'Goals',
+  car: 'Car',
+  schedule: 'Schedule',
+}
+
+const DOMAIN_COLORS: Record<string, string> = {
+  body: 'var(--chart-3)',
+  goals: 'var(--chart-4)',
+  car: 'var(--chart-1)',
+  schedule: 'var(--chart-6)',
+}
+
+/** Rows tagged with an origin domain, grouped per domain. They are kept
+ * out of the category/monthly groups so every amount counts once. */
+function domainGroups(overview: FinanceOverview, type: TransactionType): SliceGroup[] {
+  const byDomain = new Map<string, Transaction[]>()
+  for (const row of overview.domain_rows ?? []) {
+    if (row.type !== type || !row.domain) continue
+    byDomain.set(row.domain, [...(byDomain.get(row.domain) ?? []), row])
+  }
+  return [...byDomain.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([domain, rows]) => ({
+      title: DOMAIN_LABELS[domain] ?? domain,
+      slices: rowSlices(rows, () => DOMAIN_COLORS[domain] ?? OTHER_COLOR),
+      emptyText: 'Nothing here yet.',
+    }))
+}
+
 export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
   const monthly = overview.monthly.filter(
-    (row) => row.type === 'income' && row.status !== 'skipped',
+    (row) => row.type === 'income' && row.status !== 'skipped' && !row.domain,
   )
   return [
     {
@@ -88,13 +119,14 @@ export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
       slices: categorySlices(overview.income, INCOME_COLORS),
       emptyText: 'Nothing else this month.',
     },
+    ...domainGroups(overview, 'income'),
   ]
 }
 
 /** Every expense of the month exactly once: one-off ones by category, the
  * monthly ones by name. A linked domain becomes one more group here. */
 export function expenseGroups(overview: FinanceOverview): SliceGroup[] {
-  const monthly = monthlyExpenses(overview)
+  const monthly = monthlyExpenses(overview).filter((row) => !row.domain)
   const ofKind = (kind: Transaction['kind']) => monthly.filter((row) => row.kind === kind)
   return [
     {
@@ -112,6 +144,7 @@ export function expenseGroups(overview: FinanceOverview): SliceGroup[] {
       slices: rowSlices(ofKind('recurring'), () => 'var(--chart-6)'),
       emptyText: 'Nothing recurring this month.',
     },
+    ...domainGroups(overview, 'expense'),
   ]
 }
 

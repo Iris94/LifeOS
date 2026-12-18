@@ -105,7 +105,29 @@ Podkategorije:
 - Kad nije siguran, pravi pitanje u Briefingu. Slična pitanja se grupišu po trgovcu. Odgovor postaje pravilo, pa se isto ne pita ponovo.
 - Python priprema podatke i upisuje provjeren rezultat. Grupisanje po smislu radi model.
 
-## 7. Povezivanje domena (kasnije, izgled ga već predviđa)
+## 7. Povezivanje domena (implementirano 2026-12-18, migracija `0012_finance_domains`)
+
+- `finance_domain_links`: po jedna zastavica po domeni (`body`, `goals`,
+  `car`, `schedule`); uključuje se iz kartice "Connected domains" na
+  Finances stranici. Isključivanje samo skriva forme i chart grupe —
+  redovi zadržavaju `domain` oznaku i ostaju u ukupnim ciframa.
+- Povezana domena dobija `DomainFinanceForm` na svojoj strani: type
+  (income/expense/savings), kind (one-time `planned`, `subscription`,
+  `recurring`), title, amount, datum (opciono, default danas), notes.
+  Upis ide u istu `transactions` tabelu preko
+  `services/finances/links.py::create_domain_entry`: monthly vrste
+  prave/rekoriste monthly stavku sa domenom, planned je jedan red
+  (expected dok je datum u budućnosti, completed kad prođe).
+- Chartovi: domain redovi se izuzimaju iz kategorija/subscriptions/
+  recurring grupa i dobijaju svoju grupu po domeni — svaki iznos se u
+  donut grafikonu broji tačno jednom. Planned redovi se pojavljuju u
+  Monthly modalu (grupa Planned) i status im se mijenja istim dugmadima
+  kao monthly redovima.
+- Schedule događaj sa iznosom: finance daily job (`create_due_schedule_expenses`)
+  jednom po pojavljivanju (oznaka u notes) pravi expected planned trošak
+  u njegovom mjesecu — samo kad je Schedule povezan.
+- Ostaje kasnije: uslovi iz teksta kao pravila ("1000 km prije servisa")
+  i dugme/formular tačno po domeni iznad forme.
 
 - Povezivanje se uključuje iz Finances. Sav novac ostaje u tabeli Finances, a red dobija oznaku domene. Isključivanje skriva prikaz, podaci ostaju.
 - Povezana domena dobija dugme koje otvara unos: glavna kategorija (obavezno), podkategorija (opciono), pa `subscription`, `recurring` ili `other`.
@@ -123,6 +145,7 @@ Podkategorije:
 | `title`, `notes`, `amount_bam`, `occurred_at` | unos |
 | `category_id`, `category_locked` | podkategorija; `locked` kad ju je odredio korisnik |
 | `monthly_id`, `period_month` | stavka koja se ponavlja i mjesec kojem red pripada |
+| `domain` | oznaka domene porijekla (prazno za ručne unose u Finances) |
 | `closes_month` | samo na savings redu koji nosi ostatak tog mjeseca |
 | `source` | `manual`, `sms`, `system` |
 

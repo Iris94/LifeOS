@@ -14,6 +14,7 @@ from app.models.car_entry import CarEntry
 from app.models.car_vehicle import CarVehicle
 from app.models.domain_document import DomainDocument, DomainDocumentRevision
 from app.models.finance_category import FinanceCategory
+from app.models.finance_domain_link import FinanceDomainLink
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
@@ -41,6 +42,7 @@ MODELS = (
     NeuroBriefing,
     MemoryNote,
     FinanceCategory,
+    FinanceDomainLink,
     FinanceMonthlyItem,
     FinanceTransaction,
     CarVehicle,
@@ -70,6 +72,14 @@ def _matches(row, clause) -> bool:
         wanted = {"true": True, "false": False}.get(str(clause.right).lower())
         return (actual is wanted) == (clause.operator is is_)
     expected = getattr(clause.right, "value", None)
+    if getattr(clause.operator, "__name__", "") in ("contains_op", "startswith_op", "endswith_op"):
+        text = str(actual or "")
+        needle = str(expected or "")
+        if clause.operator.__name__ == "contains_op":
+            return needle in text
+        if clause.operator.__name__ == "startswith_op":
+            return text.startswith(needle)
+        return text.endswith(needle)
     if getattr(clause.operator, "__name__", "") == "in_op":
         return actual in (expected or [])
     if getattr(clause.operator, "__name__", "") == "not_in_op":

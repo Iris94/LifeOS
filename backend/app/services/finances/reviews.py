@@ -20,6 +20,7 @@ from app.services import documents
 from app.services.agent_engine import AgentEngine, find_domain_agent
 from app.services.finances.categories import category_names, title_key
 from app.services.finances.months import ensure_months
+from app.services.finances.links import create_due_schedule_expenses
 from app.services.finances.questions import ask_category, ask_goal_spend, ask_month_questions
 from app.services.goals.goals import find_spending_candidates, refresh_goal_estimates
 from app.services.finances.sorting import sort_new_transactions
@@ -80,8 +81,10 @@ async def run_finance_daily(session: AsyncSession, *, today: date) -> dict:
         )
     if goal_questions:
         await session.commit()
+    schedule_expenses = await create_due_schedule_expenses(session, today)
     return {"outcome": "done", "month_questions": asked, "sorting": sorting,
             "goal_estimates": estimates, "goal_questions": goal_questions,
+            "schedule_expenses": schedule_expenses,
             "agent_run_id": sorting.get("agent_run_id")}
 
 

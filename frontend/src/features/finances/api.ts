@@ -1,11 +1,15 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/lib/api-client'
 import {
   cashFlowSchema,
   categoriesSchema,
+  domainLinkSchema,
+  domainLinksSchema,
   overviewSchema,
   paginatedTransactionsSchema,
   transactionSchema,
+  type DomainEntryBody,
+  type LinkableDomain,
   type MonthlyKind,
   type TransactionBody,
   type TransactionPatchBody,
@@ -150,6 +154,32 @@ export function useChangeMonthlyKindMutation() {
   return useMutation({
     mutationFn: ({ itemId, kind }: { itemId: string; kind: MonthlyKind }) =>
       apiPatch(`/api/finances/monthly/${itemId}`, { kind }),
+    onSuccess,
+  })
+}
+
+export function useLinksQuery() {
+  return useQuery({
+    queryKey: [FINANCES_KEY, 'links'],
+    queryFn: ({ signal }) => apiGet('/api/finances/links', domainLinksSchema, signal),
+    staleTime: STALE_MS,
+  })
+}
+
+export function useSetLinkMutation() {
+  const onSuccess = useInvalidateFinances()
+  return useMutation({
+    mutationFn: ({ domain, connected }: { domain: LinkableDomain; connected: boolean }) =>
+      apiPut(`/api/finances/links/${domain}`, { connected }, domainLinkSchema),
+    onSuccess,
+  })
+}
+
+export function useCreateDomainEntryMutation() {
+  const onSuccess = useInvalidateFinances()
+  return useMutation({
+    mutationFn: (body: DomainEntryBody) =>
+      apiPost('/api/finances/domain-entries', body, transactionSchema),
     onSuccess,
   })
 }

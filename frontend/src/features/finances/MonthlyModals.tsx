@@ -204,6 +204,7 @@ export function MonthlyListModal({
   const groups = [
     { title: 'Subscriptions', rows: expenses.filter((row) => row.kind === 'subscription') },
     { title: 'Recurring', rows: expenses.filter((row) => row.kind === 'recurring') },
+    { title: 'Planned', rows: shown.filter((row) => row.kind === 'planned') },
     { title: 'Income', rows: shown.filter((row) => row.type === 'income') },
   ]
   return (

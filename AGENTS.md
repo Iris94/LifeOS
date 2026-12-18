@@ -291,6 +291,11 @@
   until there are about three months of data. SMS ingestion is
   deterministic (`POST /api/webhooks/sms`, `X-API-Key`), FX from the
   balance delta; cash withdrawals are recognised but not recorded.
+  Domains connect to Finances from the Finances page (`finance_domain_links`):
+  a connected domain shows the shared finance form and its rows carry a
+  `domain` tag, grouped separately in the charts (counted once);
+  disconnecting only hides forms/groups. Schedule events with an amount
+  become expected planned expenses in their month (finance daily).
 - A domain is the chain boundary: a job loads only its own domain's data
   and its own workers (slug = unique instance ID, name = display name sent
   to Neuro); Neuro alone reads every domain's summaries. A missed weekly or

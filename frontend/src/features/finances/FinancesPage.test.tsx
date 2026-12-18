@@ -19,6 +19,7 @@ function row(values: Partial<Transaction>): Transaction {
     category: 'Groceries',
     monthly_id: null,
     period_month: null,
+    domain: null,
     closes_month: null,
     repeats: false,
     source: 'manual',
@@ -66,6 +67,7 @@ const OVERVIEW: FinanceOverview = {
   savings_total: 140,
   savings_planned: [],
   monthly: [NETFLIX],
+  domain_rows: [],
 }
 
 interface Call {
