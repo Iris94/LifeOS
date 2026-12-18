@@ -1,7 +1,7 @@
 # LifeOS — plan za generisanje domena, refaktor i povezivanje
 
-Status: nacrt za zajedničku potvrdu  
-Plan mode: bez izmena u repozitorijumu dok korisnik ne prebaci agenta u režim za implementaciju.
+Status: koraci 1–7 i 9–13 urađeni; korak 8 preskočen (vidi dolje).
+Ispravke iz ručnog testiranja žive u [`docs/FIXES.md`](FIXES.md).
 
 ## 0. Dogovor o radu
 
