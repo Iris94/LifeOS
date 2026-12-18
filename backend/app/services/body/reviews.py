@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.agent_report import AgentReport
 from app.models.food_entry import FoodEntry
 from app.models.schemas import TemplateCreate, TemplateUpdate
 from app.models.workout_log import WorkoutLog
@@ -26,6 +25,7 @@ from app.services.agent_engine import AgentEngine
 from app.services.body import workouts as workouts_service
 from app.services.body.food import find_body_agent
 from app.services.proposals import template_snapshot
+from app.services.reports import create_report
 
 BODY_DOCUMENT_TITLE = "Body review"
 
@@ -253,31 +253,6 @@ def _proposal_signals(current: dict, previous: dict) -> dict:
     }
 
 
-async def _create_report(
-    session: AsyncSession,
-    *,
-    agent_id,
-    run_id,
-    title: str,
-    summary: str,
-    priority: int,
-    payload: dict,
-) -> AgentReport:
-    report = AgentReport(
-        agent_id=agent_id,
-        run_id=run_id,
-        domain="body",
-        title=title[:300],
-        summary=summary,
-        priority=max(1, min(3, priority)),
-        payload=payload,
-    )
-    session.add(report)
-    await session.commit()
-    await session.refresh(report)
-    return report
-
-
 async def run_body_review(
     session: AsyncSession,
     *,
@@ -307,7 +282,7 @@ async def run_body_review(
             "cadence": cadence,
             "period": {"start": str(period_start), "end": str(period_end)},
             "facts": facts,
-            "previous_document": (doc.content_md[-12000:] if doc else ""),
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
         },
         triggered_by="cron",
         task="body_review",
@@ -335,8 +310,9 @@ async def run_body_review(
         agent_run_id=run.id,
         current_state_md=out.current_state,
     )
-    report = await _create_report(
+    report = await create_report(
         session,
+        domain="body",
         agent_id=agent.id,
         run_id=run.id,
         title=out.title or heading,
@@ -459,7 +435,7 @@ async def run_body_proposal_review(
             "period": {"start": str(period_start), "end": str(period_end)},
             "signals": signals,
             "facts": facts,
-            "previous_document": (doc.content_md[-12000:] if doc else ""),
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
         },
         triggered_by="cron",
         task="body_proposal_review",
@@ -474,8 +450,9 @@ async def run_body_proposal_review(
 
     report = None
     if out.should_propose or out.notify or out.questions:
-        report = await _create_report(
+        report = await create_report(
             session,
+            domain="body",
             agent_id=agent.id,
             run_id=run.id,
             title="Body proposal review",

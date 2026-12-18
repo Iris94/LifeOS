@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import raise_service_error
 from app.core.database import get_db
 from app.models.finance_transaction import FinanceTransaction
 from app.models.schemas import (
@@ -33,10 +34,12 @@ router = APIRouter(prefix="/finances", tags=["finances"])
 async def _http_errors() -> AsyncIterator[None]:
     try:
         yield
-    except FinanceNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except FinanceValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (FinanceNotFoundError, FinanceValidationError) as exc:
+        raise_service_error(
+            exc,
+            not_found_error=FinanceNotFoundError,
+            validation_error=FinanceValidationError,
+        )
 
 
 async def _out(session: AsyncSession, row: FinanceTransaction) -> dict:

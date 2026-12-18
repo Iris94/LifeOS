@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import raise_service_error as _raise_domain_error
 from app.core.database import get_db
 from app.models.schemas import (
     ExerciseSearchResponse,
@@ -31,11 +32,9 @@ ENVIRONMENTS = {"home", "calisthenics", "gym"}
 
 
 def _raise_service_error(exc: Exception) -> None:
-    if isinstance(exc, BodyNotFoundError):
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if isinstance(exc, BodyValidationError):
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    raise exc
+    _raise_domain_error(
+        exc, not_found_error=BodyNotFoundError, validation_error=BodyValidationError
+    )
 
 
 @router.get("/exercises", response_model=ExerciseSearchResponse)

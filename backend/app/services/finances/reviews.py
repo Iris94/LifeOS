@@ -8,22 +8,22 @@
 The agent never computes a number and never writes one."""
 
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
-from app.models.agent_report import AgentReport
 from app.models.finance_transaction import FinanceTransaction
 from app.services import documents
-from app.services.agent_engine import AgentEngine
+from app.services.agent_engine import AgentEngine, find_domain_agent
 from app.services.finances.categories import category_names, title_key
 from app.services.finances.months import ensure_months
 from app.services.finances.questions import ask_category, ask_month_questions
 from app.services.finances.sorting import sort_new_transactions
 from app.services.finances.stats import collect_finance_facts
+from app.services.reports import create_report
 
 # Switch on once there are about three months of real transactions.
 OPINION_JOB_ENABLED = False
@@ -53,46 +53,7 @@ class FinanceOpinionOut(BaseModel):
 
 
 async def find_finance_agent(session: AsyncSession) -> Agent | None:
-    agents = list((await session.execute(select(Agent))).scalars().all())
-    candidates = [
-        agent
-        for agent in agents
-        if agent.domain == "finances"
-        and agent.role == "worker"
-        and agent.is_active
-        and agent.provider_id is not None
-    ]
-    if not candidates:
-        return None
-    candidates.sort(
-        key=lambda agent: agent.created_at or datetime.min.replace(tzinfo=timezone.utc)
-    )
-    return candidates[0]
-
-
-async def _create_report(
-    session: AsyncSession,
-    *,
-    agent_id,
-    run_id,
-    title: str,
-    summary: str,
-    priority: int,
-    payload: dict,
-) -> AgentReport:
-    report = AgentReport(
-        agent_id=agent_id,
-        run_id=run_id,
-        domain="finances",
-        title=title[:300],
-        summary=summary,
-        priority=max(1, min(3, priority)),
-        payload=payload,
-    )
-    session.add(report)
-    await session.commit()
-    await session.refresh(report)
-    return report
+    return await find_domain_agent(session, "finances")
 
 
 async def run_finance_daily(session: AsyncSession, *, today: date) -> dict:
@@ -198,8 +159,9 @@ async def run_finance_review(
         agent_run_id=run.id,
         current_state_md=out.current_state,
     )
-    report = await _create_report(
+    report = await create_report(
         session,
+        domain="finances",
         agent_id=agent.id,
         run_id=run.id,
         title=out.title or heading,
@@ -271,8 +233,9 @@ async def run_finance_opinion_review(
 
     report = None
     if out.notify or out.observations:
-        report = await _create_report(
+        report = await create_report(
             session,
+            domain="finances",
             agent_id=agent.id,
             run_id=run.id,
             title="Finance opinion",

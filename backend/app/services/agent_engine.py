@@ -162,6 +162,27 @@ class AgentInactiveError(AgentEngineError):
     pass
 
 
+async def find_domain_agent(session: AsyncSession, domain: str) -> Agent | None:
+    """The first added active worker agent for a domain that has a provider
+    assigned; other agents of the domain are not started by jobs. Shared by
+    every domain (body, finances, and the ones still to come)."""
+    result = await session.execute(select(Agent))
+    candidates = [
+        agent
+        for agent in result.scalars().all()
+        if agent.domain == domain
+        and agent.role == "worker"
+        and agent.is_active
+        and agent.provider_id is not None
+    ]
+    if not candidates:
+        return None
+    candidates.sort(
+        key=lambda agent: agent.created_at or datetime.min.replace(tzinfo=timezone.utc)
+    )
+    return candidates[0]
+
+
 class AgentEngine:
     """Runs an agent-as-data row: loads its Markdown spec, calls the LLM
     through LLMRouter and logs every execution in agent_runs."""

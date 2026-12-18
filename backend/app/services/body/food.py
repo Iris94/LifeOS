@@ -12,7 +12,7 @@ from app.models.agent import Agent
 from app.models.agent_report import AgentReport
 from app.models.food_entry import FoodEntry
 from app.models.schemas import FoodAnalysisOut, FoodEntryCreate, FoodEntryUpdate
-from app.services.agent_engine import AgentEngine
+from app.services.agent_engine import AgentEngine, find_domain_agent
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
 
 logger = logging.getLogger(__name__)
@@ -61,23 +61,7 @@ async def get_entry(session: AsyncSession, entry_id) -> FoodEntry:
 
 
 async def find_body_agent(session: AsyncSession) -> Agent | None:
-    """The first added active worker agent for the body domain that has a
-    provider assigned; other body agents are not started."""
-    result = await session.execute(select(Agent))
-    candidates = [
-        agent
-        for agent in result.scalars().all()
-        if agent.domain == Domain.BODY.value
-        and agent.role == "worker"
-        and agent.is_active
-        and agent.provider_id is not None
-    ]
-    if not candidates:
-        return None
-    candidates.sort(
-        key=lambda agent: agent.created_at or datetime.min.replace(tzinfo=timezone.utc)
-    )
-    return candidates[0]
+    return await find_domain_agent(session, Domain.BODY.value)
 
 
 async def _clear_analysis(session: AsyncSession, entry: FoodEntry, status: str) -> None:
