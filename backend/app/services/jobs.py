@@ -81,6 +81,18 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         description="Lightweight finance opinion every pseudo-random 5–10 days (off for now)",
     ),
     JobDefinition(
+        "car_weekly", "car", "weekly", "car_review", weekday=4,
+        description="Weekly car review over odometer readings and notes (runs on Fridays)",
+    ),
+    JobDefinition(
+        "car_monthly", "car", "monthly", "car_review",
+        description="Monthly car synthesis over the previous month (runs on the 1st)",
+    ),
+    JobDefinition(
+        "car_opinion", "car", "opinion_review", "car_opinion",
+        description="Lightweight car opinion every pseudo-random 5–10 days",
+    ),
+    JobDefinition(
         "neuro_daily", "neuro", "daily", "neuro_daily",
         description="Neuro daily briefing from unread reports and proposals",
     ),
@@ -242,6 +254,25 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
         from app.services.finances import reviews
 
         return await reviews.run_finance_opinion_review(
+            session,
+            period_start=run.period_start,
+            period_end=run.period_end,
+            job_run_id=run.id,
+        )
+    if definition.handler == "car_review":
+        from app.services.car import reviews
+
+        return await reviews.run_car_review(
+            session,
+            cadence=definition.cadence,
+            period_start=run.period_start,
+            period_end=run.period_end,
+            job_run_id=run.id,
+        )
+    if definition.handler == "car_opinion":
+        from app.services.car import reviews
+
+        return await reviews.run_car_opinion_review(
             session,
             period_start=run.period_start,
             period_end=run.period_end,

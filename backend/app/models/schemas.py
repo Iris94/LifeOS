@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -480,6 +481,165 @@ class FoodEntryResponse(BaseModel):
 class PaginatedFoodEntries(BaseModel):
     items: list[FoodEntryResponse]
     total: int
+
+
+# --- Car domain ---
+
+_VIN_RE = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
+
+
+def _clean_optional_text(value: Any) -> Any:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned or None
+    return value
+
+
+def _clean_vin(value: Any) -> Any:
+    if isinstance(value, str):
+        cleaned = value.strip().upper().replace(" ", "")
+        if not cleaned:
+            return None
+        if not _VIN_RE.match(cleaned):
+            raise ValueError("VIN must be 17 characters (letters and digits, no I/O/Q)")
+        return cleaned
+    return value
+
+
+class VehicleCreate(BaseModel):
+    make: str = Field(min_length=1, max_length=100)
+    model: str = Field(min_length=1, max_length=100)
+    year: int | None = Field(default=None, ge=1900, le=2100)
+    body_type: str | None = Field(default=None, max_length=50)
+    engine: str | None = Field(default=None, max_length=100)
+    fuel_type: str | None = Field(default=None, max_length=50)
+    transmission: str | None = Field(default=None, max_length=50)
+    drivetrain: str | None = Field(default=None, max_length=50)
+    vin: str | None = Field(default=None, max_length=17)
+    plates: str | None = Field(default=None, max_length=20)
+    purchase_date: date | None = None
+    registration_expires: date | None = None
+    initial_mileage_km: int | None = Field(default=None, ge=0)
+
+    @field_validator("make", "model", mode="before")
+    @classmethod
+    def _clean_required(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator(
+        "body_type", "engine", "fuel_type", "transmission", "drivetrain", "plates",
+        mode="before",
+    )
+    @classmethod
+    def _clean_optional(cls, value: Any) -> Any:
+        return _clean_optional_text(value)
+
+    @field_validator("vin", mode="before")
+    @classmethod
+    def _clean_vin_value(cls, value: Any) -> Any:
+        return _clean_vin(value)
+
+
+class VehicleUpdate(BaseModel):
+    make: str | None = Field(default=None, min_length=1, max_length=100)
+    model: str | None = Field(default=None, min_length=1, max_length=100)
+    year: int | None = Field(default=None, ge=1900, le=2100)
+    body_type: str | None = Field(default=None, max_length=50)
+    engine: str | None = Field(default=None, max_length=100)
+    fuel_type: str | None = Field(default=None, max_length=50)
+    transmission: str | None = Field(default=None, max_length=50)
+    drivetrain: str | None = Field(default=None, max_length=50)
+    vin: str | None = Field(default=None, max_length=17)
+    plates: str | None = Field(default=None, max_length=20)
+    purchase_date: date | None = None
+    registration_expires: date | None = None
+    initial_mileage_km: int | None = Field(default=None, ge=0)
+
+    @field_validator("make", "model", mode="before")
+    @classmethod
+    def _clean_required(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator(
+        "body_type", "engine", "fuel_type", "transmission", "drivetrain", "plates",
+        mode="before",
+    )
+    @classmethod
+    def _clean_optional(cls, value: Any) -> Any:
+        return _clean_optional_text(value)
+
+    @field_validator("vin", mode="before")
+    @classmethod
+    def _clean_vin_value(cls, value: Any) -> Any:
+        return _clean_vin(value)
+
+
+class VehicleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    make: str
+    model: str
+    year: int | None
+    body_type: str | None
+    engine: str | None
+    fuel_type: str | None
+    transmission: str | None
+    drivetrain: str | None
+    vin: str | None
+    plates: str | None
+    purchase_date: date | None
+    registration_expires: date | None
+    initial_mileage_km: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CarEntryCreate(BaseModel):
+    kind: Literal["mileage", "note"]
+    mileage_km: int | None = Field(default=None, ge=0)
+    text: str = Field(default="", max_length=2000)
+    occurred_on: date
+
+    @model_validator(mode="after")
+    def _kind_rules(self) -> "CarEntryCreate":
+        if self.kind == "mileage" and self.mileage_km is None:
+            raise ValueError("mileage entry needs mileage_km")
+        if self.kind == "note":
+            if self.mileage_km is not None:
+                raise ValueError("note entry cannot carry mileage_km")
+            if not self.text.strip():
+                raise ValueError("note entry needs text")
+        return self
+
+
+class CarEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    vehicle_id: UUID
+    kind: str
+    mileage_km: int | None
+    text: str
+    occurred_on: date
+    created_at: datetime
+    updated_at: datetime
+
+
+class VinDecodeOut(BaseModel):
+    vin: str
+    make: str | None = None
+    model: str | None = None
+    year: int | None = None
+    body_type: str | None = None
+    engine: str | None = None
+    fuel_type: str | None = None
+    transmission: str | None = None
+    drivetrain: str | None = None
 
 
 # --- Jobs, domain documents, proposals (agent automation) ---

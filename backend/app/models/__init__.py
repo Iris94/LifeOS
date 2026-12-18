@@ -1,4 +1,6 @@
 from app.models.agent import Agent
+from app.models.car_entry import CarEntry
+from app.models.car_vehicle import CarVehicle
 from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
 from app.models.agent_run import AgentRun
@@ -26,6 +28,8 @@ __all__ = [
     "FinanceMonthlyItem",
     "FinanceTransaction",
     "FoodEntry",
+    "CarEntry",
+    "CarVehicle",
     "JobRun",
     "MemoryNote",
     "NeuroBriefing",

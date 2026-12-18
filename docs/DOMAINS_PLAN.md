@@ -210,6 +210,22 @@ access-log liniju za `GET /v1/models`. Testovi:
 
 ## Korak 5 — Car domena
 
+Status: **urađeno** (spec: `docs/CAR_SPEC.md`).
+
+- Odluke korisnika: NHTSA katalog + jednokratni VIN decoder (uzimaju se
+  samo summary podaci: marka, model, godina, karoserija, motor, gorivo,
+  mjenjač, pogon); jedno vozilo; siluete po tipu karoserije u zlatnoj
+  akcent boji (`CarSilhouette`, 8 tipova); chart = kilometraža kroz vrijeme.
+- Backend: `car_vehicles` + `car_entries` (migracija `0009_car`, primijenjena),
+  CRUD API `/api/car`, catalog proxy (makes/models/VIN, bez ključa, 502 na
+  kvar), jobovi `car_weekly`/`car_monthly`/`car_opinion` (nema dnevnog).
+- Agent **Apex** kreiran u bazi (domain `car`, spec `agents_specs/car.md`):
+  vrhunski auto stručnjak (F1/ref race inženjer pristup), ali bez
+  izmišljanja mehaničkih činjenica o konkretnom autu van podataka.
+- Frontend `/car`: card-button za dodavanje/izmjenu, summary panel (4/12)
+  sa siluetom i podacima, mileage chart (6/12) sa formom za novi unos,
+  "Your take" tekst input (2/12) koji sprema note u tabelu, entries tabela.
+
 Domen ključ već postoji: `car`.
 
 Plan istraživanja API-ja pre implementacije:
@@ -300,6 +316,11 @@ Otvorena pitanja:
 - Koliko boja u paleti: ~6 theme-compatible ili kompletan set iz theme.css?
 
 ## Korak 8 — Body hrana: tiha analiza
+
+Status: **preskočen** (2026-12-18, odluka korisnika). Kontradiktuje se sa
+kasnijim koracima (Korak 11 — agent pita u chatu kad nešto nije jasno, npr.
+da li da računa kalorije; i Korak 9 — vidljiva multi-agent komunikacija).
+Ne radimo ga; food analiza ostaje kakva jeste dok se ti koraci ne slože.
 
 - Automatska analiza hrane ostaje u pozadini: agent upiše strukturisane rezultate u bazu.
 - Korisniku se ne prikazuje zaseban odgovor, komentar ni obaveštenje za običan unos hrane.

@@ -145,6 +145,37 @@ TASK_CONTRACTS: dict[str, str] = {
         "payload. You are only suggesting the revision — the user accepts "
         "or rejects it afterwards; never claim you applied it."
     ),
+    "car_review": (
+        "TASK CONTRACT: You receive computed car facts about a period in "
+        "the input (`facts`: vehicles with odometer readings, kilometres "
+        "driven in the current and previous period, the user's notes, and "
+        "whether registration is due soon), the domain document so far "
+        "(`previous_document`, may be empty) and the `cadence`. Reply with "
+        "a single JSON object and nothing else, shaped as: "
+        '{"section_md": string, "summary": string, '
+        '"current_state": string | null, "priority": integer 1-3, '
+        '"title": string}. '
+        "`section_md` is a concise markdown section analysing only the "
+        "supplied facts (name missing readings instead of inventing them); "
+        "`summary` is one or two sentences for a report; `current_state` "
+        "is a short replacement summary for weekly/monthly reviews and "
+        "null for daily ones. Use only the numbers given — never compute "
+        "new ones. Note unusual kilometre jumps or drops, long gaps with "
+        "no readings, and registration coming due. Write in the language "
+        "of the supplied notes, usually Bosnian or English."
+    ),
+    "car_opinion": (
+        "TASK CONTRACT: You receive computed car facts, trend context "
+        "and the car document in the input. Reply with a single "
+        "JSON object and nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, '
+        '"notify": boolean, "observations": [string]}. '
+        "Give a short expert opinion on the car's use and state from the "
+        "supplied facts only. `notify` is true only when Neuro should "
+        "surface this to the user (registration due, an odd odometer jump, "
+        "a long silence). Observations only, no actions, no invented "
+        "mechanical facts about a specific car that are not in the input."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "

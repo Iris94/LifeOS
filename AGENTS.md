@@ -205,6 +205,17 @@
   frontend a running analysis is followed by `useFoodAnalysisWatcher` in
   `AppShell` (never by the page, so leaving `/body` does not strand the
   bubble); whatever starts one calls `useFollowFoodAnalysis`.
+- The Car domain (`docs/CAR_SPEC.md`): frontend `frontend/src/features/car/`
+  (`CarPage` on the `grid` `PageContainer`: vehicle summary panel with a
+  gold `CarSilhouette` per body type, mileage `Chart`, "Your take" note
+  input, entries table on `DataTable`; add/edit in the `Modal`) talks to
+  `backend/app/api/car.py` (`/api/car`) and `backend/app/services/car/`
+  (vehicles/entries CRUD, `catalog.py` proxying the free NHTSA vPIC
+  makes/models/VIN-decode endpoints — called only while picking a vehicle,
+  summary fields copied into the row, no images in the free catalog).
+  Weekly/monthly/opinion jobs only — no daily job. Worker agent Apex
+  (`agents_specs/car.md`) interprets computed facts; it never invents
+  mechanical facts about the specific car.
 - Domain jobs and proposals: one generic runner (`backend/app/services/jobs.py`,
   registry of domain/cadence definitions) executed by the in-app scheduler
   (`SCHEDULER_ENABLED=true`, off by default locally), the CLI
