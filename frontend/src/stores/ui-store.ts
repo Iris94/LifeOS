@@ -46,6 +46,14 @@ export interface ChatModifyContext {
   agentSlug: string
 }
 
+/** A sub-agent's question about a just-saved entry (Korak 11), if the
+ * user came in via a clarification prompt. */
+export interface ChatClarifyContext {
+  agentSlug: string
+  question: string
+  title: string
+}
+
 interface UiState {
   phaseOverride: DayPhase | null
   mobileNavOpen: boolean
@@ -58,6 +66,8 @@ interface UiState {
   /** Proposal being revised through chat (session only), if the user came
    * in via Briefing → Modify. */
   chatModify: ChatModifyContext | null
+  /** Entry clarification being answered in chat (session only). */
+  chatClarify: ChatClarifyContext | null
   /** Footer-chat request in flight (kept separate from event pending). */
   chatPending: boolean
   /** Latest Neuro chat reply shown in the header (not persisted). */
@@ -75,6 +85,7 @@ interface UiState {
   setChatPending: (pending: boolean) => void
   setChatAgent: (slug: string) => void
   setChatModify: (modify: ChatModifyContext | null) => void
+  setChatClarify: (clarify: ChatClarifyContext | null) => void
   appendChatMessage: (
     role: ChatThreadMessage['role'],
     text: string,
@@ -95,6 +106,7 @@ export const useUiStore = create<UiState>()(
       chatMessages: [],
       chatAgent: 'neuro',
       chatModify: null,
+      chatClarify: null,
       chatPending: false,
       agentMessage: null,
       agentMessageAt: null,
@@ -107,6 +119,7 @@ export const useUiStore = create<UiState>()(
       setChatPending: (pending) => set({ chatPending: pending }),
       setChatAgent: (slug) => set({ chatAgent: slug }),
       setChatModify: (modify) => set({ chatModify: modify }),
+      setChatClarify: (clarify) => set({ chatClarify: clarify }),
       appendChatMessage: (role, text, agent, options) =>
         set((state) => ({
           chatMessages: [

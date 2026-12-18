@@ -79,6 +79,8 @@ export function ChatOverlay({
   const setChatAgent = useUiStore((state) => state.setChatAgent)
   const chatModify = useUiStore((state) => state.chatModify)
   const setChatModify = useUiStore((state) => state.setChatModify)
+  const chatClarify = useUiStore((state) => state.chatClarify)
+  const setChatClarify = useUiStore((state) => state.setChatClarify)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(open)
 
@@ -99,6 +101,7 @@ export function ChatOverlay({
   const activeName = activeAgent?.name ?? (chatAgent === 'neuro' ? 'Neuro' : chatAgent)
   const activeColor = agentColorValue(activeAgent?.color_key)
   const modifying = chatModify !== null && chatModify.agentSlug === chatAgent
+  const clarifying = chatClarify !== null && chatClarify.agentSlug === chatAgent
 
   const merged = mergeMessages(history, messages)
   const displayed = merged.filter((message) => (message.agent ?? 'neuro') === chatAgent)
@@ -146,6 +149,12 @@ export function ChatOverlay({
           {modifying && (
             <span className="text-text-muted min-w-0 truncate text-xs">
               Modifying: <span className="text-text font-medium">{chatModify.title}</span>
+            </span>
+          )}
+          {clarifying && (
+            <span className="text-text-muted min-w-0 truncate text-xs">
+              {chatClarify.title ? `${chatClarify.title} — ` : ''}
+              <span className="text-text font-medium">{chatClarify.question}</span>
             </span>
           )}
           <Button
@@ -235,6 +244,26 @@ export function ChatOverlay({
             className="flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col gap-4 overflow-y-auto px-3 py-5 pr-4"
             aria-live="polite"
           >
+            {clarifying && (
+              <div className="border-edge bg-surface-card text-text shadow-highlight self-stretch rounded-chat border px-4 py-3 text-sm">
+                <span className="text-gold-text block text-[11px] font-semibold">
+                  {activeName} asks
+                </span>
+                {chatClarify.question}
+                <span className="text-text-muted block text-xs">
+                  Answer here and {activeName} will remember it as a rule for next time.
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 -ml-2"
+                  onClick={() => setChatClarify(null)}
+                >
+                  Skip question
+                </Button>
+              </div>
+            )}
             {modifying && (
               <div className="border-edge bg-surface-card text-text shadow-highlight self-stretch rounded-chat border px-4 py-3 text-sm">
                 <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}

@@ -23,6 +23,7 @@ function row(values: Partial<Transaction>): Transaction {
     closes_month: null,
     repeats: false,
     source: 'manual',
+    clarification: null,
     ...values,
   }
 }

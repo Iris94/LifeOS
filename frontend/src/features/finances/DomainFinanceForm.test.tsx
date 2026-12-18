@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useUiStore } from '@/stores/ui-store'
 import { DomainFinanceForm } from './DomainFinanceForm'
 
 const calls: { method: string; url: string; body: unknown }[] = []
@@ -37,6 +38,11 @@ function stubFetch(connected: boolean) {
             closes_month: null,
             repeats: false,
             source: 'manual',
+            clarification: {
+              agent_slug: 'ledger',
+              question: 'Should this repeat monthly or was it one-time?',
+              title: 'Gym membership',
+            },
           },
           201,
         )
@@ -66,6 +72,7 @@ function renderForm(connected: boolean) {
 afterEach(() => {
   calls.length = 0
   vi.unstubAllGlobals()
+  useUiStore.setState({ chatOpen: false, chatAgent: 'neuro', chatClarify: null })
 })
 
 describe('DomainFinanceForm', () => {
@@ -92,6 +99,13 @@ describe('DomainFinanceForm', () => {
         amount: 50,
         kind: 'planned',
       })
+    })
+    // The entry's clarification opens chat with Ledger active.
+    await waitFor(() => {
+      const state = useUiStore.getState()
+      expect(state.chatOpen).toBe(true)
+      expect(state.chatAgent).toBe('ledger')
+      expect(state.chatClarify?.question).toContain('monthly')
     })
   })
 })

@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -49,6 +50,11 @@ class GoalExtractOut(BaseModel):
     is_goal: bool = False
     reply: str = Field(min_length=1)
     goal: GoalCreate | None = None
+
+
+class ClarifyAnswerOut(BaseModel):
+    reply: str = Field(min_length=1)
+    rule: str | None = None
 
 
 class ProposalModifyOut(BaseModel):
@@ -125,6 +131,53 @@ async def _worker_chat(
     slim["domain_doc_version"] = doc_version
 
     try:
+        if payload.clarification is not None:
+            # Answering a sub-agent's entry clarification: the answer may
+            # become a durable rule in that agent's domain document.
+            input_data["clarification"] = {
+                "question": payload.clarification.question,
+                "title": payload.clarification.title,
+                "context": payload.clarification.context,
+            }
+            slim["task"] = "clarify_answer"
+            run = await engine.run_agent(
+                agent.slug,
+                input_data,
+                triggered_by="user",
+                task="clarify_answer",
+                json_mode=True,
+                persist_input=slim,
+            )
+            try:
+                out = ClarifyAnswerOut.model_validate(
+                    json.loads((run.output_data or {}).get("result") or "")
+                )
+            except (ValueError, ValidationError) as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Agent returned an invalid reply: {exc}"
+                ) from exc
+            rule = (out.rule or "").strip()
+            if rule and agent.domain:
+                doc = await documents.get_document(session, agent.domain)
+                await documents.append_document_section(
+                    session,
+                    domain=agent.domain,
+                    title=doc.title if doc else f"{agent.domain.title()} notes",
+                    heading=f"Entry rule — {date.today().isoformat()}",
+                    section_md=rule,
+                    cadence="clarify_answer",
+                    agent_id=agent.id,
+                    agent_run_id=run.id,
+                )
+            user_id, assistant_id = await _record_turn(
+                session, agent.slug, payload.message, out.reply.strip(), run.id
+            )
+            return ChatResponse(
+                reply=out.reply.strip(),
+                agent=agent.slug,
+                user_message_id=user_id,
+                assistant_message_id=assistant_id,
+            )
         if agent.domain == "goals":
             # The goals agent doubles as the chat goal-capture: one
             # structured turn either answers normally or saves a new goal

@@ -43,6 +43,8 @@ export function AppShell() {
   const chatAgent = useUiStore((state) => state.chatAgent)
   const chatModify = useUiStore((state) => state.chatModify)
   const setChatModify = useUiStore((state) => state.setChatModify)
+  const chatClarify = useUiStore((state) => state.chatClarify)
+  const setChatClarify = useUiStore((state) => state.setChatClarify)
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
   const chatMutation = useChatMutation()
   const historyQuery = useChatHistoryQuery(chatAgent)
@@ -100,6 +102,10 @@ export function AppShell() {
     const targetSlug = chatAgent
     const proposalId =
       chatModify !== null && chatModify.agentSlug === targetSlug ? chatModify.proposalId : null
+    const clarification =
+      chatClarify !== null && chatClarify.agentSlug === targetSlug
+        ? { question: chatClarify.question, title: chatClarify.title, context: {} }
+        : null
     appendChatMessage('user', text, targetSlug)
     setChatPending(true)
     try {
@@ -107,6 +113,7 @@ export function AppShell() {
         message: text,
         agent: targetSlug,
         proposal_id: proposalId,
+        clarification,
       })
       if (response.segments && response.segments.length > 0) {
         // Delegated turn: show the dialogue beats as they were assembled.
@@ -126,6 +133,7 @@ export function AppShell() {
         })
       }
       if (proposalId) setChatModify(null)
+      if (clarification) setChatClarify(null)
     } catch (error) {
       appendChatMessage(
         'agent',

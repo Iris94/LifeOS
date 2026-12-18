@@ -268,6 +268,11 @@
   slim metadata (`persist_input`), never copies of memory/documents; the
   monthly `chat_retention` job compresses threads older than 90 days into
   memory/domain documents, deletes the raw messages, then slims old runs.
+  Free-text entries (food text, domain finance notes, car notes) may return
+  a `clarification` (`services/clarifications.py`, Python-gated on
+  uncertainty markers, never blocking the save): the UI opens chat with the
+  owning agent, and the answer is stored as an entry rule in that domain's
+  living document (`clarify_answer`).
   Neuro's personality (`agents_specs/neuro.md`) is TARS-primary with a
   CASE serious mode (humor off for serious topics) in chat and briefings
   alike; the avatar bubble shows only DB briefings/replies, no canned text.

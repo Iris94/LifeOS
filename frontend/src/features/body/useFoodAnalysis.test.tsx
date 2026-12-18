@@ -15,6 +15,7 @@ const done: FoodEntry = {
   analysis: null,
   analysis_error: null,
   neuro_comment: 'New comment',
+  clarification: null,
   analysis_started_at: '2026-12-16T10:00:00Z',
   created_by: 'user',
   created_at: '2026-12-16T10:00:00Z',

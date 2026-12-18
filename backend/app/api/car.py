@@ -16,6 +16,9 @@ from app.models.schemas import (
 )
 from app.services.car import catalog
 from app.services.car.errors import CarCatalogError, CarNotFoundError, CarValidationError
+from app.services.car.reviews import find_car_agent
+from app.services.car.vehicles import get_vehicle
+from app.services.clarifications import maybe_clarification
 from app.services.car.vehicles import (
     create_entry,
     create_vehicle,
@@ -116,7 +119,22 @@ async def post_entry(
     vehicle_id: UUID, payload: CarEntryCreate, session: AsyncSession = Depends(get_db)
 ) -> object:
     try:
-        return await create_entry(session, vehicle_id, payload)
+        entry = await create_entry(session, vehicle_id, payload)
+        if payload.kind == "note":
+            vehicle = await get_vehicle(session, vehicle_id)
+            entry.clarification = await maybe_clarification(
+                session,
+                await find_car_agent(session),
+                domain="car",
+                title="Car note",
+                context={
+                    "kind": "car_note",
+                    "vehicle": f"{vehicle.make} {vehicle.model}",
+                    "occurred_on": str(payload.occurred_on),
+                },
+                user_text=payload.text,
+            )
+        return entry
     except CarNotFoundError as exc:
         _raise_service_error(exc)
         raise  # pragma: no cover

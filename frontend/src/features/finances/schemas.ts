@@ -30,6 +30,10 @@ export const transactionSchema = z.object({
   /** The monthly item behind it is still active. */
   repeats: z.boolean(),
   source: z.enum(['manual', 'sms', 'system']),
+  clarification: z
+    .object({ agent_slug: z.string(), question: z.string(), title: z.string() })
+    .nullable()
+    .default(null),
 })
 export type Transaction = z.infer<typeof transactionSchema>
 export type TransactionType = Transaction['type']

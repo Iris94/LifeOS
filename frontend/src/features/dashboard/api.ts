@@ -51,6 +51,8 @@ export interface ChatInput {
   agent?: string
   /** When set, the turn revises this pending proposal (Briefing Modify). */
   proposal_id?: string | null
+  /** When set, the turn answers a sub-agent's entry clarification. */
+  clarification?: { question: string; title: string; context?: Record<string, unknown> } | null
 }
 
 /** Real chat: POST /api/chat {message, agent} -> the chosen agent (backend).

@@ -21,6 +21,7 @@ from app.models.schemas import (
     TemplateUpdate,
 )
 from app.services.body import food as food_service
+from app.services.clarifications import maybe_clarification
 from app.services.body import workouts as workouts_service
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.body.exercises import search_exercises
@@ -174,9 +175,23 @@ async def create_food(
     session: AsyncSession = Depends(get_db),
 ) -> object:
     try:
-        return await food_service.add_food_entry(
+        entry = await food_service.add_food_entry(
             session, payload, background_tasks=background_tasks
         )
+        agent = await food_service.find_body_agent(session)
+        entry.clarification = await maybe_clarification(
+            session,
+            agent,
+            domain="body",
+            title="Food entry",
+            context={
+                "kind": "food",
+                "eaten_from": str(payload.eaten_from),
+                "eaten_to": str(payload.eaten_to),
+            },
+            user_text=payload.raw_text,
+        )
+        return entry
     except (BodyNotFoundError, BodyValidationError) as exc:
         _raise_service_error(exc)
 

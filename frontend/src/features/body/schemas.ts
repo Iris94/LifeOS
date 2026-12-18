@@ -209,6 +209,10 @@ export const foodEntrySchema = z.object({
   analysis: foodAnalysisSchema.nullable(),
   analysis_error: z.string().nullable(),
   neuro_comment: z.string().nullable(),
+  clarification: z
+    .object({ agent_slug: z.string(), question: z.string(), title: z.string() })
+    .nullable()
+    .default(null),
   analysis_started_at: z.string().nullable(),
   created_by: z.string(),
   created_at: z.string(),

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { toInputDate } from '@/lib/format'
+import { openClarification } from '@/features/dashboard/clarification'
 import { useCreateDomainEntryMutation, useLinksQuery } from './api'
 import type { LinkableDomain } from './schemas'
 
@@ -52,7 +53,7 @@ export function DomainFinanceForm({ domain }: { domain: LinkableDomain }) {
     event.preventDefault()
     if (incomplete || createEntry.isPending) return
     try {
-      await createEntry.mutateAsync({
+      const created = await createEntry.mutateAsync({
         domain,
         type,
         title: title.trim(),
@@ -65,6 +66,7 @@ export function DomainFinanceForm({ domain }: { domain: LinkableDomain }) {
       setAmount('')
       setNotes('')
       setOnDate(toInputDate(new Date()))
+      if (created.clarification) openClarification(created.clarification)
     } catch {
       // The mutation error renders below the form.
     }

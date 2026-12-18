@@ -453,6 +453,20 @@ Otvorena pitanja:
 
 ## Korak 11 — Textarea → sub-agent pita u glavnom chatu
 
+Status: **urađeno**.
+
+- Mehanizam (`services/clarifications.py`): jeftina Python kapija
+  (markeri neizvjesnosti u tekstu, bez LLM poziva za obične unose), pa
+  jedan strukturisani poziv owning agenta (`clarify_entry`). Nikad ne
+  blokira snimanje unosa; kvar provjere = tišina.
+- Okidači: food tekst (Kinetix), domain finance notes (Ledger), car note
+  (Apex). Odgovor nosi `clarification` polje; frontend otvara glavni chat
+  sa tim agentom aktivnim i bannerom pitanja.
+- Odgovor u chatu (`clarify_answer`) se sprema kao pravilo u living
+  document te domene (sekcija "Entry rule — datum"), pa ga budući
+  pregledi i provjere unosa čitaju iz dokumenta. Korisnik pitanje može
+  i preskočiti (Stop/Skip u banneru).
+
 Pravilo:
 
 - Svaki slobodan unos (`notes`, food, auto mišljenje, finance-link notes, goal notes) može da vrati strukturisan signal `needs_clarification` kad domain servis/agentska analiza ne zna da li da izvrši akciju.

@@ -31,6 +31,10 @@ export const carEntrySchema = z.object({
   mileage_km: z.number().nullable(),
   text: z.string(),
   occurred_on: z.string(),
+  clarification: z
+    .object({ agent_slug: z.string(), question: z.string(), title: z.string() })
+    .nullable()
+    .default(null),
   created_at: z.string(),
   updated_at: z.string(),
 })

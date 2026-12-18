@@ -25,8 +25,10 @@ from app.models.schemas import (
     TransactionPatch,
     TransactionStatusRequest,
 )
+from app.services.clarifications import maybe_clarification
 from app.services.finances import links as links_service
 from app.services.finances import stats, transactions
+from app.services.finances.reviews import find_finance_agent
 from app.services.finances.categories import list_categories
 from app.services.finances.dates import local_today, month_of
 from app.services.finances.errors import FinanceNotFoundError, FinanceValidationError
@@ -85,7 +87,23 @@ async def post_domain_entry(
 ) -> dict:
     async with _http_errors():
         row = await links_service.create_domain_entry(session, payload)
-    return await _out(session, row)
+    out = await _out(session, row)
+    out["clarification"] = await maybe_clarification(
+        session,
+        await find_finance_agent(session),
+        domain="finances",
+        title=payload.title,
+        context={
+            "kind": "domain_entry",
+            "domain": payload.domain,
+            "type": payload.type,
+            "entry_kind": payload.kind,
+            "amount": str(payload.amount),
+            "on_date": str(payload.on_date) if payload.on_date else None,
+        },
+        user_text=payload.notes,
+    )
+    return out
 
 
 @router.get("/categories", response_model=list[FinanceCategoryOut])

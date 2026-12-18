@@ -184,6 +184,9 @@ class ChatRequest(BaseModel):
     # agent is the proposal's own agent).
     agent: str = Field(default="neuro", max_length=100)
     proposal_id: UUID | None = None
+    # Set when this turn answers a sub-agent's entry clarification; the
+    # answer may become a durable rule in that agent's domain document.
+    clarification: ClarificationContext | None = None
 
     @field_validator("message", mode="before")
     @classmethod
@@ -198,6 +201,18 @@ class ChatRequest(BaseModel):
         if isinstance(value, str):
             return value.strip().lower() or "neuro"
         return value
+
+
+class ClarificationOut(BaseModel):
+    agent_slug: str
+    question: str
+    title: str
+
+
+class ClarificationContext(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    title: str = Field(default="", max_length=300)
+    context: dict = Field(default_factory=dict)
 
 
 class ChatSegment(BaseModel):
@@ -498,6 +513,7 @@ class FoodEntryResponse(BaseModel):
     neuro_comment: str | None
     analysis_started_at: datetime | None
     created_by: str
+    clarification: ClarificationOut | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -650,6 +666,7 @@ class CarEntryOut(BaseModel):
     mileage_km: int | None
     text: str
     occurred_on: date
+    clarification: ClarificationOut | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -1040,6 +1057,7 @@ class TransactionOut(BaseModel):
     closes_month: str | None
     repeats: bool  # the monthly item is still active
     source: Literal["manual", "sms", "system"]
+    clarification: ClarificationOut | None = None
 
 
 class PaginatedTransactions(BaseModel):

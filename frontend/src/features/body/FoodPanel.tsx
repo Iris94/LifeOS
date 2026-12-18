@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { toInputDate } from '@/lib/format'
+import { openClarification } from '@/features/dashboard/clarification'
 import { useCreateFoodMutation } from './api'
 import { useFollowFoodAnalysis } from './useFoodAnalysis'
 import { InlineError } from '@/components/feedback/InlineError'
@@ -32,6 +33,7 @@ export function FoodPanel() {
       })
       setText('')
       setSaved(entry.analysis_status !== 'pending')
+      if (entry.clarification) openClarification(entry.clarification)
       followAnalysis(entry)
     } catch {
       // The error renders below; the typed text stays.

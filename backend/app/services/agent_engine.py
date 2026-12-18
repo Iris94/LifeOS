@@ -279,6 +279,34 @@ TASK_CONTRACTS: dict[str, str] = {
         "and nothing else. Drop small talk. Write in the language of the "
         "messages."
     ),
+    "clarify_entry": (
+        "TASK CONTRACT: You receive a just-saved entry (context, the "
+        "user's own text, and your domain document). Decide whether the "
+        "next action on this entry is genuinely ambiguous — for example "
+        "whether to analyse it, whether it repeats monthly or is "
+        "one-time, whether a date should also become a calendar event. "
+        "Reply with a single JSON object and nothing else, shaped as: "
+        '{"needs_clarification": boolean, "question": string | null, '
+        '"proposed_rule": string | null}. '
+        "Ask at most one short question, in the language of the user's "
+        "text, only when guessing wrong would change what happens next. "
+        "Ordinary entries need no question: needs_clarification=false. "
+        "Existing entry rules in the document must be followed, not "
+        "re-asked. `proposed_rule` is the likely future rule in one "
+        "sentence, or null when there is no sensible default."
+    ),
+    "clarify_answer": (
+        "TASK CONTRACT: You asked the user a clarifying question about "
+        "an entry (question + context in the input); `message` is their "
+        "answer. Reply with a single JSON object and nothing else, "
+        "shaped as: {\"reply\": string, \"rule\": string | null}. "
+        "`reply` is one plain sentence confirming what you will do, in "
+        "the language of the answer. `rule` is the durable directive to "
+        "remember for future similar entries (one sentence, no dates or "
+        "amounts from this one entry), or null when the answer settles "
+        "only this entry. If the answer is still unclear, rule is null "
+        "and reply asks the smallest follow-up needed."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "

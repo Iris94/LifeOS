@@ -15,6 +15,7 @@ import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { CardButton } from '@/components/widgets/CardButton'
 import { NUMERIC_CELL_STYLE } from '@/features/body/workoutAppearance'
 import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
+import { openClarification } from '@/features/dashboard/clarification'
 import { formatDayMonth, toInputDate } from '@/lib/format'
 import {
   useCreateEntryMutation,
@@ -182,13 +183,14 @@ export function CarPage() {
     event.preventDefault()
     if (!vehicle || !opinion.trim()) return
     try {
-      await createEntry.mutateAsync({
+      const entry = await createEntry.mutateAsync({
         vehicleId: vehicle.id,
         kind: 'note',
         text: opinion.trim(),
         occurred_on: toInputDate(new Date()),
       })
       setOpinion('')
+      if (entry.clarification) openClarification(entry.clarification)
     } catch {
       // The mutation error renders below the form.
     }
