@@ -168,7 +168,10 @@
   by hand (`backend/app/seed.py` plus `agents_specs/neuro.md`) and stays
   protected: no domain, no deactivating, no deleting (409). An agent's
   instructions live in `agents.instructions` (`AgentEngine._load_spec`
-  prefers them over the spec file). Chat has no memory: each message goes
+  prefers them over the spec file). An agent may carry an optional
+  `color_key` from the theme chart tokens (`orange`, `teal`, `amber`,
+  `violet`, `rose`, `blue` — never gold); null is the plain grey card.
+  Neuro's colour cannot be set (409) — his gold is the avatar's. Chat has no memory: each message goes
   to the model alone, although every run is logged with its input and
   output in `agent_runs`.
 - Domains are fixed code keys (`body`, `goals`, `finances`, `car`) in

@@ -124,6 +124,43 @@ Otvoreno pitanje: da li želiš novi naziv `global.css` kao formalni ulaz, ili j
 
 ## Korak 3 — Backend reusable logika i granice domena
 
+Status: **urađeno** (audit + uklanjanje pravih sistemskih duplikata).
+
+Nalazi i urađeno:
+
+- Svi LLM pozivi već idu jednim putem: domain servisi → `AgentEngine.run_agent`
+  → `LLMRouter.chat_completion` (jedino mesto gde se pravi `AsyncOpenAI`
+  klijent). Nema drugog fallbacka ni direktnih provider poziva po domenama.
+- Jobs već imaju jedan registry i jedan runner; `run_job` dispatch poziva
+  domenske review funkcije. Context builderi (`collect_body_facts`,
+  `collect_finance_facts`) i review parseri ostaju odvojeni po domenima —
+  namerno, po pravilu koraka.
+- `proposals.accept_proposal` već primenjuje akcije kroz iste domain servise
+  koje koristi API (`workouts.create_template/update_template`,
+  `finances.questions.answer`) — pravilo „ista metoda za korisnika i agenta"
+  već važi za Body i Finances.
+- Uklonjeni duplikati (sistemska mehanika, ne domenska logika):
+  - `_create_report` je postojao identičan u `body/reviews.py` i
+    `finances/reviews.py` (samo domen string različit). Sada je jedan
+    `app/services/reports.py::create_report`; oba review fronta ga pozivaju
+    sa svojim `domain`.
+  - `find_body_agent` / `find_finance_agent` su bili identični (prvi aktivni
+    worker sa providerom, po datumu kreiranja). Sada je jedan
+    `agent_engine.find_domain_agent(session, domain)`; wrapperi u domenima
+    ostaju kao tanke delegacije da pozivaoci ne moraju da se menjaju.
+  - Body review je slikao `doc.content_md[-12000:]` umesto zajedničkog
+    `documents.document_excerpt(..., 12000)` (kao finances); usklađeno.
+  - Mapiranje domain grešaka na HTTP (404/422) je bilo u dve varijante
+    (`body._raise_service_error`, `finances._http_errors`); sada delegiraju
+    na jedan `app/api/errors.py::raise_service_error`.
+- Namerno ostavljeno odvojeno (nije duplikat nego domenska logika):
+  review flowovi i njihovi JSON izlazni modeli, `TASK_CONTRACTS` tekstovi po
+  zadatku, facts/context builderi, metrike, parseri i akcije nad tabelama.
+  Mali Pydantic validatori u `schemas.py` (isti 3 reda po modelu) ostaju —
+  to je deklarativni lepak po modelu, ne poslovna logika.
+- Novi testovi: `tests/test_reports_and_domain_agent.py` (izbor agenta
+  domene + clamp/truncate u `create_report`). Backend suite: 121 passed.
+
 Cilj: jedan zajednički mehanizam kad je reč o sistemu, odvojene domenske metode kad je reč o sadržaju.
 
 Deliti obavezno:
@@ -230,6 +267,25 @@ Otvorena pitanja:
 Zavisnost: Goals iz Koraka 13 mora se razgraničiti od Lifestyle mini-goals, da se ne naprave dva sistema za istu stvar.
 
 ## Korak 7 — Boja agenta
+
+Status: **urađeno**.
+
+- Migracija `0008_agent_color`: nullable `agents.color_key` + check constraint
+  (`orange, teal, amber, violet, rose, blue`). Primenjena na shared bazi
+  (head = `0008_agent_color`); na drugom laptopu posle pull-a uraditi
+  `alembic upgrade head`.
+- Paleta je jedan arrays na jednom mestu: `frontend/src/components/agent/
+  agentAppearance.ts`, ključevi mapirani na theme `--chart-1..6` tokene
+  (prate day/night palete). Zlatna namerno nije u paleti.
+- Backend: `AgentColor` Literal u schemas (create/update/response), Neuro
+  patch sa `color_key` → 409, worker može postaviti ili obrisati (null).
+- Frontend: picker u AgentFormi (No color + 6 swatcheva, samo za worker
+  agente — Neuro formu picker ne prikazuje), izbor se šalje u create/update
+  bodyju. `Card` dobio `style` prop.
+- Prikaz: `agentCardStyle` daje jači gradient od workout tona (44% → 20% →
+  transparent preko `--surface-card`); bez boje kartica ostaje obična siva.
+  Verifikovano u browseru na Kinetix agentu (teal), pa vraćeno na null —
+  podaci u bazi nepromenjeni.
 
 - Dodati opcioni `color_key` na agenta (nullable migracija), sa paletom definisanom na jednom mestu iz theme tokena.
 - Neuro je zaštićen: njegova zlatna boja se ne može menjati niti dodeliti drugom agentu.

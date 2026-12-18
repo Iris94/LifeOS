@@ -33,6 +33,7 @@ const NEURO = {
   md_spec_path: 'agents_specs/neuro.md',
   provider_id: null,
   model_override: null,
+  color_key: null,
   allowed_tools: [] as string[],
   cron_schedule: null,
   is_active: true,
@@ -322,6 +323,7 @@ describe('AgentForm', () => {
       domain: 'body',
       instructions: '# Body Coach\nTrain hard.',
       md_spec_path: null,
+      color_key: 'blue',
     }
     const fetchMock = stubFetch([
       { method: 'POST', pathIncludes: '/api/agents', body: created },
@@ -348,6 +350,7 @@ describe('AgentForm', () => {
       expect(form.getByLabelText('Instructions')).toHaveValue('# Body Coach\nTrain hard.'),
     )
 
+    await user.click(form.getByRole('button', { name: 'Blue' }))
     await user.click(form.getByRole('button', { name: 'Add agent' }))
 
     await waitFor(() => {
@@ -360,6 +363,7 @@ describe('AgentForm', () => {
         instructions: '# Body Coach\nTrain hard.',
         provider_id: null,
         model_override: null,
+        color_key: 'blue',
       })
     })
     await waitFor(() =>

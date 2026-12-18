@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { cn } from '@/lib/utils'
@@ -14,6 +14,7 @@ interface CardProps {
   /** When set, the card shows the CoreLoader overlay with this label. */
   busyLabel?: string
   className?: string
+  style?: CSSProperties
   children?: ReactNode
 }
 
@@ -22,11 +23,12 @@ interface CardProps {
  * mono lines, free-form children and an optional footer pinned to the
  * bottom. Cards are built in a loop by the caller; actions send the row id.
  */
-export function Card({ title, badge, lines, footer, busyLabel, className, children }: CardProps) {
+export function Card({ title, badge, lines, footer, busyLabel, className, style, children }: CardProps) {
   return (
     <GlassPanel
       variant="card"
       padding="md"
+      style={style}
       className={cn('relative flex h-full flex-col gap-3', className)}
     >
       <div className="flex items-baseline justify-between gap-2">

@@ -91,6 +91,11 @@ class TestConnectionResponse(BaseModel):
     error: str | None = None
 
 
+# Assignable agent card colours (keys into the theme's --chart-* tokens;
+# gold is deliberately absent — it belongs to Neuro).
+AgentColor = Literal["orange", "teal", "amber", "violet", "rose", "blue"]
+
+
 class AgentCreate(BaseModel):
     # The slug is made by the server from the name; role is always "worker"
     # (an orchestrator cannot be created through the API).
@@ -99,6 +104,7 @@ class AgentCreate(BaseModel):
     instructions: str = Field(min_length=1, max_length=20000)
     provider_id: UUID | None = None
     model_override: str | None = Field(default=None, max_length=200)
+    color_key: AgentColor | None = None
 
     @field_validator("name", "instructions", mode="before")
     @classmethod
@@ -123,6 +129,7 @@ class AgentUpdate(BaseModel):
     instructions: str | None = Field(default=None, min_length=1, max_length=20000)
     provider_id: UUID | None = None
     model_override: str | None = Field(default=None, max_length=200)
+    color_key: AgentColor | None = None
     is_active: bool | None = None
 
     @field_validator("name", "instructions", mode="before")
@@ -153,6 +160,7 @@ class AgentResponse(BaseModel):
     md_spec_path: str | None
     provider_id: UUID | None
     model_override: str | None
+    color_key: AgentColor | None
     allowed_tools: list[str]
     cron_schedule: str | None
     is_active: bool

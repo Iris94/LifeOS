@@ -66,6 +66,33 @@ def test_create_agent_from_instructions_makes_slug_and_worker_role(client, fake_
     assert stored.md_spec_path is None
 
 
+def test_create_agent_stores_colour_and_rejects_unknown_colour(client, fake_session):
+    created = client.post("/api/agents", json={**CREATE_PAYLOAD, "color_key": "teal"})
+    assert created.status_code == 201
+    assert created.json()["color_key"] == "teal"
+    assert fake_session.store[Agent][0].color_key == "teal"
+
+    invalid = client.post("/api/agents", json={**CREATE_PAYLOAD, "color_key": "gold"})
+    assert invalid.status_code == 422
+
+
+def test_patch_worker_colour_and_clear_it(client):
+    created = client.post("/api/agents", json=CREATE_PAYLOAD).json()
+    assert created["color_key"] is None
+
+    coloured = client.patch(
+        f"/api/agents/{created['slug']}", json={"color_key": "violet"}
+    )
+    assert coloured.status_code == 200
+    assert coloured.json()["color_key"] == "violet"
+
+    cleared = client.patch(
+        f"/api/agents/{created['slug']}", json={"color_key": None}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["color_key"] is None
+
+
 def test_slug_strips_diacritics_and_duplicates_get_a_suffix(client):
     first = client.post(
         "/api/agents", json={**CREATE_PAYLOAD, "name": "ČćŽš Đak"}
@@ -111,6 +138,9 @@ def test_neuro_cannot_get_a_domain_be_deactivated_or_deleted(client, fake_sessio
 
     deleted = client.delete("/api/agents/neuro")
     assert deleted.status_code == 409
+
+    coloured = client.patch("/api/agents/neuro", json={"color_key": "blue"})
+    assert coloured.status_code == 409
 
     # Assigning a provider (the Settings panel does this) still works.
     assigned = client.patch("/api/agents/neuro", json={"model_override": "some-model"})

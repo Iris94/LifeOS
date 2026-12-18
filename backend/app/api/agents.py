@@ -94,6 +94,7 @@ async def create_agent(
         md_spec_path=None,
         provider_id=payload.provider_id,
         model_override=payload.model_override,
+        color_key=payload.color_key,
         allowed_tools=[],
         is_active=True,
     )
@@ -114,6 +115,8 @@ async def update_agent(
             raise HTTPException(status_code=409, detail="Neuro cannot be assigned a domain")
         if data.get("is_active") is False:
             raise HTTPException(status_code=409, detail="Neuro cannot be deactivated")
+        if data.get("color_key") is not None:
+            raise HTTPException(status_code=409, detail="Neuro colour cannot be changed")
     if (
         "instructions" in data
         and data["instructions"] is None

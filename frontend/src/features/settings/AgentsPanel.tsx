@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageSection } from '@/components/layout/PageSection'
+import { agentCardStyle } from '@/components/agent/agentAppearance'
 import { Card } from '@/components/widgets/Card'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { AGENT_GRID_CLASS } from './card-grid'
@@ -46,6 +47,7 @@ function AgentCard({ agent, providers, domains, deletePending, onDelete, onEdit 
         </span>
       }
       lines={[agent.md_spec_path ? `${agent.md_spec_path} • ${agent.role}` : agent.role]}
+      style={agentCardStyle(agent.color_key)}
       className="@container"
       footer={
         <div className="flex items-center gap-2">

@@ -41,6 +41,9 @@ class Agent(Base):
         nullable=True,
     )
     model_override: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Optional card tint key (see AgentCreate/AgentUpdate); null = no colour.
+    # Neuro always stays null — its gold is the avatar's, not a card tint.
+    color_key: Mapped[str | None] = mapped_column(String(20), nullable=True)
     allowed_tools: Mapped[list] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )

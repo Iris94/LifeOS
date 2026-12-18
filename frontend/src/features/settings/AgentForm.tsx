@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { X } from 'lucide-react'
+import { AGENT_COLOR_OPTIONS, type AgentColor } from '@/components/agent/agentAppearance'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -50,6 +52,7 @@ export function AgentForm({
     domain: agent?.domain ?? '',
     provider_id: agent?.provider_id ?? '',
     model_override: agent?.model_override ?? '',
+    color_key: (agent?.color_key ?? null) as AgentColor | null,
     instructions: agent?.instructions ?? '',
   })
 
@@ -62,6 +65,7 @@ export function AgentForm({
     domain: agent?.domain ?? '',
     provider_id: agent?.provider_id ?? '',
     model_override: agent?.model_override ?? '',
+    color_key: agent?.color_key ?? null,
     instructions: agent?.instructions ?? '',
   })
   useEffect(() => {
@@ -105,6 +109,7 @@ export function AgentForm({
                 instructions: form.instructions.trim(),
                 provider_id: form.provider_id || null,
                 model_override: form.model_override.trim() || null,
+                color_key: form.color_key,
               },
         })
         onClose?.()
@@ -115,6 +120,7 @@ export function AgentForm({
           instructions: form.instructions.trim(),
           provider_id: form.provider_id || null,
           model_override: form.model_override.trim() || null,
+          color_key: form.color_key,
         })
         if (onClose) {
           onClose()
@@ -124,6 +130,7 @@ export function AgentForm({
             domain: '',
             provider_id: '',
             model_override: '',
+            color_key: null,
             instructions: '',
           })
         }
@@ -190,6 +197,51 @@ export function AgentForm({
               autoComplete="off"
             />
           </label>
+
+          {!neuro && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-text" id="agent-color-label">
+                Color
+              </span>
+              <div
+                role="group"
+                aria-labelledby="agent-color-label"
+                className="flex flex-wrap gap-2"
+              >
+                <button
+                  type="button"
+                  aria-label="No color"
+                  aria-pressed={form.color_key === null}
+                  title="No color"
+                  onClick={() => setForm({ ...form, color_key: null })}
+                  className={cn(
+                    'flex size-8 items-center justify-center rounded-full border border-edge bg-secondary text-text-muted transition-colors hover:bg-secondary-hover',
+                    form.color_key === null && 'outline-2 outline-offset-2 outline-gold',
+                  )}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+                {AGENT_COLOR_OPTIONS.map(({ key, label, value }) => {
+                  const pressed = form.color_key === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-label={label}
+                      aria-pressed={pressed}
+                      title={label}
+                      onClick={() => setForm({ ...form, color_key: pressed ? null : key })}
+                      style={{ backgroundColor: value }}
+                      className={cn(
+                        'size-8 rounded-full transition-transform hover:scale-105',
+                        pressed && 'outline-2 outline-offset-2 outline-gold',
+                      )}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           {!neuro && (
             <>

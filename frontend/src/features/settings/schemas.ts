@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { AGENT_COLOR_KEYS } from '@/components/agent/agentAppearance'
+
 export const providerSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -54,6 +56,7 @@ export const agentSchema = z.object({
   md_spec_path: z.string().nullable(),
   provider_id: z.string().nullable(),
   model_override: z.string().nullable(),
+  color_key: z.enum(AGENT_COLOR_KEYS).nullable(),
   allowed_tools: z.array(z.string()),
   cron_schedule: z.string().nullable(),
   is_active: z.boolean(),
@@ -80,6 +83,7 @@ export const createAgentBodySchema = z.object({
   instructions: z.string().min(1).max(20000),
   provider_id: z.string().nullable().optional(),
   model_override: z.string().nullable().optional(),
+  color_key: z.enum(AGENT_COLOR_KEYS).nullable().optional(),
 })
 
 export type CreateAgentBody = z.infer<typeof createAgentBodySchema>
@@ -90,6 +94,7 @@ export const updateAgentBodySchema = z.object({
   instructions: z.string().min(1).max(20000).optional(),
   provider_id: z.string().nullable().optional(),
   model_override: z.string().nullable().optional(),
+  color_key: z.enum(AGENT_COLOR_KEYS).nullable().optional(),
   is_active: z.boolean().optional(),
 })
 
