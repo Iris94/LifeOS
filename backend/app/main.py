@@ -12,6 +12,21 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 
+class _SuppressModelsProbe(logging.Filter):
+    """Drop uvicorn access lines for GET /v1/models.
+
+    Local tools (OpenChamber/OpenCode) probe localhost ports every ~30 s
+    asking /health and /v1/models to discover LLM servers. LifeOS is not an
+    LLM provider, so the probe always 404s and only fills the dev terminal.
+    The response stays 404; only the access-log line is filtered.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args or ()
+        # uvicorn access args: (client, method, full_path, version, status)
+        return not (len(args) >= 3 and args[1] == "GET" and args[2] == "/v1/models")
+
+
 async def _scheduler_loop(interval_seconds: int) -> None:
     from app.core.database import async_session_factory
     from app.services.jobs import run_due_jobs
@@ -41,6 +56,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="Life OS API", lifespan=lifespan)
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _SuppressModelsProbe) for f in access_logger.filters):
+        access_logger.addFilter(_SuppressModelsProbe())
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
