@@ -12,6 +12,7 @@ from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.car_entry import CarEntry
 from app.models.car_vehicle import CarVehicle
+from app.models.chat_message import ChatMessage
 from app.models.domain_document import DomainDocument, DomainDocumentRevision
 from app.models.finance_category import FinanceCategory
 from app.models.finance_domain_link import FinanceDomainLink
@@ -50,6 +51,7 @@ MODELS = (
     Goal,
     ScheduleEvent,
     ScheduleNote,
+    ChatMessage,
 )
 
 

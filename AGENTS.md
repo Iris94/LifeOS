@@ -253,12 +253,21 @@
   diff renderer (body: `WorkoutProposalDiff`). Neuro's daily briefing
   (`GET /api/dashboard/briefing`, max 10 sentences, regenerated when new
   events land the same day; opening Briefing marks events seen via
-  `user_seen_at`) and Neuro chat (fullscreen themed overlay sibling to
-  the footer, session-only thread; memory = the `neuro` document
-  compressed every 10 messages plus structured `memory_notes`) live in
-  `backend/app/services/neuro.py`. Chat context is topical, never the
-  current route: Neuro receives its memory, notes and an excerpt of
-  every living domain document and picks by what the user talks about.
+  `user_seen_at`) and chat (fullscreen themed overlay sibling to the
+  footer; one stored thread per agent in `chat_messages`, agents picked
+  from the rail; memory = the `neuro` document compressed every 10
+  messages plus structured `memory_notes`) live in
+  `backend/app/services/neuro.py` and `backend/app/services/chat_history.py`.
+  Chat context is topical, never the current route: the model receives the
+  last 20 messages of that agent's thread, its memory/document context,
+  never the route. When a Neuro message clearly belongs to one domain
+  (deterministic routing in `chat_routing.py`), that domain's agent first
+  returns a ≤120-word summary (`chat_subagent`); Neuro answers with it in
+  context. The dialogue is presentation only — stored are the user
+  message, the final reply and the summary. Chat `agent_runs` persist only
+  slim metadata (`persist_input`), never copies of memory/documents; the
+  monthly `chat_retention` job compresses threads older than 90 days into
+  memory/domain documents, deletes the raw messages, then slims old runs.
   Neuro's personality (`agents_specs/neuro.md`) is TARS-primary with a
   CASE serious mode (humor off for serious topics) in chat and briefings
   alike; the avatar bubble shows only DB briefings/replies, no canned text.

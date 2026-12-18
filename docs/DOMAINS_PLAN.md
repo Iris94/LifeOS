@@ -350,10 +350,31 @@ Prihvatanje: unos hrane završava analiziran u bazi bez vidljive poruke; postoje
 
 ## Korak 9 — Chat: istorija, agenti i višefazni odgovor
 
-Status: **delimično urađeno u Koraku 12** — agents rail u chatu, izbor
-aktivnog agenta, direktan worker chat i modify kontekst. Preostaje:
-istorija 90 dana sa leve strane, kompresija/brisanje starog i
-višeagentni prikaz odgovora (Neuro → domain agent → Neuro).
+Status: **urađeno** (rail i modify u Koraku 12; istorija, delegacija i
+retention u nastavku ovog koraka, 2026-12-18).
+
+Odluke korisnika: nova `chat_messages` tabela kao jedini izvor teksta +
+tanki `agent_runs` za chat; sirovo 90 dana pa kompresija u
+memoriju/domain dokument i brisanje (mjesečni job); jedna nit po agentu;
+kontekst = zadnjih 20 poruka + sažeta memorija; Neuro automatski delegira
+kad tema pripada domeni; sažetak ≤120 riječi, dijalog samo vizuelni.
+
+- `chat_messages` (migracija `0013_chat_messages`): user/assistant tekst,
+  agent slug, run_id, `subagent_summary` na finalnom odgovoru.
+  `GET /api/chat/history?agent=` hrani overlay; sesija se spaja sa
+  istorijom bez dupliranja. Lijevo (laptop) je indeks dana.
+- Delegacija: deterministički routing (`chat_routing.py`, keyword
+  score, bez LLM poziva za rutiranje) → domain agent `chat_subagent`
+  (≤120 riječi, Python cap) → Neuro final. Segmenti
+  (question/summary/answer) se vraćaju u odgovoru za prikaz; u bazu se
+  spremaju samo poruka, konačni odgovor i sažetak.
+- `agent_runs` za chat persista samo slim metapodatke
+  (`persist_input`): poruka + verzije/dužine konteksta, bez kopija
+  memorije i dokumenata po svakoj poruci.
+- `chat_retention` mjesečno: Neuro kompresija se drenira (force),
+  worker niti ≥5 starih poruka se sažmu u domain dokument
+  (`chat_compress`), sirove poruke starije od 90 dana se brišu, stari
+  chat runovi se tankaju na metapodatke.
 
 Trenutno stanje:
 

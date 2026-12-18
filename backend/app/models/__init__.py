@@ -1,5 +1,6 @@
 from app.models.agent import Agent
 from app.models.car_entry import CarEntry
+from app.models.chat_message import ChatMessage
 from app.models.car_vehicle import CarVehicle
 from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
@@ -35,6 +36,7 @@ __all__ = [
     "FoodEntry",
     "CarEntry",
     "CarVehicle",
+    "ChatMessage",
     "Goal",
     "ScheduleEvent",
     "ScheduleNote",

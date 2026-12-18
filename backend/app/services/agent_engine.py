@@ -263,6 +263,22 @@ TASK_CONTRACTS: dict[str, str] = {
         "a date the user did not imply; if a date is missing, ask in "
         "`reply` instead of guessing."
     ),
+    "chat_subagent": (
+        "TASK CONTRACT: Neuro is delegating one question to you. You "
+        "receive the user's message, your domain document excerpt and "
+        "recent messages in this thread. Reply with plain text only, at "
+        "most 120 words: the short summary Neuro needs to answer well. "
+        "Only facts from the supplied document/messages; never invent "
+        "numbers. Write in the language of the user's message."
+    ),
+    "chat_compress": (
+        "TASK CONTRACT: You receive a batch of your oldest chat messages "
+        "and your current domain document excerpt. Reply with one concise "
+        "markdown section (no JSON, no heading) that preserves every "
+        "durable fact, decision, date and open loop from those messages "
+        "and nothing else. Drop small talk. Write in the language of the "
+        "messages."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "
@@ -373,6 +389,7 @@ class AgentEngine:
         parent_run_id: UUID | None = None,
         task: str | None = None,
         json_mode: bool = False,
+        persist_input: dict | None = None,
     ) -> AgentRun:
         if task is not None and task not in TASK_CONTRACTS:
             raise AgentEngineError(f"Unknown task contract '{task}'")
@@ -383,7 +400,10 @@ class AgentEngine:
             triggered_by=triggered_by,
             parent_run_id=parent_run_id,
             status="queued",
-            input_data=input_data,
+            # Chat turns pass a slim persist_input (message + context
+            # metadata) so agent_runs does not accumulate a full copy of
+            # memory/documents per message; the model still gets input_data.
+            input_data=persist_input if persist_input is not None else input_data,
         )
         self._session.add(run)
         await self._session.commit()

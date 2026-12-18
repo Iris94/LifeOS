@@ -14,7 +14,7 @@ const NeuralBackground = lazy(() =>
 )
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { useFoodAnalysisWatcher } from '@/features/body/useFoodAnalysis'
-import { useChatMutation, useEventsCountQuery } from '@/features/dashboard/api'
+import { useChatHistoryQuery, useChatMutation, useEventsCountQuery } from '@/features/dashboard/api'
 import { useAgentsQuery } from '@/features/settings/api'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
@@ -45,6 +45,7 @@ export function AppShell() {
   const setChatModify = useUiStore((state) => state.setChatModify)
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
   const chatMutation = useChatMutation()
+  const historyQuery = useChatHistoryQuery(chatAgent)
   const agentsQuery = useAgentsQuery()
   const chatAgents =
     agentsQuery.data && agentsQuery.data.length > 0
@@ -107,7 +108,23 @@ export function AppShell() {
         agent: targetSlug,
         proposal_id: proposalId,
       })
-      appendChatMessage('agent', response.reply || 'I have no answer for that.', response.agent)
+      if (response.segments && response.segments.length > 0) {
+        // Delegated turn: show the dialogue beats as they were assembled.
+        // The stored thread keeps only the final reply + summary field.
+        for (const segment of response.segments) {
+          appendChatMessage('agent', segment.text, segment.agent, {
+            id:
+              segment.kind === 'answer'
+                ? (response.assistant_message_id ?? undefined)
+                : undefined,
+          })
+        }
+      } else {
+        appendChatMessage('agent', response.reply || 'I have no answer for that.', response.agent, {
+          id: response.assistant_message_id ?? undefined,
+          summary: response.subagent_summary ?? undefined,
+        })
+      }
       if (proposalId) setChatModify(null)
     } catch (error) {
       appendChatMessage(
@@ -167,6 +184,7 @@ export function AppShell() {
       <ChatOverlay
         open={chatOpen}
         onClose={() => setChatOpen(false)}
+        history={historyQuery.data ?? []}
         agents={chatAgents.map((agent) => ({
           slug: agent.slug,
           name: agent.name,

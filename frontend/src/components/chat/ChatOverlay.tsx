@@ -13,6 +13,44 @@ export interface ChatAgentOption {
   color_key?: AgentColor | null
 }
 
+export interface ChatHistoryOption {
+  id: string
+  agent_slug: string
+  role: 'user' | 'assistant'
+  text: string
+  subagent_summary: string | null
+  created_at: string
+}
+
+/** Stored history is the base; session-only messages (events, the turn
+ * in flight) join it, deduplicated against their stored twins. */
+function mergeMessages(
+  history: ChatHistoryOption[],
+  session: ReturnType<typeof useUiStore.getState>['chatMessages'],
+) {
+  const stored = history.map((m) => ({
+    id: m.id,
+    role: (m.role === 'assistant' ? 'agent' : 'user') as 'user' | 'agent',
+    agent: m.agent_slug,
+    summary: m.subagent_summary ?? undefined,
+    text: m.text,
+    at: Date.parse(m.created_at) || 0,
+  }))
+  const unmatched = [...stored]
+  const extra = session.filter((message) => {
+    const idx = unmatched.findIndex(
+      (d) =>
+        d.role === message.role &&
+        (d.agent ?? 'neuro') === (message.agent ?? 'neuro') &&
+        d.text === message.text &&
+        Math.abs(d.at - message.at) < 10 * 60_000,
+    )
+    if (idx >= 0) unmatched.splice(idx, 1)
+    return true
+  })
+  return [...stored, ...extra].sort((a, b) => a.at - b.at)
+}
+
 /**
  * Fullscreen chat layer: a fixed themed-gradient layer over the whole
  * viewport (not a popup). Focusing the dock composer opens it; the footer
@@ -26,10 +64,12 @@ export function ChatOverlay({
   open,
   onClose,
   agents = [],
+  history = [],
 }: {
   open: boolean
   onClose: () => void
   agents?: ChatAgentOption[]
+  history?: ChatHistoryOption[]
 }) {
   const messages = useUiStore((state) => state.chatMessages)
   const chatPending = useUiStore((state) => state.chatPending)
@@ -60,7 +100,9 @@ export function ChatOverlay({
   const activeColor = agentColorValue(activeAgent?.color_key)
   const modifying = chatModify !== null && chatModify.agentSlug === chatAgent
 
-  const displayed = messages.filter((message) => (message.agent ?? 'neuro') === chatAgent)
+  const merged = mergeMessages(history, messages)
+  const displayed = merged.filter((message) => (message.agent ?? 'neuro') === chatAgent)
+  const historyDates = [...new Set(displayed.map((m) => new Date(m.at).toDateString()))]
   const pending = chatPending || agentPendingAt !== null
   const pendingLabel = chatPending ? `${activeName} is thinking` : (agentPendingLabel ?? `${activeName} is thinking`)
 
@@ -119,6 +161,34 @@ export function ChatOverlay({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 laptop:flex-row laptop:gap-5">
+          <aside
+            aria-label="History by day"
+            className="hidden w-40 shrink-0 flex-col gap-1 pt-5 laptop:flex"
+          >
+            <p className="section-label mb-2">History</p>
+            {historyDates.map((day) => (
+              <button
+                key={day}
+                type="button"
+                className="text-text-muted hover:bg-secondary-hover hover:text-text rounded-thumb px-2 py-1 text-left text-xs transition-colors"
+                onClick={() => {
+                  const first = displayed.find((m) => new Date(m.at).toDateString() === day)
+                  if (first) {
+                    document
+                      .getElementById(`chat-message-${first.id}`)
+                      ?.scrollIntoView({ block: 'center' })
+                  }
+                }}
+              >
+                {new Date(day).toLocaleDateString('en-GB', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                })}
+              </button>
+            ))}
+          </aside>
+
           <aside
             aria-label="Agents"
             className="flex shrink-0 gap-1 overflow-x-auto pt-3 laptop:w-24 laptop:flex-col laptop:overflow-visible laptop:pt-5"
@@ -200,6 +270,7 @@ export function ChatOverlay({
               return (
                 <div
                   key={message.id}
+                  id={`chat-message-${message.id}`}
                   className={cn(
                     'rounded-chat max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line laptop:max-w-[75%]',
                     message.role === 'agent'
@@ -217,6 +288,16 @@ export function ChatOverlay({
                     >
                       {speakerName}
                     </span>
+                  )}
+                  {message.summary && (
+                    <div className="border-gold mb-2 border-l-2 pl-2">
+                      <span className="text-gold-text block text-[11px] font-semibold">
+                        Domain summary
+                      </span>
+                      <span className="text-text-muted text-xs whitespace-pre-line">
+                        {message.summary}
+                      </span>
+                    </div>
                   )}
                   {message.text}
                 </div>

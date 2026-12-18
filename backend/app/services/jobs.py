@@ -116,6 +116,10 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         "neuro_memory", "neuro", "memory", "neuro_memory",
         description="Compress pending Neuro chat into the memory document",
     ),
+    JobDefinition(
+        "chat_retention", "neuro", "monthly", "chat_retention",
+        description="Compress chat older than 90 days into memory/domain documents, delete the raw messages, slim old chat runs",
+    ),
 )
 
 
@@ -322,6 +326,10 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
             period_end=run.period_end,
             job_run_id=run.id,
         )
+    if definition.handler == "chat_retention":
+        from app.services import chat_history
+
+        return await chat_history.run_retention(session, today=run.period_end)
     if definition.handler == "body_proposal_review":
         from app.services.body import reviews
 

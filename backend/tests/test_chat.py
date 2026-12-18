@@ -22,8 +22,10 @@ class FakeEngine:
         captured["input"] = input_data
         captured["triggered_by"] = triggered_by
         captured["kwargs"] = kwargs
+        from uuid import uuid4
+
         return SimpleNamespace(
-            status="done", output_data={"result": "Hello from Neuro"}
+            id=uuid4(), status="done", output_data={"result": "Hello from Neuro"}
         )
 
 
@@ -62,9 +64,10 @@ class ModifyEngine:
             },
         }
         import json
+        from uuid import uuid4
 
         return SimpleNamespace(
-            status="done", output_data={"result": json.dumps(revised)}
+            id=uuid4(), status="done", output_data={"result": json.dumps(revised)}
         )
 
 
@@ -72,7 +75,10 @@ class FailingEngine:
     def __init__(self, session):
         pass
 
-    async def run_agent(self, slug, input_data, triggered_by):
+    async def get_agent(self, slug):
+        return SimpleNamespace(slug=slug, domain="body")
+
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
         raise LLMRouterError("provider down")
 
 
@@ -80,7 +86,7 @@ class MissingEngine:
     def __init__(self, session):
         pass
 
-    async def run_agent(self, slug, input_data, triggered_by):
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
         raise AgentNotFoundError("Agent 'neuro' not found")
 
 
@@ -122,7 +128,10 @@ def test_chat_passes_memory_and_domain_documents_not_the_route(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"reply": "Hello from Neuro", "agent": "neuro"}
+    assert response.json()["reply"] == "Hello from Neuro"
+    assert response.json()["agent"] == "neuro"
+    assert response.json()["user_message_id"]
+    assert response.json()["assistant_message_id"]
     assert captured["slug"] == "neuro"
     assert captured["triggered_by"] == "user"
     sent = captured["input"]
@@ -215,7 +224,9 @@ def test_modify_proposal_revises_payload_in_place(client, fake_session, monkeypa
     )
 
     assert response.status_code == 200
-    assert response.json() == {"reply": "Done — now 4 sets.", "agent": "kinetix"}
+    assert response.json()["reply"] == "Done — now 4 sets."
+    assert response.json()["agent"] == "kinetix"
+    assert response.json()["assistant_message_id"]
     assert captured["kwargs"].get("task") == "proposal_modify"
     assert proposal.status == "pending"
     assert proposal.title == "Push day v2"

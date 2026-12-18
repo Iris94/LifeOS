@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '@/lib/api-client'
 import {
   briefingSchema,
+  chatHistorySchema,
   chatResponseSchema,
   eventsCountSchema,
   eventsSeenSchema,
@@ -55,11 +56,21 @@ export interface ChatInput {
 /** Real chat: POST /api/chat {message, agent} -> the chosen agent (backend).
  * Neuro context comes from its memory and the domain documents; a worker
  * agent gets only its own domain document. */
+export function useChatHistoryQuery(agent: string) {
+  return useQuery({
+    queryKey: ['chat-history', agent],
+    queryFn: ({ signal }) =>
+      apiGet(`/api/chat/history?agent=${encodeURIComponent(agent)}&limit=200`, chatHistorySchema, signal),
+    staleTime: 0,
+  })
+}
+
 export function useChatMutation() {
   const queryClient = useQueryClient()
   return useMutation<ChatResponse, Error, ChatInput>({
     mutationFn: (body) => apiPost('/api/chat', body, chatResponseSchema),
     onSuccess: (_response, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
       if (variables.proposal_id) {
         // The proposal changed in place; Briefing must show the revision.
         void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })

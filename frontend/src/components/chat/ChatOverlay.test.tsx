@@ -101,6 +101,27 @@ describe('ChatOverlay', () => {
     expect(screen.getByText(/Modifying this proposal/)).toBeInTheDocument()
   })
 
+  it('shows stored history for the active agent', () => {
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[{ slug: 'neuro', name: 'Neuro' }]}
+        history={[
+          {
+            id: 'db-1',
+            agent_slug: 'neuro',
+            role: 'assistant',
+            text: 'Stored reply from before reload.',
+            subagent_summary: null,
+            created_at: '2026-12-18T10:00:00Z',
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText('Stored reply from before reload.')).toBeInTheDocument()
+  })
+
   it('renders nothing when closed', () => {
     const { container } = render(<ChatOverlay open={false} onClose={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()

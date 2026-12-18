@@ -200,9 +200,33 @@ class ChatRequest(BaseModel):
         return value
 
 
+class ChatSegment(BaseModel):
+    """One visible beat of a delegated answer (question/summary/answer).
+    Presentation only — the dialogue itself is not stored."""
+
+    agent: str
+    kind: Literal["question", "summary", "answer"]
+    text: str
+
+
 class ChatResponse(BaseModel):
     reply: str
     agent: str
+    segments: list[ChatSegment] = Field(default_factory=list)
+    subagent_summary: str | None = None
+    user_message_id: UUID | None = None
+    assistant_message_id: UUID | None = None
+
+
+class ChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    agent_slug: str
+    role: str
+    text: str
+    subagent_summary: str | None
+    created_at: datetime
 
 
 class AgentRunRequest(BaseModel):

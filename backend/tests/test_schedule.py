@@ -102,7 +102,9 @@ class FakeScheduleEngine:
                 }
             ],
         }
-        return SimpleNamespace(status="done", output_data={"result": json.dumps(result)})
+        from uuid import uuid4
+
+        return SimpleNamespace(id=uuid4(), status="done", output_data={"result": json.dumps(result)})
 
 
 def test_chat_with_herald_creates_event(client, fake_session, monkeypatch):

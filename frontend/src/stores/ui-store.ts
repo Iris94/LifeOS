@@ -33,6 +33,8 @@ export interface ChatThreadMessage {
   role: 'user' | 'agent'
   /** Speaker/target agent slug ('neuro' when unset). */
   agent?: string
+  /** Delegated domain agent's short summary, on the final reply. */
+  summary?: string
   text: string
   at: number
 }
@@ -73,7 +75,12 @@ interface UiState {
   setChatPending: (pending: boolean) => void
   setChatAgent: (slug: string) => void
   setChatModify: (modify: ChatModifyContext | null) => void
-  appendChatMessage: (role: ChatThreadMessage['role'], text: string, agent?: string) => void
+  appendChatMessage: (
+    role: ChatThreadMessage['role'],
+    text: string,
+    agent?: string,
+    options?: { id?: string; summary?: string },
+  ) => void
   beginAgentReply: (label?: string) => void
   setAgentMessage: (message: string | null) => void
   setWatchedFoodId: (id: string | null) => void
@@ -100,14 +107,15 @@ export const useUiStore = create<UiState>()(
       setChatPending: (pending) => set({ chatPending: pending }),
       setChatAgent: (slug) => set({ chatAgent: slug }),
       setChatModify: (modify) => set({ chatModify: modify }),
-      appendChatMessage: (role, text, agent) =>
+      appendChatMessage: (role, text, agent, options) =>
         set((state) => ({
           chatMessages: [
             ...state.chatMessages,
             {
-              id: `${Date.now()}-${role}-${state.chatMessages.length}`,
+              id: options?.id ?? `${Date.now()}-${role}-${state.chatMessages.length}`,
               role,
               agent: agent ?? (role === 'user' ? state.chatAgent : 'neuro'),
+              summary: options?.summary,
               text,
               at: Date.now(),
             },

@@ -135,7 +135,7 @@ class FakeGoalsEngine:
                 "target_amount_bam": "1800.00",
             },
         }
-        return SimpleNamespace(status="done", output_data={"result": json.dumps(result)})
+        return SimpleNamespace(id=uuid4(), status="done", output_data={"result": json.dumps(result)})
 
 
 def test_chat_with_goals_agent_creates_goal(client, fake_session, monkeypatch):
