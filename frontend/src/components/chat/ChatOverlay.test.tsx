@@ -9,6 +9,8 @@ afterEach(() => {
     chatOpen: false,
     chatMessages: [],
     chatPending: false,
+    chatAgent: 'neuro',
+    chatModify: null,
     agentMessage: null,
     agentMessageAt: null,
     agentPendingAt: null,
@@ -23,7 +25,7 @@ describe('ChatOverlay', () => {
     useUiStore.setState({
       chatMessages: [
         { id: '1', role: 'user', text: 'kako mi idu treninzi?', at: 1 },
-        { id: '2', role: 'neuro', text: 'Stabilno, ali kvalitet pada.', at: 2 },
+        { id: '2', role: 'agent', text: 'Stabilno, ali kvalitet pada.', at: 2 },
       ],
     })
     render(<ChatOverlay open onClose={onClose} />)
@@ -39,7 +41,7 @@ describe('ChatOverlay', () => {
   it('shows thinking after the user message without repeating the previous reply', () => {
     useUiStore.setState({
       chatMessages: [
-        { id: '1', role: 'neuro', text: 'Old reply.', at: 1 },
+        { id: '1', role: 'agent', text: 'Old reply.', at: 1 },
         { id: '2', role: 'user', text: 'zdravo', at: 2 },
       ],
       chatPending: true,
@@ -50,6 +52,53 @@ describe('ChatOverlay', () => {
 
     expect(screen.getAllByText('Old reply.')).toHaveLength(1)
     expect(screen.getByText('Neuro is thinking')).toBeInTheDocument()
+  })
+
+  it('switches agents in the rail and filters the thread to the active agent', async () => {
+    const user = userEvent.setup()
+    useUiStore.setState({
+      chatMessages: [
+        { id: '1', role: 'agent', agent: 'neuro', text: 'Neuro says hi.', at: 1 },
+        { id: '2', role: 'user', agent: 'kinetix', text: 'coach, plan?', at: 2 },
+        { id: '3', role: 'agent', agent: 'kinetix', text: 'Train legs today.', at: 3 },
+      ],
+    })
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[
+          { slug: 'neuro', name: 'Neuro' },
+          { slug: 'kinetix', name: 'Kinetix', color_key: 'teal' },
+        ]}
+      />,
+    )
+
+    expect(screen.getByText('Neuro says hi.')).toBeInTheDocument()
+    expect(screen.queryByText('Train legs today.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Chat with Kinetix' }))
+
+    expect(screen.getByRole('dialog', { name: 'Kinetix chat' })).toBeInTheDocument()
+    expect(screen.getByText('Train legs today.')).toBeInTheDocument()
+    expect(screen.queryByText('Neuro says hi.')).not.toBeInTheDocument()
+  })
+
+  it('shows the modify banner for the active proposal agent', () => {
+    useUiStore.setState({
+      chatAgent: 'kinetix',
+      chatModify: { proposalId: 'p1', title: 'Push day', agentSlug: 'kinetix' },
+    })
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[{ slug: 'kinetix', name: 'Kinetix', color_key: 'teal' }]}
+      />,
+    )
+
+    expect(screen.getAllByText('Push day').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Modifying this proposal/)).toBeInTheDocument()
   })
 
   it('renders nothing when closed', () => {

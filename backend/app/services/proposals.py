@@ -74,6 +74,54 @@ async def list_proposals(
     return rows
 
 
+async def revise_proposal(
+    session: AsyncSession,
+    proposal_id: UUID,
+    *,
+    title: str | None,
+    rationale: str | None,
+    payload: dict,
+) -> AgentProposal:
+    """Apply a chat-driven revision to a pending proposal in place.
+
+    The payload is re-validated through the same schemas acceptance uses,
+    so a revision can never smuggle an invalid template into a later
+    accept. Finance questions keep their context payload untouched (the
+    user answers them in the form; only wording may change). The base
+    snapshot of a workout update is preserved, so the stale check at
+    accept time still protects against concurrent edits.
+    """
+    proposal = await get_proposal(session, proposal_id)
+    if proposal.status != "pending":
+        raise ProposalStateError(f"Proposal is {proposal.status}, cannot be revised")
+
+    if proposal.kind == "workout_create":
+        revised = TemplateCreate.model_validate(payload).model_dump(mode="json")
+    elif proposal.kind == "workout_update":
+        revised = TemplateUpdate.model_validate(payload).model_dump(mode="json")
+    elif proposal.kind == "question":
+        question = str(payload.get("question") or "").strip()
+        if not question:
+            raise ProposalStateError("Revised question is empty")
+        revised = {"question": question[:1000]}
+    elif proposal.kind == finance_questions.KIND:
+        if payload != proposal.payload:
+            raise ProposalStateError("Finance question context cannot be revised")
+        revised = dict(proposal.payload)
+    else:  # pragma: no cover - guarded by the CHECK constraint
+        raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")
+
+    if title:
+        proposal.title = title[:300]
+    if rationale is not None:
+        proposal.rationale = rationale
+    proposal.payload = revised
+    proposal.updated_at = datetime.now(timezone.utc)
+    await session.commit()
+    await session.refresh(proposal)
+    return proposal
+
+
 async def accept_proposal(
     session: AsyncSession, proposal_id: UUID, answer: dict | None = None
 ) -> AgentProposal:

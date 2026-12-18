@@ -46,12 +46,24 @@ export function useMarkEventsSeenMutation() {
 
 export interface ChatInput {
   message: string
+  /** Target agent slug; Neuro when omitted. */
+  agent?: string
+  /** When set, the turn revises this pending proposal (Briefing Modify). */
+  proposal_id?: string | null
 }
 
-/** Real chat: POST /api/chat {message} -> Neuro (backend). Context comes
- * from Neuro's memory and the domain documents, not from the route. */
+/** Real chat: POST /api/chat {message, agent} -> the chosen agent (backend).
+ * Neuro context comes from its memory and the domain documents; a worker
+ * agent gets only its own domain document. */
 export function useChatMutation() {
+  const queryClient = useQueryClient()
   return useMutation<ChatResponse, Error, ChatInput>({
-    mutationFn: ({ message }) => apiPost('/api/chat', { message }, chatResponseSchema),
+    mutationFn: (body) => apiPost('/api/chat', body, chatResponseSchema),
+    onSuccess: (_response, variables) => {
+      if (variables.proposal_id) {
+        // The proposal changed in place; Briefing must show the revision.
+        void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
+      }
+    },
   })
 }

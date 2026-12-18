@@ -30,9 +30,18 @@ const safeStorage: StateStorage = {
 
 export interface ChatThreadMessage {
   id: string
-  role: 'user' | 'neuro'
+  role: 'user' | 'agent'
+  /** Speaker/target agent slug ('neuro' when unset). */
+  agent?: string
   text: string
   at: number
+}
+
+/** The pending proposal a chat turn revises (Briefing Modify), if any. */
+export interface ChatModifyContext {
+  proposalId: string
+  title: string
+  agentSlug: string
 }
 
 interface UiState {
@@ -42,6 +51,11 @@ interface UiState {
   chatOpen: boolean
   /** Session chat thread (session only; durable memory lives in the DB). */
   chatMessages: ChatThreadMessage[]
+  /** Agent the chat composer talks to (session only). */
+  chatAgent: string
+  /** Proposal being revised through chat (session only), if the user came
+   * in via Briefing → Modify. */
+  chatModify: ChatModifyContext | null
   /** Footer-chat request in flight (kept separate from event pending). */
   chatPending: boolean
   /** Latest Neuro chat reply shown in the header (not persisted). */
@@ -57,7 +71,9 @@ interface UiState {
   setMobileNavOpen: (open: boolean) => void
   setChatOpen: (open: boolean) => void
   setChatPending: (pending: boolean) => void
-  appendChatMessage: (role: ChatThreadMessage['role'], text: string) => void
+  setChatAgent: (slug: string) => void
+  setChatModify: (modify: ChatModifyContext | null) => void
+  appendChatMessage: (role: ChatThreadMessage['role'], text: string, agent?: string) => void
   beginAgentReply: (label?: string) => void
   setAgentMessage: (message: string | null) => void
   setWatchedFoodId: (id: string | null) => void
@@ -70,6 +86,8 @@ export const useUiStore = create<UiState>()(
       mobileNavOpen: false,
       chatOpen: false,
       chatMessages: [],
+      chatAgent: 'neuro',
+      chatModify: null,
       chatPending: false,
       agentMessage: null,
       agentMessageAt: null,
@@ -80,13 +98,16 @@ export const useUiStore = create<UiState>()(
       setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
       setChatOpen: (open) => set({ chatOpen: open }),
       setChatPending: (pending) => set({ chatPending: pending }),
-      appendChatMessage: (role, text) =>
+      setChatAgent: (slug) => set({ chatAgent: slug }),
+      setChatModify: (modify) => set({ chatModify: modify }),
+      appendChatMessage: (role, text, agent) =>
         set((state) => ({
           chatMessages: [
             ...state.chatMessages,
             {
               id: `${Date.now()}-${role}-${state.chatMessages.length}`,
               role,
+              agent: agent ?? (role === 'user' ? state.chatAgent : 'neuro'),
               text,
               at: Date.now(),
             },

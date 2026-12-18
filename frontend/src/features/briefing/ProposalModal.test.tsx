@@ -5,10 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProposalModal } from './ProposalModal'
 import type { AgentProposal } from './schemas'
 
-function renderQuestion(payload: Record<string, unknown>) {
+function renderQuestion(
+  payload: Record<string, unknown>,
+  onModify?: (proposal: AgentProposal) => void,
+) {
   const proposal = {
     id: 'q1',
     domain: 'finances',
+    agent_id: 'finance-agent-1',
     kind: 'finance_question',
     status: 'pending',
     title: 'A finance question',
@@ -34,7 +38,7 @@ function renderQuestion(payload: Record<string, unknown>) {
   )
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ProposalModal proposal={proposal} onClose={() => undefined} />
+      <ProposalModal proposal={proposal} onClose={() => undefined} onModify={onModify} />
     </QueryClientProvider>,
   )
   return { answers, user: userEvent.setup() }
@@ -57,6 +61,17 @@ describe('ProposalModal finance questions', () => {
     await user.selectOptions(screen.getByLabelText('Category'), 'Groceries')
     await user.click(screen.getByRole('button', { name: 'Save answer' }))
     await waitFor(() => expect(answers).toEqual([{ answer: { category: 'Groceries' } }]))
+  })
+
+  it('opens chat with the agent from Modify instead of deciding', async () => {
+    const onModify = vi.fn()
+    const { user } = renderQuestion(
+      { topic: 'category', type: 'expense', title: 'Zoo shop', suggestion: 'Pets' },
+      onModify,
+    )
+    await screen.findByRole('option', { name: 'Groceries' })
+    await user.click(screen.getByRole('button', { name: 'Modify with agent' }))
+    expect(onModify).toHaveBeenCalledWith(expect.objectContaining({ id: 'q1' }))
   })
 
   it('never guesses whether an overdue item was paid', async () => {

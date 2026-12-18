@@ -1,7 +1,11 @@
+import json
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.agent import Agent
 from app.models.schemas import ChatRequest, ChatResponse
 from app.services import documents, neuro
 from app.services.agent_engine import (
@@ -11,11 +15,138 @@ from app.services.agent_engine import (
     AgentNotFoundError,
 )
 from app.services.llm_router import LLMRouterError
+from app.services.proposals import (
+    ProposalNotFoundError,
+    ProposalStateError,
+    get_proposal,
+    revise_proposal,
+)
 
 router = APIRouter(tags=["chat"])
 
 NEURO_SLUG = "neuro"
 MEMORY_CONTEXT_MAX_CHARS = 12000
+
+
+class ProposalModifyOut(BaseModel):
+    reply: str = Field(min_length=1)
+    title: str | None = None
+    rationale: str | None = None
+    payload: dict = Field(default_factory=dict)
+
+
+async def _worker_chat(
+    session: AsyncSession, engine: AgentEngine, payload: ChatRequest
+) -> ChatResponse:
+    """Direct chat with a worker agent: its own domain document excerpt is
+    the only context (no Neuro memory, no other domains)."""
+    try:
+        agent = await engine.get_agent(payload.agent)
+    except AgentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AgentInactiveError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    input_data: dict = {"message": payload.message}
+    if agent.domain:
+        doc = await documents.get_document(session, agent.domain)
+        if doc is not None and doc.content_md.strip():
+            input_data["domain_document"] = {
+                "domain": doc.domain,
+                "title": doc.title,
+                "version": doc.version,
+                "content": documents.document_excerpt(doc.content_md),
+            }
+
+    try:
+        run = await engine.run_agent(agent.slug, input_data, triggered_by="user")
+    except AgentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AgentInactiveError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (LLMRouterError, AgentEngineError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    reply = ""
+    if run.output_data:
+        reply = run.output_data.get("result") or ""
+    return ChatResponse(reply=reply, agent=agent.slug)
+
+
+async def _modify_proposal(
+    session: AsyncSession, engine: AgentEngine, payload: ChatRequest
+) -> ChatResponse:
+    """One chat turn that revises a pending proposal in place (Briefing
+    Modify): the proposal's own agent rewrites title/rationale/payload from
+    the user's requested changes; acceptance still happens in Briefing."""
+    assert payload.proposal_id is not None
+    try:
+        proposal = await get_proposal(session, payload.proposal_id)
+    except ProposalNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Proposal not found") from exc
+    if proposal.status != "pending":
+        raise HTTPException(status_code=409, detail=f"Proposal is {proposal.status}")
+    agent = (
+        await session.get(Agent, proposal.agent_id) if proposal.agent_id is not None else None
+    )
+    if agent is None:
+        raise HTTPException(
+            status_code=409, detail="This proposal has no agent to revise it"
+        )
+
+    input_data = {
+        "message": payload.message,
+        "proposal": {
+            "id": str(proposal.id),
+            "kind": proposal.kind,
+            "domain": proposal.domain,
+            "title": proposal.title,
+            "rationale": proposal.rationale,
+            "payload": proposal.payload,
+            "base_snapshot": proposal.base_snapshot,
+        },
+    }
+    try:
+        run = await engine.run_agent(
+            agent.slug,
+            input_data,
+            triggered_by="user",
+            task="proposal_modify",
+            json_mode=True,
+        )
+    except AgentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AgentInactiveError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (LLMRouterError, AgentEngineError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    try:
+        out = ProposalModifyOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Agent returned an invalid revision: {exc}"
+        ) from exc
+
+    try:
+        await revise_proposal(
+            session,
+            proposal.id,
+            title=out.title,
+            rationale=out.rationale,
+            payload=out.payload,
+        )
+    except ProposalStateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid revised payload: {exc}") from exc
+
+    return ChatResponse(
+        reply=out.reply.strip() or "I revised the proposal.",
+        agent=agent.slug,
+    )
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -25,6 +156,11 @@ async def chat(
     session: AsyncSession = Depends(get_db),
 ) -> ChatResponse:
     engine = AgentEngine(session)
+    if payload.proposal_id is not None:
+        return await _modify_proposal(session, engine, payload)
+    if payload.agent != NEURO_SLUG:
+        return await _worker_chat(session, engine, payload)
+
     input_data: dict = {"message": payload.message}
     # Context is topical, not route-based: Neuro receives its durable
     # memory (the shared history when the topic is unspecified) plus an

@@ -310,6 +310,11 @@ Prihvatanje: unos hrane završava analiziran u bazi bez vidljive poruke; postoje
 
 ## Korak 9 — Chat: istorija, agenti i višefazni odgovor
 
+Status: **delimično urađeno u Koraku 12** — agents rail u chatu, izbor
+aktivnog agenta, direktan worker chat i modify kontekst. Preostaje:
+istorija 90 dana sa leve strane, kompresija/brisanje starog i
+višeagentni prikaz odgovora (Neuro → domain agent → Neuro).
+
 Trenutno stanje:
 
 - Frontend chat thread traje dok traje session.
@@ -387,6 +392,28 @@ Otvorena pitanja:
 - Da li pravilo važi samo za tu stavku ili trajno za isti obrazac (isti merchant/title/tip unosa)?
 
 ## Korak 12 — Proposals: reports vs actions, modify tok
+
+Status: **urađeno** (modify tok + agents rail kao preduslov iz Koraka 9).
+
+- `ProposalModal` ima dugme **Modify with agent** (uz Reject/Accept).
+  Klik zatvara modal i otvara chat sa agentom koji je predlog napravio.
+- Backend: `POST /api/chat` sa `proposal_id` radi jedan modify turn —
+  agentov zadatak `proposal_modify` vraća `{reply, title, rationale,
+  payload}`, payload se revalidira istim shemama kao pri acceptu
+  (`workout_create`/`workout_update`/`question`; za `finance_question`
+  kontekst payload se ne dira, menja se samo tekst). Revizija se upisuje
+  **u isti pending proposal** (`services/proposals.revise_proposal`),
+  base snapshot ostaje, pa stale provera pri acceptu i dalje važi.
+  Decidiran proposal → 409; nepostojeći → 404; loš payload od agenta → 422/502.
+- Chat sa izabranim agentom (preduslov iz Koraka 9): `ChatRequest.agent`
+  (default `neuro`). Worker chat dobija samo izvod svog domain dokumenta —
+  bez Neuro memorije i bez drugih domena. Neuro putanja nepromenjena.
+- Frontend: overlay ima agents rail (Neuro prvi, pa worker agenti po
+  imenu; avatar + tačka boje + ime; na laptopu kolona desno, na telefonu
+  red). Aktivni agent se čuva u ui-store (session), poruke se filtriraju
+  po agentu, composer piše tom agentu. Modify kontekst (proposal koji se
+  menja) prikazuje banner u chatu; uspešan turn ga skida i invalidira
+  briefing proposals listu.
 
 Trenutno: `agent_reports` su tekstualni pregledi/mišljenja; `agent_proposals` su akcije sa `pending/accepted/rejected/applied`. Nema modify.
 

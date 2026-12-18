@@ -121,6 +121,30 @@ TASK_CONTRACTS: dict[str, str] = {
         "surface this to the user (a notable warning or milestone). "
         "Observations and summary only, no actions."
     ),
+    "proposal_modify": (
+        "TASK CONTRACT: You receive a pending proposal (`proposal`: kind, "
+        "title, rationale, payload, domain) and the user's requested changes "
+        "(`message`). Reply with a single JSON object and nothing else, "
+        "shaped as: "
+        '{"reply": string, "title": string | null, "rationale": string | null, '
+        '"payload": object}. '
+        "`reply` is one or two plain sentences telling the user what you "
+        "changed, in the language of the message. `title`/`rationale` are "
+        "the revised values, or null to keep the current ones. `payload` "
+        "must keep exactly the shape of the original payload for its kind: "
+        "for workout_create/workout_update a full template object "
+        '{"name": string, "environment": "home" | "calisthenics" | "gym", '
+        '"color_key": string | null, "icon_key": string | null, '
+        '"is_timed": boolean, "duration_sec": int | null, '
+        '"exercises": [{"exercise_id": string, "mode": "reps" | "time", '
+        '"sets": int | null, "reps": int | null, '
+        '"duration_sec": int | null, "weight_kg": number | null}]}; '
+        "for question {\"question\": string}; for finance_question return "
+        "the original payload unchanged (the user answers it in the form, "
+        "you only revise wording). Use only exercise_ids already in the "
+        "payload. You are only suggesting the revision — the user accepts "
+        "or rejects it afterwards; never claim you applied it."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "

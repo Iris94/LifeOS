@@ -15,6 +15,7 @@ const NeuralBackground = lazy(() =>
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { useFoodAnalysisWatcher } from '@/features/body/useFoodAnalysis'
 import { useChatMutation, useEventsCountQuery } from '@/features/dashboard/api'
+import { useAgentsQuery } from '@/features/settings/api'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
@@ -39,8 +40,19 @@ export function AppShell() {
   const setChatOpen = useUiStore((state) => state.setChatOpen)
   const setChatPending = useUiStore((state) => state.setChatPending)
   const appendChatMessage = useUiStore((state) => state.appendChatMessage)
+  const chatAgent = useUiStore((state) => state.chatAgent)
+  const chatModify = useUiStore((state) => state.chatModify)
+  const setChatModify = useUiStore((state) => state.setChatModify)
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
   const chatMutation = useChatMutation()
+  const agentsQuery = useAgentsQuery()
+  const chatAgents =
+    agentsQuery.data && agentsQuery.data.length > 0
+      ? agentsQuery.data
+      : [{ slug: 'neuro', name: 'Neuro', color_key: null } as const]
+  const activeAgentName =
+    chatAgents.find((agent) => agent.slug === chatAgent)?.name ??
+    (chatAgent === 'neuro' ? 'Neuro' : chatAgent)
   const eventsCountQuery = useEventsCountQuery()
   useFoodAnalysisWatcher()
 
@@ -75,7 +87,7 @@ export function AppShell() {
   useEffect(() => {
     if (agentMessage && agentMessageAt && lastEventAtRef.current !== agentMessageAt) {
       lastEventAtRef.current = agentMessageAt
-      appendChatMessage('neuro', agentMessage)
+      appendChatMessage('agent', agentMessage, 'neuro')
     }
   }, [agentMessage, agentMessageAt, appendChatMessage])
 
@@ -84,15 +96,24 @@ export function AppShell() {
   // Footer chat answers only ever go to the thread, never to the avatar.
   const handleSend = async (text: string) => {
     setDismissedAt(null)
-    appendChatMessage('user', text)
+    const targetSlug = chatAgent
+    const proposalId =
+      chatModify !== null && chatModify.agentSlug === targetSlug ? chatModify.proposalId : null
+    appendChatMessage('user', text, targetSlug)
     setChatPending(true)
     try {
-      const response = await chatMutation.mutateAsync({ message: text })
-      appendChatMessage('neuro', response.reply || 'I have no answer for that.')
+      const response = await chatMutation.mutateAsync({
+        message: text,
+        agent: targetSlug,
+        proposal_id: proposalId,
+      })
+      appendChatMessage('agent', response.reply || 'I have no answer for that.', response.agent)
+      if (proposalId) setChatModify(null)
     } catch (error) {
       appendChatMessage(
-        'neuro',
+        'agent',
         'I could not answer. Your message is still in the chat box, try again.',
+        targetSlug,
       )
       throw error // ChatComposer keeps the typed text.
     } finally {
@@ -143,7 +164,15 @@ export function AppShell() {
 
       {/* Fullscreen themed chat layer (fixed, root level): covers the
           whole viewport; footer (z-60) and avatar column (z-40) stay visible. */}
-      <ChatOverlay open={chatOpen} onClose={() => setChatOpen(false)} />
+      <ChatOverlay
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        agents={chatAgents.map((agent) => ({
+          slug: agent.slug,
+          name: agent.name,
+          color_key: agent.color_key ?? null,
+        }))}
+      />
 
       {/* Chat: docked under the content on phones/tablets, floating over
         it on desktop so the content keeps the full height. Only the
@@ -185,7 +214,7 @@ export function AppShell() {
             </div>
           )}
           <ChatComposer
-            agentName="Neuro"
+            agentName={activeAgentName}
             variant="dock"
             onSend={handleSend}
             onFocus={() => setChatOpen(true)}

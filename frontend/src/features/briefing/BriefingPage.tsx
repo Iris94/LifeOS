@@ -4,6 +4,8 @@ import { PageSection } from '@/components/layout/PageSection'
 import { CardButton } from '@/components/widgets/CardButton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { useBriefingQuery, useMarkEventsSeenMutation } from '@/features/dashboard/api'
+import { useAgentsQuery } from '@/features/settings/api'
+import { useUiStore } from '@/stores/ui-store'
 import { formatDayMonth } from '@/lib/format'
 import { useProposalsQuery } from './api'
 import { KIND_LABELS } from './kinds'
@@ -24,6 +26,20 @@ export function BriefingPage() {
   const markSeenMutation = useMarkEventsSeenMutation()
   const [selected, setSelected] = useState<AgentProposal | null>(null)
   const seenKeyRef = useRef<string | null>(null)
+  const agentsQuery = useAgentsQuery()
+  const setChatAgent = useUiStore((state) => state.setChatAgent)
+  const setChatModify = useUiStore((state) => state.setChatModify)
+  const setChatOpen = useUiStore((state) => state.setChatOpen)
+
+  /** Modify: close the detail and open chat with the proposing agent. */
+  const openModify = (proposal: AgentProposal) => {
+    const slug =
+      agentsQuery.data?.find((agent) => agent.id === proposal.agent_id)?.slug ?? 'neuro'
+    setChatAgent(slug)
+    setChatModify({ proposalId: proposal.id, title: proposal.title, agentSlug: slug })
+    setSelected(null)
+    setChatOpen(true)
+  }
 
   const briefing = briefingQuery.data
   const briefingKey = briefing
@@ -109,7 +125,13 @@ export function BriefingPage() {
         )}
       </PageSection>
 
-      {selected && <ProposalModal proposal={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <ProposalModal
+          proposal={selected}
+          onClose={() => setSelected(null)}
+          onModify={openModify}
+        />
+      )}
     </PageContainer>
   )
 }

@@ -20,9 +20,12 @@ import { InlineError } from '@/components/feedback/InlineError'
 export function ProposalModal({
   proposal,
   onClose,
+  onModify,
 }: {
   proposal: AgentProposal
   onClose: () => void
+  /** Opens chat with the proposing agent to revise this proposal. */
+  onModify?: (proposal: AgentProposal) => void
 }) {
   const acceptMutation = useAcceptProposalMutation()
   const rejectMutation = useRejectProposalMutation()
@@ -53,6 +56,16 @@ export function ProposalModal({
           >
             {isFinance ? 'Do not ask again' : 'Reject'}
           </Button>
+          {onModify && proposal.agent_id !== null && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => onModify(proposal)}
+            >
+              Modify with agent
+            </Button>
+          )}
           <div className="flex-1" />
           <Button
             type="button"

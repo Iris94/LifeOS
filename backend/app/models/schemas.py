@@ -178,12 +178,24 @@ class ChatRequest(BaseModel):
     # Deprecated: chat context is topical (memory + domain documents),
     # not route-based. Accepted and ignored so older clients keep working.
     current_route: str = Field(default="", max_length=500)
+    # Which agent the message goes to (Neuro by default). When proposal_id
+    # is set, the message revises that pending proposal instead (the target
+    # agent is the proposal's own agent).
+    agent: str = Field(default="neuro", max_length=100)
+    proposal_id: UUID | None = None
 
     @field_validator("message", mode="before")
     @classmethod
     def _clean_message(cls, value: Any) -> Any:
         if isinstance(value, str):
             return _non_empty(value)
+        return value
+
+    @field_validator("agent", mode="before")
+    @classmethod
+    def _clean_agent(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower() or "neuro"
         return value
 
 
