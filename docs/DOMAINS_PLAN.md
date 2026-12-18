@@ -261,7 +261,26 @@ Otvorena pitanja:
 - Koje kolone tabele želiš posle osnovnih: datum unosa, kilometraža, tip unosa, registracioni događaj, servis, trošak, notes?
 - Slika iz screenshot-a iz Koraka 5 treba da se ponovo pročita kao specifikacija kolona kad plan bude odobren.
 
-## Korak 6 — Lifestyle / kalendar domena
+## Korak 6 — Schedule domena (revidirano od Lifestyle)
+
+Status: **urađeno** (spec: `docs/SCHEDULE_SPEC.md`).
+
+Odluke korisnika posle rasprave:
+
+- Personality/fashion **izbačeni trajno** — ukusi i navike već stoje u
+  bazi (Neuro memorija), kupovina odjeće je financijski unos. Ako agent
+  ikad nešto iz razgovora treba upisati, upisaće događaj/bilješku, ne karticu.
+- Naziv: domena **`schedule`** (labela Schedule), agent **Herald**.
+  Šire od "Calendar" (obuhvata rokove i bilješke), uže od "Life".
+- Korisnik bilješke ne dodaje ručno — agent ih dinamički dodaje/briše/
+  zatvara iz razgovora i analiza, kroz jednu Python metodu
+  (`apply_actions`). Kalendar radi isto.
+- Dnevni job je gated u Pythonu: bez nadolazećih stvari nema LLM poziva.
+  Herald javlja kroz Briefing (report → Neuro), a Neurove memory notes,
+  goal rokovi, registracija i neplaćene stavke ulaze u njegove fakte
+  deterministički — bez agent↔agent chata.
+
+Lifestyle / kalendar domena (originalni tekst ispod):
 
 Naziv i ključ moraju se odlučiti pre migracije. Predlog za razgovor: javni naziv `Lifestyle`, tehnički ključ `life`; alternativa je zadržati sve pod `goals`, ali korisnik traži zasebnu domenu.
 

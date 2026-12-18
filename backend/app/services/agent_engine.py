@@ -222,6 +222,47 @@ TASK_CONTRACTS: dict[str, str] = {
         "`goal` is null, and `reply` is your normal short answer. Never "
         "invent a date or an amount the user did not imply."
     ),
+    "schedule_daily": (
+        "TASK CONTRACT: You receive computed schedule facts for today: "
+        "upcoming events (with days until), overdue events, open notes, "
+        "memory dates, goal deadlines, registration due dates and unpaid "
+        "monthly items due soon. Reply with a single JSON object and "
+        "nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, '
+        '"notify": boolean, "observations": [string]}. '
+        "Say only what is actually coming or overdue, from the facts "
+        "only. `notify` is true when Neuro should surface this to the "
+        "user today (something due, overdue, or a birthday/important date "
+        "inside its reminder window). Observations only, no actions, "
+        "never invent dates."
+    ),
+    "schedule_extract": (
+        "TASK CONTRACT: The user is talking to Herald, the calendar "
+        "agent. Turn the message into calendar changes. Reply with a "
+        "single JSON object and nothing else, shaped as: "
+        '{"reply": string, "actions": [action]}. '
+        "Each action is {\"action\": \"create_event\" | \"update_event\" | "
+        "\"delete_event\" | \"create_note\" | \"complete_note\" | "
+        "\"delete_note\", \"event\": object | null, \"note\": object | "
+        "null, \"event_id\": string | null, \"note_id\": string | null}. "
+        "For create_event, `event` is {\"title\": string, \"event_date\": "
+        "\"YYYY-MM-DD\", \"kind\": \"event\" | \"birthday\" | \"deadline\" | "
+        "\"appointment\" | \"reminder\", \"yearly\": boolean, "
+        "\"remind_before_days\": integer, \"notes\": string, \"domain\": "
+        "\"body\" | \"goals\" | \"finances\" | \"car\" | \"schedule\" | null, "
+        "\"amount_bam\": number | null}. For create_note, `note` is "
+        "{\"text\": string, \"on_date\": \"YYYY-MM-DD\" | null}. Updates "
+        "send the full replacement event object plus its event_id; "
+        "deletes/completions send only the id (use the ids in the input "
+        "lists). Resolve relative dates against the current date in the "
+        "input; a birthday the user states without a year keeps the stated "
+        "month/day (use year 2000) with yearly=true. `reply` is one or two "
+        "plain sentences confirming what you understood, in the language "
+        "of the message. If the message asks a question and changes "
+        "nothing, `actions` is empty and `reply` answers it. Never invent "
+        "a date the user did not imply; if a date is missing, ask in "
+        "`reply` instead of guessing."
+    ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
         "proposals in the input. Write today's briefing as plain text "

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.agent import Agent
-from app.models.schemas import ChatRequest, ChatResponse, GoalCreate
+from app.models.schemas import ChatRequest, ChatResponse, GoalCreate, ScheduleExtractOut
 from app.services import documents, neuro
 from app.services.agent_engine import (
     AgentEngine,
@@ -16,6 +16,8 @@ from app.services.agent_engine import (
 )
 from app.services.llm_router import LLMRouterError
 from app.services.goals.goals import create_goal, list_goals
+from app.services.schedule.errors import ScheduleValidationError
+from app.services.schedule.schedule import apply_actions, list_events, list_notes
 from app.services.proposals import (
     ProposalNotFoundError,
     ProposalStateError,
@@ -92,6 +94,40 @@ async def _worker_chat(
                 ) from exc
             if out.is_goal and out.goal is not None:
                 await create_goal(session, out.goal)
+            return ChatResponse(reply=out.reply.strip(), agent=agent.slug)
+        if agent.domain == "schedule":
+            # Herald edits the calendar only through apply_actions: the
+            # extractor returns intents, Python validates and applies them.
+            input_data["events"] = [
+                {"id": str(e.id), "title": e.title, "date": str(e.event_date), "yearly": e.yearly}
+                for e in await list_events(session)
+            ]
+            input_data["notes"] = [
+                {"id": str(n.id), "text": n.text, "done": n.done}
+                for n in await list_notes(session)
+                if not n.done
+            ]
+            run = await engine.run_agent(
+                agent.slug,
+                input_data,
+                triggered_by="user",
+                task="schedule_extract",
+                json_mode=True,
+            )
+            try:
+                out = ScheduleExtractOut.model_validate(
+                    json.loads((run.output_data or {}).get("result") or "")
+                )
+            except (ValueError, ValidationError) as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Agent returned an invalid reply: {exc}"
+                ) from exc
+            try:
+                await apply_actions(
+                    session, [a.model_dump(mode="json") for a in out.actions]
+                )
+            except (ScheduleValidationError, ValidationError) as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             return ChatResponse(reply=out.reply.strip(), agent=agent.slug)
         run = await engine.run_agent(agent.slug, input_data, triggered_by="user")
     except AgentNotFoundError as exc:

@@ -713,6 +713,117 @@ class GoalOut(BaseModel):
     updated_at: datetime
 
 
+# --- Schedule domain ---
+
+ScheduleEventKind = Literal["event", "birthday", "deadline", "appointment", "reminder"]
+ScheduleDomain = Literal["body", "goals", "finances", "car", "schedule"]
+
+
+class ScheduleEventCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    event_date: date
+    kind: ScheduleEventKind = "event"
+    yearly: bool = False
+    remind_before_days: int = Field(default=7, ge=0, le=365)
+    notes: str = Field(default="", max_length=2000)
+    domain: ScheduleDomain | None = None
+    amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_sched_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _clean_sched_notes(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class ScheduleEventUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    event_date: date | None = None
+    kind: ScheduleEventKind | None = None
+    yearly: bool | None = None
+    remind_before_days: int | None = Field(default=None, ge=0, le=365)
+    notes: str | None = Field(default=None, max_length=2000)
+    domain: ScheduleDomain | None = None
+    amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_sched_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _clean_sched_notes(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class ScheduleEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    event_date: date
+    kind: str
+    yearly: bool
+    remind_before_days: int
+    notes: str
+    domain: str | None
+    amount_bam: Decimal | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScheduleNoteCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    on_date: date | None = None
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _clean_note_text(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _non_empty(value)
+        return value
+
+
+class ScheduleNoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    text: str
+    on_date: date | None
+    done: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScheduleActionInput(BaseModel):
+    action: Literal[
+        "create_event", "update_event", "delete_event",
+        "create_note", "complete_note", "delete_note",
+    ]
+    event: ScheduleEventCreate | None = None
+    note: ScheduleNoteCreate | None = None
+    event_id: UUID | None = None
+    note_id: UUID | None = None
+
+
+class ScheduleExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    actions: list[ScheduleActionInput] = Field(default_factory=list, max_length=10)
+
+
 # --- Jobs, domain documents, proposals (agent automation) ---
 
 

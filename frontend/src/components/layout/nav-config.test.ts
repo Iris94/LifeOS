@@ -5,7 +5,7 @@ describe('navigation config', () => {
   it('exposes Overview, Body, Finances, Car and Briefing (always last) in the main sidebar groups', () => {
     const routes = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.to))
 
-    expect(routes).toEqual(['/', '/body', '/finances', '/car', '/goals', '/briefing'])
+    expect(routes).toEqual(['/', '/body', '/finances', '/car', '/goals', '/schedule', '/briefing'])
   })
 
   it('keeps Settings outside the main groups as a footer item', () => {

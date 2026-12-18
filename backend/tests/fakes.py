@@ -20,6 +20,8 @@ from app.models.food_entry import FoodEntry
 from app.models.goal import Goal
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
+from app.models.schedule_event import ScheduleEvent
+from app.models.schedule_note import ScheduleNote
 from app.models.neuro_briefing import NeuroBriefing
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
@@ -44,6 +46,8 @@ MODELS = (
     CarVehicle,
     CarEntry,
     Goal,
+    ScheduleEvent,
+    ScheduleNote,
 )
 
 

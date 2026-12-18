@@ -6,6 +6,7 @@ class Domain(StrEnum):
     GOALS = "goals"
     FINANCES = "finances"
     CAR = "car"
+    SCHEDULE = "schedule"
 
 
 LABELS: dict[Domain, str] = {
@@ -13,6 +14,7 @@ LABELS: dict[Domain, str] = {
     Domain.GOALS: "Goals",
     Domain.FINANCES: "Finances",
     Domain.CAR: "Car",
+    Domain.SCHEDULE: "Schedule",
 }
 
 

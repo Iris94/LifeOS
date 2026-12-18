@@ -105,6 +105,10 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         description="Lightweight goals opinion every pseudo-random 5–10 days",
     ),
     JobDefinition(
+        "schedule_daily", "schedule", "daily", "schedule_daily",
+        description="Daily schedule watch: only speaks when something is coming (gated in Python)",
+    ),
+    JobDefinition(
         "neuro_daily", "neuro", "daily", "neuro_daily",
         description="Neuro daily briefing from unread reports and proposals",
     ),
@@ -304,6 +308,15 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
         from app.services.goals import reviews
 
         return await reviews.run_goal_opinion_review(
+            session,
+            period_start=run.period_start,
+            period_end=run.period_end,
+            job_run_id=run.id,
+        )
+    if definition.handler == "schedule_daily":
+        from app.services.schedule import reviews
+
+        return await reviews.run_schedule_daily(
             session,
             period_start=run.period_start,
             period_end=run.period_end,

@@ -174,7 +174,7 @@
   Neuro's colour cannot be set (409) — his gold is the avatar's. Chat has no memory: each message goes
   to the model alone, although every run is logged with its input and
   output in `agent_runs`.
-- Domains are fixed code keys (`body`, `goals`, `finances`, `car`) in
+- Domains are fixed code keys (`body`, `goals`, `finances`, `car`, `schedule`) in
   `backend/app/core/domains.py`, served by `GET /api/domains` — the
   frontend takes the list from there and never rewrites it.
   `agent_reports.domain` uses the same keys. A new domain is a code
@@ -225,6 +225,15 @@
   completes the goal by itself. Chat with the goals agent (Summit,
   `agents_specs/goals.md`) runs `goal_extract` and saves stated goals through
   the same `create_goal` service.
+- The Schedule domain (`docs/SCHEDULE_SPEC.md`): frontend
+  `frontend/src/features/schedule/` (month calendar directly on the
+  `PageContainer`, day detail, agent-managed notes) talks to
+  `backend/app/api/schedule.py` (`/api/schedule`) and
+  `backend/app/services/schedule/`. There are no personality/fashion
+  cards — preferences live in Neuro's memory, purchases in Finances.
+  Herald edits only through `apply_actions` (chat `schedule_extract`
+  intents validated by Python); its daily job is Python-gated and reports
+  through Briefing. Agent Herald (`agents_specs/schedule.md`).
 - Domain jobs and proposals: one generic runner (`backend/app/services/jobs.py`,
   registry of domain/cadence definitions) executed by the in-app scheduler
   (`SCHEDULER_ENABLED=true`, off by default locally), the CLI
