@@ -15,6 +15,7 @@ export const vehicleSchema = z.object({
   purchase_date: z.string().nullable(),
   registration_expires: z.string().nullable(),
   initial_mileage_km: z.number().nullable(),
+  next_service_km: z.number().nullable().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -22,7 +23,7 @@ export const vehicleSchema = z.object({
 export type Vehicle = z.infer<typeof vehicleSchema>
 export const vehiclesSchema = z.array(vehicleSchema)
 
-export const entryKindSchema = z.enum(['mileage', 'note'])
+export const entryKindSchema = z.enum(['mileage', 'note', 'service'])
 
 export const carEntrySchema = z.object({
   id: z.string(),
@@ -56,6 +57,7 @@ export const vehicleBodySchema = z.object({
   purchase_date: z.string().nullable().optional(),
   registration_expires: z.string().nullable().optional(),
   initial_mileage_km: z.number().nullable().optional(),
+  next_service_km: z.number().nullable().optional(),
 })
 
 export type VehicleBody = z.infer<typeof vehicleBodySchema>

@@ -11,8 +11,8 @@ import {
   useCreateTransactionMutation,
   useUpdateTransactionMutation,
 } from './api'
-import { UNSORTED } from './display'
-import type { Transaction, TransactionPatchBody, TransactionType } from './schemas'
+import { DOMAIN_LABELS, UNSORTED } from './display'
+import type { LinkableDomain, Transaction, TransactionPatchBody, TransactionType } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
 
 const TYPE_OPTIONS = [
@@ -50,6 +50,7 @@ export function TransactionModal({
     at: transaction?.at ?? format(new Date(), "yyyy-MM-dd'T'HH:mm"),
     notes: transaction?.notes ?? '',
     category: transaction?.category_id ?? '',
+    domain: transaction?.domain ?? '',
   }))
   const [form, setForm] = useState(initial)
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
@@ -73,7 +74,17 @@ export function TransactionModal({
     const notes = form.notes.trim()
     if (!transaction) {
       if (form.type === 'savings') return
-      create.mutate({ type: form.type, title, amount, at: form.at, notes }, { onSuccess: onClose })
+      create.mutate(
+        {
+          type: form.type,
+          title,
+          amount,
+          at: form.at,
+          notes,
+          domain: (form.domain || null) as LinkableDomain | null,
+        },
+        { onSuccess: onClose },
+      )
       return
     }
     const body: TransactionPatchBody = {}
@@ -83,6 +94,7 @@ export function TransactionModal({
     if (form.at !== initial.at) body.at = form.at
     if (notes !== initial.notes) body.notes = notes
     if (form.category !== initial.category) body.category_id = form.category || null
+    if (form.domain !== initial.domain) body.domain = (form.domain || null) as LinkableDomain | null
     update.mutate({ id: transaction.id, body }, { onSuccess: onClose })
   }
 
@@ -109,7 +121,7 @@ export function TransactionModal({
         </div>
       }
     >
-      <form id="transaction-form" onSubmit={handleSubmit} className="grid gap-4 laptop:grid-cols-2">
+      <form id="transaction-form" onSubmit={handleSubmit} className="laptop:grid-cols-2 grid gap-4">
         {!isSavings && !transaction?.monthly_id && (
           <Tabs<TransactionType>
             options={TYPE_OPTIONS}
@@ -117,7 +129,7 @@ export function TransactionModal({
             // Categories belong to a type, so the old choice no longer fits.
             onChange={(type) => set({ type, category: '' })}
             ariaLabel="Income or expense"
-            className="mb-0 laptop:col-span-2"
+            className="laptop:col-span-2 mb-0"
           />
         )}
         <label className="field-label">
@@ -150,6 +162,17 @@ export function TransactionModal({
             onChange={(event) => set({ at: event.target.value })}
           />
         </label>
+        <label className="field-label">
+          Domain tag (optional)
+          <Select value={form.domain} onChange={(event) => set({ domain: event.target.value })}>
+            <option value="">No domain</option>
+            {Object.entries(DOMAIN_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </label>
         {transaction && !isSavings && (
           <label className="field-label">
             Category
@@ -178,7 +201,7 @@ export function TransactionModal({
             placeholder="Anything that helps the agent understand this"
           />
         </label>
-        <p className="text-text-muted text-xs laptop:col-span-2">{helpText(transaction)}</p>
+        <p className="text-text-muted laptop:col-span-2 text-xs">{helpText(transaction)}</p>
         {error && (
           <InlineError className="laptop:col-span-2">
             Could not save it ({error.message}).

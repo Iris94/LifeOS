@@ -20,7 +20,8 @@ interface ModalProps {
    * loader, e.g. the Settings forms' Saving/Establishing phases). */
   busy?: boolean
   /** Only the width differs: `default` is for forms and lists (max 60rem),
-   * `wide` for two-column work (max 120rem) — workout editor, proposals. */
+   * `wide` for content that is both very wide and tall (max 120rem) —
+   * workout editor, proposals, agent forms, the Monthly list. */
   size?: 'default' | 'wide'
   /** Unsaved changes exist: a click on the backdrop does not close the
    * modal (Escape and the X button still do). */
@@ -94,7 +95,7 @@ export function Modal({
           <GlassPanel
             variant="pop"
             padding="none"
-            className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-laptop:h-full"
+            className="max-laptop:h-full relative flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             <div className="flex items-start justify-between gap-3 px-5 pt-5">
               <div className="min-w-0">

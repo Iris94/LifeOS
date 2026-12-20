@@ -72,11 +72,7 @@ export function MakeMonthlyModal({
           {isOld ? 'Starting with this month' : 'From next month'}, {money(transaction.amount)}{' '}
           appears as expected on the 1st. The real amount replaces it once it is paid.
         </p>
-        {repeat.error && (
-          <InlineError>
-            Could not add it ({repeat.error.message}).
-          </InlineError>
-        )}
+        {repeat.error && <InlineError>Could not add it ({repeat.error.message}).</InlineError>}
       </div>
     </Modal>
   )
@@ -180,9 +176,7 @@ function MonthlyRow({ row, currentMonth }: { row: Transaction; currentMonth: str
         )}
       </div>
       {error && (
-        <InlineError className="pl-5 text-xs">
-          Could not change it ({error.message}).
-        </InlineError>
+        <InlineError className="pl-5 text-xs">Could not change it ({error.message}).</InlineError>
       )}
     </li>
   )
@@ -212,16 +206,13 @@ export function MonthlyListModal({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Monthly"
+      size="wide"
       description="To add one, find its payment in the table and choose Repeat monthly."
     >
       {/* Columns, not a grid: a short list never leaves a hole under it. */}
-      <div className="-mb-4 gap-x-8 laptop:columns-2">
+      <div className="laptop:columns-2 -mb-4 gap-x-8">
         {groups.map((group) => (
-          <section
-            key={group.title}
-            aria-label={group.title}
-            className="break-inside-avoid pb-4"
-          >
+          <section key={group.title} aria-label={group.title} className="break-inside-avoid pb-4">
             <h3 className="section-label">{group.title}</h3>
             {group.rows.length === 0 ? (
               <p className="text-text-muted py-3 text-sm">Nothing repeats here yet.</p>

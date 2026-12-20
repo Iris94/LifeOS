@@ -1,13 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost } from '@/lib/api-client'
+import { apiGet, apiPost, apiPostStream } from '@/lib/api-client'
 import {
   briefingSchema,
+  chatActionSchema,
+  chatActionsSchema,
+  chatConversationsSchema,
   chatHistorySchema,
   chatResponseSchema,
+  chatStreamEventSchema,
   eventsCountSchema,
   eventsSeenSchema,
   type Briefing,
   type ChatResponse,
+  type ChatStreamEvent,
 } from './schemas'
 
 export function useBriefingQuery() {
@@ -49,21 +54,106 @@ export interface ChatInput {
   message: string
   /** Target agent slug; Neuro when omitted. */
   agent?: string
+  /** Active chat session; the backend scopes recent context to it. */
+  conversation_id?: string | null
   /** When set, the turn revises this pending proposal (Briefing Modify). */
   proposal_id?: string | null
-  /** When set, the turn answers a sub-agent's entry clarification. */
-  clarification?: { question: string; title: string; context?: Record<string, unknown> } | null
+  /** When set, the turn answers a sub-agent's entry clarification; Neuro
+   * delegates it back to `agent_slug` behind the scenes. */
+  clarification?: {
+    question: string
+    title: string
+    agent_slug?: string
+    context?: Record<string, unknown>
+  } | null
 }
 
 /** Real chat: POST /api/chat {message, agent} -> the chosen agent (backend).
  * Neuro context comes from its memory and the domain documents; a worker
  * agent gets only its own domain document. */
-export function useChatHistoryQuery(agent: string) {
+export function useChatHistoryQuery(agent: string, conversationId?: string | null) {
   return useQuery({
-    queryKey: ['chat-history', agent],
+    queryKey: ['chat-history', agent, conversationId ?? 'all'],
     queryFn: ({ signal }) =>
-      apiGet(`/api/chat/history?agent=${encodeURIComponent(agent)}&limit=200`, chatHistorySchema, signal),
+      apiGet(
+        `/api/chat/history?agent=${encodeURIComponent(agent)}&limit=200${
+          conversationId ? `&conversation_id=${encodeURIComponent(conversationId)}` : ''
+        }`,
+        chatHistorySchema,
+        signal,
+      ),
     staleTime: 0,
+  })
+}
+
+export function useConversationsQuery(agent: string) {
+  return useQuery({
+    queryKey: ['chat-conversations', agent],
+    queryFn: ({ signal }) =>
+      apiGet(
+        `/api/chat/conversations?agent=${encodeURIComponent(agent)}`,
+        chatConversationsSchema,
+        signal,
+      ),
+    staleTime: 0,
+  })
+}
+
+/**
+ * Streaming chat turn: phase events (routed / summary / failed) go to
+ * `onEvent` as they arrive; resolves with the final ChatResponse.
+ * An error event (or a stream that ends without a final) throws, so
+ * callers keep the typed text exactly like the JSON path.
+ */
+export async function sendChatStream(
+  body: ChatInput,
+  onEvent: (event: ChatStreamEvent) => void,
+): Promise<ChatResponse> {
+  let final: ChatResponse | null = null
+  let errorDetail: string | null = null
+  await apiPostStream<ChatInput, unknown>('/api/chat?stream=true', body, (raw) => {
+    const event = chatStreamEventSchema.parse(raw)
+    if (event.type === 'final' && event.response) {
+      final = event.response
+      return
+    }
+    if (event.type === 'error') {
+      errorDetail = event.detail ?? 'Chat failed.'
+      return
+    }
+    onEvent(event)
+  })
+  if (errorDetail) throw new Error(errorDetail)
+  if (!final) throw new Error('Chat stream ended without a reply.')
+  return final
+}
+
+export function useChatActionsQuery(conversationId?: string | null) {
+  return useQuery({
+    queryKey: ['chat-actions', conversationId ?? 'all'],
+    queryFn: ({ signal }) =>
+      apiGet(
+        `/api/chat/actions${conversationId ? `?conversation_id=${encodeURIComponent(conversationId)}` : ''}`,
+        chatActionsSchema,
+        signal,
+      ),
+    staleTime: 0,
+    enabled: conversationId !== undefined,
+  })
+}
+
+export type ChatActionDecision = 'confirm' | 'dismiss' | 'undo'
+
+export function useChatActionMutation(decision: ChatActionDecision) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (actionId: string) =>
+      apiPost(`/api/chat/actions/${actionId}/${decision}`, undefined, chatActionSchema),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['chat-actions'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
+    },
   })
 }
 
@@ -73,6 +163,7 @@ export function useChatMutation() {
     mutationFn: (body) => apiPost('/api/chat', body, chatResponseSchema),
     onSuccess: (_response, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
       if (variables.proposal_id) {
         // The proposal changed in place; Briefing must show the revision.
         void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -38,11 +39,25 @@ function stubExercises() {
   )
 }
 
+// The submit button lives in the Modal footer (like BodyPage renders it);
+// this harness reproduces that wiring around the bare form.
+function EditorHarness() {
+  const [valid, setValid] = useState(false)
+  return (
+    <>
+      <WorkoutEditor onClose={vi.fn()} onValidityChange={setValid} />
+      <button type="submit" form="workout-editor-form" disabled={!valid}>
+        Add workout
+      </button>
+    </>
+  )
+}
+
 function renderEditor() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <WorkoutEditor onClose={vi.fn()} />
+      <EditorHarness />
     </QueryClientProvider>,
   )
 }

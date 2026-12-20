@@ -99,7 +99,8 @@ def test_slug_strips_diacritics_and_duplicates_get_a_suffix(client):
         "/api/agents", json={**CREATE_PAYLOAD, "name": "ČćŽš Đak"}
     ).json()
     second = client.post(
-        "/api/agents", json={**CREATE_PAYLOAD, "name": "ČćŽš Đak"}
+        "/api/agents",
+        json={**CREATE_PAYLOAD, "name": "ČćŽš Đak", "domain": "finances"},
     ).json()
 
     assert first["slug"] == "cczs-dak"
@@ -165,6 +166,26 @@ def test_patch_worker_domain_and_instructions(client):
         f"/api/agents/{created['slug']}", json={"domain": "nowhere"}
     )
     assert invalid.status_code == 422
+
+
+def test_second_worker_for_same_domain_is_409(client):
+    first = client.post("/api/agents", json=CREATE_PAYLOAD)
+    assert first.status_code == 201
+
+    duplicate = client.post(
+        "/api/agents",
+        json={**CREATE_PAYLOAD, "name": "Another Coach"},
+    )
+    assert duplicate.status_code == 409
+
+    other = client.post(
+        "/api/agents",
+        json={**CREATE_PAYLOAD, "name": "Money Coach", "domain": "finances"},
+    ).json()
+    assert other["domain"] == "finances"
+
+    moved = client.patch(f"/api/agents/{other['slug']}", json={"domain": "body"})
+    assert moved.status_code == 409
 
 
 def test_delete_removes_the_agent_with_its_reports_and_runs(client, fake_session):

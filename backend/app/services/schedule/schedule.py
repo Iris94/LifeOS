@@ -114,24 +114,38 @@ async def apply_actions(session: AsyncSession, actions: list[dict]) -> int:
     """The one edit path for conversation-driven changes. Each action is
     validated through the same schemas the API uses; returns how many
     actions were applied."""
+    applied, _ids = await apply_actions_detailed(session, actions)
+    return applied
+
+
+async def apply_actions_detailed(
+    session: AsyncSession, actions: list[dict]
+) -> tuple[int, list[str]]:
+    """Like apply_actions, plus the ids of created/updated resources (in
+    action order, for actions that produce one) — the chat undo path
+    needs to know exactly which rows an auto-applied action created."""
     applied = 0
+    resource_ids: list[str] = []
     for raw in actions:
         action = raw.get("action")
         if action == "create_event":
             payload = ScheduleEventCreate.model_validate(raw.get("event") or {})
-            await create_event(session, payload)
+            event = await create_event(session, payload)
+            resource_ids.append(str(event.id))
         elif action == "update_event":
             if raw.get("event_id") is None:
                 raise ScheduleValidationError("update_event needs event_id")
             payload = ScheduleEventUpdate.model_validate(raw.get("event") or {})
-            await update_event(session, UUID(str(raw["event_id"])), payload)
+            event = await update_event(session, UUID(str(raw["event_id"])), payload)
+            resource_ids.append(str(event.id))
         elif action == "delete_event":
             if raw.get("event_id") is None:
                 raise ScheduleValidationError("delete_event needs event_id")
             await delete_event(session, UUID(str(raw["event_id"])))
         elif action == "create_note":
             payload = ScheduleNoteCreate.model_validate(raw.get("note") or {})
-            await create_note(session, payload)
+            note = await create_note(session, payload)
+            resource_ids.append(str(note.id))
         elif action == "complete_note":
             if raw.get("note_id") is None:
                 raise ScheduleValidationError("complete_note needs note_id")
@@ -143,4 +157,4 @@ async def apply_actions(session: AsyncSession, actions: list[dict]) -> int:
         else:
             raise ScheduleValidationError(f"Unknown schedule action '{action}'")
         applied += 1
-    return applied
+    return applied, resource_ids

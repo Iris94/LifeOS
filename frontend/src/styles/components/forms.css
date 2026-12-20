@@ -4,13 +4,13 @@
    override (components layer). */
 @layer components {
   .field {
-    @apply h-10 w-full min-w-0 rounded-none border-b border-edge bg-field px-3 text-sm leading-5 text-text outline-none transition-[border-color] duration-150;
+    @apply border-edge bg-field text-text h-10 w-full min-w-0 rounded-none border-b px-3 text-sm leading-5 transition-[border-color] duration-150 outline-none;
 
     @variant focus-visible {
-      @apply border-b-2 border-gold outline-none;
+      @apply border-gold border-b-2 outline-none;
     }
     @variant disabled {
-      @apply cursor-not-allowed text-text-muted;
+      @apply text-text-muted cursor-not-allowed;
     }
 
     &[aria-invalid='true'] {
@@ -24,15 +24,18 @@
   }
 
   textarea.field {
-    @apply h-auto min-h-16 py-2 field-sizing-content;
+    /* Grows with content up to a cap, then scrolls itself instead of
+       dragging its modal taller. Standalone entry textareas (food,
+       car opinion) add min-h-32 so they open at writing height. */
+    @apply field-sizing-content h-auto max-h-48 min-h-24 overflow-y-auto py-2;
   }
 
   .field-label {
-    @apply flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-text;
+    @apply text-text flex min-w-0 flex-col gap-1.5 text-[13px] font-medium;
   }
 
   /* Section label inside cards and nav groups: Saira, tracked uppercase. */
   .section-label {
-    @apply font-heading text-[12px] font-semibold tracking-[0.18em] text-text-muted uppercase;
+    @apply font-heading text-text-muted text-[12px] font-semibold tracking-[0.18em] uppercase;
   }
 }

@@ -90,6 +90,34 @@ async def collect_car_facts(
             for e in own
             if current_start <= e.occurred_on <= current_end and (e.text or "").strip()
         ]
+        services = [
+            {
+                "date": str(e.occurred_on),
+                "text": e.text,
+                "mileage_km": e.mileage_km,
+            }
+            for e in own
+            if e.kind == "service" and current_start <= e.occurred_on <= current_end
+        ]
+        small_remaining = (
+            vehicle.next_service_km - current_km
+            if vehicle.next_service_km is not None and current_km is not None
+            else None
+        )
+        current_km = end_reading.mileage_km if end_reading else vehicle.initial_mileage_km
+        # Big service is a fixed 60,000 km interval anchored at the last
+        # big service actually performed (or the purchase/initial
+        # mileage when none is logged yet) — not at absolute odometer
+        # multiples. Computed, never stored.
+        big_anchor_km = vehicle.initial_mileage_km
+        for entry in own:
+            if (
+                entry.kind == "service"
+                and entry.mileage_km is not None
+                and (entry.text or "").lower().startswith("big service")
+            ):
+                big_anchor_km = entry.mileage_km
+        next_big_service_km = big_anchor_km + 60_000 if big_anchor_km is not None else None
         vehicle_facts.append(
             {
                 "vehicle": {
@@ -99,6 +127,11 @@ async def collect_car_facts(
                     "body_type": vehicle.body_type,
                     "engine": vehicle.engine,
                     "fuel_type": vehicle.fuel_type,
+                    "vin": vehicle.vin,
+                    "plates": vehicle.plates,
+                    "purchase_date": str(vehicle.purchase_date) if vehicle.purchase_date else None,
+                    "initial_mileage_km": vehicle.initial_mileage_km,
+                    "next_service_km": vehicle.next_service_km,
                     "registration_expires": (
                         str(vehicle.registration_expires) if vehicle.registration_expires else None
                     ),
@@ -108,11 +141,25 @@ async def collect_car_facts(
                         and vehicle.registration_expires >= current_start
                     ),
                 },
-                "current_km": end_reading.mileage_km if end_reading else vehicle.initial_mileage_km,
+                "current_km": current_km,
+                "next_big_service_km": next_big_service_km,
+                "km_until_next_big_service": (
+                    next_big_service_km - current_km
+                    if next_big_service_km is not None and current_km is not None
+                    else None
+                ),
                 "driven_current_km": driven_current,
                 "driven_previous_km": driven_previous,
                 "readings_current": len(current_readings),
                 "readings_previous": len(previous_readings),
+                "services_current": services[-20:],
+                "small_service_remaining_km": small_remaining,
+                "small_service_due_soon": small_remaining is not None and small_remaining <= 1000,
+                "big_service_due_soon": bool(
+                    next_big_service_km is not None
+                    and current_km is not None
+                    and next_big_service_km - current_km <= 5000
+                ),
                 "notes": notes[-20:],
             }
         )

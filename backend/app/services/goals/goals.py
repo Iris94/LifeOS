@@ -90,7 +90,7 @@ def months_remaining(goal: Goal, today: date) -> int:
 
 def monthly_needed(goal: Goal, today: date) -> Decimal | None:
     """Deterministic saving estimate: target spread over the months left."""
-    if goal.target_amount_bam is None or goal.status not in OPEN_STATUSES:
+    if goal.target_amount_bam is None or goal.target_date is None or goal.status not in OPEN_STATUSES:
         return None
     amount = Decimal(str(goal.target_amount_bam))
     months = months_remaining(goal, today)
@@ -130,6 +130,43 @@ async def refresh_goal_estimates(session: AsyncSession, today: date) -> int:
     if changed:
         await session.commit()
     return changed
+
+
+async def attach_saved_this_month(
+    session: AsyncSession, goals: list[Goal], today: date | None = None
+) -> None:
+    """Set ``saved_this_month_bam`` on each goal: the planned savings rows
+    the finance daily job created for it in the current month (matched by
+    the ``[goal:<id>:<period>]`` marker in notes, skipped rows excluded).
+    Goals without such a row get 0."""
+    from datetime import time as _time
+
+    from app.services.finances.dates import LOCAL_TZ, first_day, local_today, month_of, shift_month
+
+    today = today or local_today()
+    period = month_of(today)
+    start = datetime.combine(first_day(period), _time.min, tzinfo=LOCAL_TZ)
+    end = datetime.combine(first_day(shift_month(period, 1)), _time.min, tzinfo=LOCAL_TZ)
+    rows = list(
+        (
+            await session.execute(
+                select(FinanceTransaction).where(
+                    FinanceTransaction.domain == "goals",
+                    FinanceTransaction.type == "savings",
+                    FinanceTransaction.status != "skipped",
+                    FinanceTransaction.occurred_at >= start,
+                    FinanceTransaction.occurred_at < end,
+                )
+            )
+        ).scalars().all()
+    )
+    for goal in goals:
+        marker = f"[goal:{goal.id}:{period}]"
+        total = sum(
+            (Decimal(str(row.amount_bam)) for row in rows if marker in (row.notes or "")),
+            Decimal("0"),
+        )
+        goal.saved_this_month_bam = total.quantize(Decimal("0.01"))  # type: ignore[attr-defined]
 
 
 def _tokens(text: str) -> set[str]:

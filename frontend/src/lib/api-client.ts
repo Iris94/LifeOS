@@ -1,6 +1,13 @@
 import type { ZodType } from 'zod'
+import { getAccessToken, notifyUnauthorized } from './supabase'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? ''
+
+/** Supabase owner token when auth is configured; nothing in local dev. */
+async function authHeaders(): Promise<Record<string, string>> {
+  const token = await getAccessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
 
 /** The reason the backend gave (FastAPI's `detail`), or just the status. */
 async function errorMessage(response: Response): Promise<string> {
@@ -17,6 +24,8 @@ async function errorMessage(response: Response): Promise<string> {
 
 async function parseJson(response: Response): Promise<unknown> {
   if (!response.ok) {
+    // Expired/revoked session: let the AuthGate return to the login screen.
+    if (response.status === 401) notifyUnauthorized()
     throw new Error(await errorMessage(response))
   }
   if (response.status === 204) {
@@ -31,7 +40,10 @@ interface RequestOptions {
 }
 
 async function request(method: string, path: string, options: RequestOptions = {}) {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(await authHeaders()),
+  }
   const init: RequestInit = { method, headers, signal: options.signal }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -84,4 +96,49 @@ export async function apiPatch<TBody, TResponse>(
 /** DELETE helper. Resolves with undefined on 204 No Content. */
 export async function apiDelete(path: string): Promise<void> {
   await request('DELETE', path)
+}
+
+/**
+ * POST a JSON body and stream newline-delimited JSON events back as they
+ * arrive (chat phases). Each complete line is parsed and handed to
+ * `onEvent`; a trailing partial line at EOF is flushed too.
+ */
+export async function apiPostStream<TBody, TEvent>(
+  path: string,
+  body: TBody,
+  onEvent: (event: TEvent) => void,
+): Promise<void> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/x-ndjson',
+      'Content-Type': 'application/json',
+      ...(await authHeaders()),
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    if (response.status === 401) notifyUnauthorized()
+    throw new Error(await errorMessage(response))
+  }
+  if (!response.body) {
+    throw new Error('API stream response had no body')
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const emitLine = (line: string) => {
+    const trimmed = line.trim()
+    if (trimmed) onEvent(JSON.parse(trimmed) as TEvent)
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) emitLine(line)
+  }
+  buffer += decoder.decode()
+  emitLine(buffer)
 }

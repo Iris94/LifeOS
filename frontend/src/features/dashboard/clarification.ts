@@ -6,7 +6,11 @@ export interface Clarification {
   title: string
 }
 
-/** Open the main chat with the asking agent active (entry clarifications). */
+/**
+ * Open the main chat for an entry clarification. The conversation stays
+ * with Neuro (the only chat surface); the asking agent is remembered in
+ * the clarify context and Neuro delegates the answer turn back to it.
+ */
 export function openClarification(clarification: Clarification): void {
   const state = useUiStore.getState()
   state.setChatModify(null)
@@ -15,6 +19,6 @@ export function openClarification(clarification: Clarification): void {
     question: clarification.question,
     title: clarification.title,
   })
-  state.setChatAgent(clarification.agent_slug)
+  state.setChatAgent('neuro')
   state.setChatOpen(true)
 }

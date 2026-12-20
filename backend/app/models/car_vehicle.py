@@ -32,5 +32,8 @@ class CarVehicle(Base):
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     registration_expires: Mapped[date | None] = mapped_column(Date, nullable=True)
     initial_mileage_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Odometer kilometre of the next small service (user-set; the big
+    # service interval is a fixed 60,000 km computed in Python, not stored).
+    next_service_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

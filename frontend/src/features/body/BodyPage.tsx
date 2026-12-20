@@ -12,7 +12,7 @@ import { ProgressPanel } from './ProgressPanel'
 import { WorkoutEditor } from './WorkoutEditor'
 import { WorkoutGrid } from './WorkoutGrid'
 import { WorkoutLogger } from './WorkoutLogger'
-import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
+import { DomainFinanceSummary } from '@/features/finances/DomainFinanceSummary'
 import { ENVIRONMENT_LABELS, type WorkoutTemplate } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
 
@@ -29,6 +29,7 @@ export function BodyPage() {
   const [editor, setEditor] = useState<EditorState>({ open: false })
   const [editorDirty, setEditorDirty] = useState(false)
   const [editorPending, setEditorPending] = useState(false)
+  const [editorValid, setEditorValid] = useState(false)
   const [selected, setSelected] = useState<WorkoutTemplate | null>(null)
   const [loggerDirty, setLoggerDirty] = useState(false)
   const [loggerPending, setLoggerPending] = useState(false)
@@ -37,6 +38,7 @@ export function BodyPage() {
   const openEditor = (template: WorkoutTemplate | null) => {
     setEditorDirty(false)
     setEditorPending(false)
+    setEditorValid(false)
     setEditor({ open: true, template })
   }
 
@@ -59,7 +61,7 @@ export function BodyPage() {
         {templatesQuery.isPending ? (
           <div className="button-card-grid" aria-busy="true">
             {[0, 1, 2, 3].map((index) => (
-              <Skeleton key={index} className="h-44 w-full bg-secondary" />
+              <Skeleton key={index} className="bg-secondary h-44 w-full" />
             ))}
           </div>
         ) : templatesQuery.isError ? (
@@ -77,15 +79,15 @@ export function BodyPage() {
 
       <hr className="rule-fade col-span-12" />
 
-      <PageSection title="Progress" className="col-span-12 laptop:col-span-6">
+      <PageSection title="Progress" className="laptop:col-span-6 col-span-12">
         <ProgressPanel />
       </PageSection>
 
-      <PageSection title="Food" className="col-span-12 laptop:col-span-6">
+      <PageSection title="Food" className="laptop:col-span-6 col-span-12">
         <FoodPanel />
       </PageSection>
 
-      <DomainFinanceForm domain="body" />
+      <DomainFinanceSummary domain="body" />
 
       <hr className="rule-fade col-span-12" />
 
@@ -102,6 +104,23 @@ export function BodyPage() {
         title={editor.open && editor.template ? 'Edit workout' : 'Add workout'}
         dirty={editorDirty}
         busyLabel={editorPending ? 'Saving workout' : undefined}
+        footer={
+          editor.open && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setEditor({ open: false })}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="workout-editor-form"
+                variant="primary"
+                disabled={!editorValid}
+              >
+                {editor.template ? 'Save workout' : 'Add workout'}
+              </Button>
+            </div>
+          )
+        }
       >
         {editor.open && (
           <WorkoutEditor
@@ -110,6 +129,7 @@ export function BodyPage() {
             onClose={() => setEditor({ open: false })}
             onDirtyChange={setEditorDirty}
             onPendingChange={setEditorPending}
+            onValidityChange={setEditorValid}
           />
         )}
       </Modal>

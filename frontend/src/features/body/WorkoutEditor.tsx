@@ -58,6 +58,8 @@ interface WorkoutEditorProps {
   onDirtyChange?: (dirty: boolean) => void
   /** Reports saving so the modal can block closing and show its loader. */
   onPendingChange?: (pending: boolean) => void
+  /** Reports validity so the Modal footer Save button can disable itself. */
+  onValidityChange?: (valid: boolean) => void
 }
 
 /**
@@ -71,6 +73,7 @@ export function WorkoutEditor({
   onClose,
   onDirtyChange,
   onPendingChange,
+  onValidityChange,
 }: WorkoutEditorProps) {
   const createMutation = useCreateTemplateMutation()
   const updateMutation = useUpdateTemplateMutation()
@@ -137,6 +140,9 @@ export function WorkoutEditor({
     exercises.length > 30 ||
     (timed && durationMinutes === null) ||
     !exercisesValid
+  useEffect(() => {
+    onValidityChange?.(!incomplete && !pending)
+  }, [incomplete, pending, onValidityChange])
 
   const addExercise = (exercise: ExerciseSearchItem) => {
     setExercises((previous) => [
@@ -211,11 +217,12 @@ export function WorkoutEditor({
   return (
     <div className="relative">
       <form
+        id="workout-editor-form"
         aria-label={template ? 'Edit workout' : 'Add workout'}
         onSubmit={(event) => void handleSubmit(event)}
       >
         <fieldset disabled={pending} className="flex flex-col gap-4">
-          <div className="grid gap-6 laptop:grid-cols-[19rem_minmax(0,1fr)]">
+          <div className="laptop:grid-cols-[19rem_minmax(0,1fr)] grid gap-6">
             <div className="flex min-w-0 flex-col gap-4">
               <label className="field-label">
                 Name
@@ -228,10 +235,7 @@ export function WorkoutEditor({
               </label>
 
               <div className="flex flex-col gap-1.5">
-                <span
-                  className="text-[13px] font-medium text-text"
-                  id="workout-environment-label"
-                >
+                <span className="text-text text-[13px] font-medium" id="workout-environment-label">
                   Environment
                 </span>
                 <SegmentedPill
@@ -251,9 +255,9 @@ export function WorkoutEditor({
                   type="checkbox"
                   checked={timed}
                   onChange={(event) => setTimed(event.target.checked)}
-                  className="size-5 shrink-0 accent-gold"
+                  className="accent-gold size-5 shrink-0"
                 />
-                <span className="text-sm font-medium text-text">Timed workout</span>
+                <span className="text-text text-sm font-medium">Timed workout</span>
               </label>
               {timed && (
                 <label className="field-label">
@@ -270,7 +274,7 @@ export function WorkoutEditor({
               )}
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-text" id="workout-color-label">
+                <span className="text-text text-[13px] font-medium" id="workout-color-label">
                   Color
                 </span>
                 <div
@@ -285,8 +289,8 @@ export function WorkoutEditor({
                     title="No color"
                     onClick={() => setColorKey(null)}
                     className={cn(
-                      'flex size-7 items-center justify-center rounded-full border border-edge bg-secondary text-text-muted transition-colors hover:bg-secondary-hover',
-                      colorKey === null && 'outline-2 outline-offset-2 outline-gold',
+                      'border-edge bg-secondary text-text-muted hover:bg-secondary-hover flex size-7 items-center justify-center rounded-full border transition-colors',
+                      colorKey === null && 'outline-gold outline-2 outline-offset-2',
                     )}
                   >
                     <X aria-hidden="true" className="size-3.5" />
@@ -304,7 +308,7 @@ export function WorkoutEditor({
                         style={{ backgroundColor: hex }}
                         className={cn(
                           'size-7 rounded-full transition-transform hover:scale-105',
-                          pressed && 'outline-2 outline-offset-2 outline-gold',
+                          pressed && 'outline-gold outline-2 outline-offset-2',
                         )}
                       />
                     )
@@ -313,7 +317,7 @@ export function WorkoutEditor({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-text" id="workout-icon-label">
+                <span className="text-text text-[13px] font-medium" id="workout-icon-label">
                   Icon
                 </span>
                 <div
@@ -328,7 +332,7 @@ export function WorkoutEditor({
                     title="No icon"
                     onClick={() => setIconKey(null)}
                     className={cn(
-                      'flex size-8 items-center justify-center rounded-thumb transition-colors',
+                      'rounded-thumb flex size-8 items-center justify-center transition-colors',
                       iconKey === null
                         ? 'bg-gold text-on-gold'
                         : 'bg-secondary text-text-muted hover:bg-secondary-hover',
@@ -347,7 +351,7 @@ export function WorkoutEditor({
                         title={label}
                         onClick={() => setIconKey(pressed ? null : key)}
                         className={cn(
-                          'flex size-8 items-center justify-center rounded-thumb transition-colors',
+                          'rounded-thumb flex size-8 items-center justify-center transition-colors',
                           pressed
                             ? 'bg-gold text-on-gold'
                             : 'bg-secondary text-text-muted hover:bg-secondary-hover',
@@ -369,10 +373,10 @@ export function WorkoutEditor({
                   {exercises.map((exercise, index) => (
                     <div
                       key={`${exercise.exercise_id}-${index}`}
-                      className="rounded-chat border border-edge px-3 py-2"
+                      className="rounded-chat border-edge border px-3 py-2"
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <p className="min-w-0 truncate text-sm font-semibold text-text">
+                        <p className="text-text min-w-0 truncate text-sm font-semibold">
                           {exercise.name}
                         </p>
                         <div className="flex shrink-0 items-center gap-1">
@@ -413,7 +417,7 @@ export function WorkoutEditor({
                       </div>
 
                       {!timed && (
-                        <div className="grid grid-cols-2 gap-2 laptop:grid-cols-4">
+                        <div className="laptop:grid-cols-4 grid grid-cols-2 gap-2">
                           <label className="field-label">
                             Measure
                             <Select
@@ -494,15 +498,6 @@ export function WorkoutEditor({
               Could not save the workout ({saveError.message}). Check the details and try again.
             </InlineError>
           )}
-
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" disabled={incomplete} className="flex-1">
-              {template ? 'Save workout' : 'Add workout'}
-            </Button>
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
         </fieldset>
       </form>
     </div>

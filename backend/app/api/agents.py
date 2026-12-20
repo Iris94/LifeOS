@@ -47,6 +47,23 @@ def _is_neuro(agent: Agent) -> bool:
     return agent.role == "orchestrator" or agent.slug == "neuro"
 
 
+async def _check_domain_free(
+    session: AsyncSession, domain: str, exclude_id=None
+) -> None:
+    """One worker agent per domain (locked system design): a second
+    worker for the same domain would never be picked by the jobs'
+    first-added lookup anyway, so reject it at write time."""
+    result = await session.execute(
+        select(Agent).where(Agent.domain == domain, Agent.role == "worker")
+    )
+    for other in result.scalars().all():
+        if exclude_id is None or other.id != exclude_id:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Domain '{domain}' already has a worker agent ('{other.slug}')",
+            )
+
+
 def _slugify(name: str) -> str:
     # đ does not decompose under NFKD, so map it by hand before stripping
     # the remaining diacritics (čćšž -> ccs z).
@@ -85,6 +102,7 @@ async def create_agent(
     payload: AgentCreate, session: AsyncSession = Depends(get_db)
 ) -> Agent:
     await _check_provider_exists(session, payload.provider_id)
+    await _check_domain_free(session, payload.domain.value)
     agent = Agent(
         slug=await _unique_slug(session, payload.name),
         name=payload.name,
@@ -128,6 +146,9 @@ async def update_agent(
         )
     if "provider_id" in data:
         await _check_provider_exists(session, data["provider_id"])
+    if not _is_neuro(agent) and data.get("domain") is not None:
+        domain_value = data["domain"].value if hasattr(data["domain"], "value") else data["domain"]
+        await _check_domain_free(session, domain_value, exclude_id=agent.id)
     for field, value in data.items():
         if field == "domain" and value is not None:
             value = value.value

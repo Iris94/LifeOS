@@ -1,12 +1,17 @@
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
 from app.models.agent import Agent
+from app.models.finance_transaction import FinanceTransaction
+from app.models.goal import Goal
+from app.models.schedule_event import ScheduleEvent
 from app.models.workout_log import WorkoutLog
 from app.services.body.errors import BodyValidationError
 from app.services.body.progress import get_progress, set_progress_focus
+from app.services.body.reviews import collect_body_facts
 
 
 def _log(fake_session, performed_on, *, duration_sec=None, exercises=None):
@@ -135,6 +140,76 @@ def test_set_progress_focus_writes_a_report_and_surfaces_as_focus(fake_session):
         get_progress(fake_session, "workouts", weeks=1, today=date(2026, 12, 16))
     )
     assert result["focus"] == {"note": "Push volume is up.", "agent": "Body Coach"}
+
+
+def test_body_facts_include_tagged_finances_goals_and_schedule(fake_session):
+    fake_session.add(
+        FinanceTransaction(
+            type="expense",
+            kind="subscription",
+            status="completed",
+            title="Gym membership",
+            notes="",
+            amount_bam=Decimal("50.00"),
+            occurred_at=datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc),
+            domain="body",
+            source="manual",
+        )
+    )
+    fake_session.add(
+        FinanceTransaction(
+            type="expense",
+            status="completed",
+            title="Groceries",
+            notes="",
+            amount_bam=Decimal("80.00"),
+            occurred_at=datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc),
+            domain=None,
+            source="manual",
+        )
+    )
+    fake_session.add(
+        Goal(
+            title="Gain 5kg muscle",
+            text="By end of summer.",
+            domain="body",
+            target_date=date(2027, 8, 31),
+            target_amount_bam=None,
+            finance_note="",
+            status="active",
+        )
+    )
+    fake_session.add(
+        ScheduleEvent(
+            title="Physio check",
+            event_date=date(2026, 12, 20),
+            kind="appointment",
+            yearly=False,
+            remind_before_days=1,
+            notes="",
+            domain="body",
+            amount_bam=None,
+        )
+    )
+
+    facts = asyncio.run(
+        collect_body_facts(
+            fake_session,
+            date(2026, 12, 14),
+            date(2026, 12, 20),
+            date(2026, 12, 7),
+            date(2026, 12, 13),
+        )
+    )
+
+    tagged = facts["finances_tagged_body"]
+    assert tagged["spent_this_period_bam"] == 50.0
+    assert [r["title"] for r in tagged["rows"]] == ["Gym membership"]
+    assert [g["title"] for g in facts["active_goals"]] == ["Gain 5kg muscle"]
+    assert facts["active_goals"][0]["target_date"] == "2027-08-31"
+    assert facts["scheduled_body_events"] == [
+        {"title": "Physio check", "next_date": "2026-12-20", "kind": "appointment"}
+    ]
 
 
 def test_progress_endpoint_shape(client):

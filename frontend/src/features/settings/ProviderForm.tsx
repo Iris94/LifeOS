@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
@@ -49,6 +48,8 @@ interface ProviderFormProps {
   onDirtyChange?: (dirty: boolean) => void
   /** Reports saving/testing so the enclosing Modal can block closing. */
   onPendingChange?: (pending: boolean) => void
+  /** Reports validity so the Modal footer Save button can disable itself. */
+  onValidityChange?: (valid: boolean) => void
 }
 
 /**
@@ -62,6 +63,7 @@ export function ProviderForm({
   onClose,
   onDirtyChange,
   onPendingChange,
+  onValidityChange,
 }: ProviderFormProps) {
   const createMutation = useCreateProviderMutation()
   const updateMutation = useUpdateProviderMutation()
@@ -98,6 +100,9 @@ export function ProviderForm({
   const saveError = provider ? updateMutation.error : createMutation.error
   // The stored key never comes back, so an empty one means "keep it".
   const incomplete = FIELDS.some(({ key }) => !form[key].trim() && !(provider && key === 'api_key'))
+  useEffect(() => {
+    onValidityChange?.(!incomplete && phase === null)
+  }, [incomplete, phase, onValidityChange])
 
   const save = () => {
     const details = {
@@ -138,6 +143,7 @@ export function ProviderForm({
   return (
     <div className="@container relative">
       <form
+        id="provider-form"
         aria-label={provider ? `Edit ${provider.name}` : 'Add provider'}
         onSubmit={(event) => void handleSubmit(event)}
       >
@@ -159,7 +165,7 @@ export function ProviderForm({
             </label>
           ))}
 
-          <p className="text-xs text-text-muted @md:col-span-2">
+          <p className="text-text-muted text-xs @md:col-span-2">
             {provider
               ? 'Leave the API key empty to keep the saved one.'
               : 'OpenAI-compatible. The key is encrypted and never shown again.'}
@@ -170,21 +176,10 @@ export function ProviderForm({
               Could not save the provider ({saveError.message}). Check the details and try again.
             </InlineError>
           )}
-
-          <div className="flex gap-2 @md:col-span-2">
-            <Button type="submit" variant="primary" disabled={incomplete} className="flex-1">
-              {provider ? 'Save' : 'Add provider'}
-            </Button>
-            {onClose && (
-              <Button type="button" variant="secondary" onClick={onClose}>
-                Cancel
-              </Button>
-            )}
-          </div>
         </fieldset>
       </form>
 
-      {phase && <CoreLoader label={PHASE_LABEL[phase]} className="-inset-2 rounded-chat" />}
+      {phase && <CoreLoader label={PHASE_LABEL[phase]} className="rounded-chat -inset-2" />}
     </div>
   )
 }

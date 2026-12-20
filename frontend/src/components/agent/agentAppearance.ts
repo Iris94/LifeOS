@@ -33,8 +33,13 @@ export function agentColorValue(key: AgentColor | null | undefined): string | nu
  * is laid over the standard card gradient from the top corner and fades
  * out, so the card clearly belongs to that agent while text stays readable.
  */
-export function agentCardStyle(key: AgentColor | null | undefined): CSSProperties | undefined {
-  const value = agentColorValue(key)
+export function agentCardStyle(
+  key: AgentColor | null | undefined,
+  isNeuro = false,
+): CSSProperties | undefined {
+  // Neuro's wash is always the theme gold, regardless of his (unset)
+  // color_key — gold is his, never assignable to anyone else.
+  const value = isNeuro ? 'var(--gold)' : agentColorValue(key)
   if (!value) return undefined
   return {
     backgroundImage: `linear-gradient(150deg, color-mix(in srgb, ${value} 44%, transparent) 0%, color-mix(in srgb, ${value} 20%, transparent) 55%, transparent 88%), var(--surface-card)`,

@@ -1,10 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { InlineError } from '@/components/feedback/InlineError'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { useCreateVehicleMutation, useMakesQuery, useModelsQuery, useUpdateVehicleMutation, useVinDecodeQuery } from './api'
+import {
+  useCreateVehicleMutation,
+  useMakesQuery,
+  useModelsQuery,
+  useUpdateVehicleMutation,
+  useVinDecodeQuery,
+} from './api'
 import { CAR_SILHOUETTE_OPTIONS } from './CarSilhouette'
 import type { Vehicle, VehicleBody } from './schemas'
 
@@ -13,6 +18,7 @@ interface VehicleModalProps {
   onClose?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onPendingChange?: (pending: boolean) => void
+  onValidityChange?: (valid: boolean) => void
 }
 
 function toBody(form: ReturnType<typeof initialForm>): VehicleBody {
@@ -35,6 +41,7 @@ function toBody(form: ReturnType<typeof initialForm>): VehicleBody {
     purchase_date: textOrNull(form.purchase_date),
     registration_expires: textOrNull(form.registration_expires),
     initial_mileage_km: numberOrNull(form.initial_mileage_km),
+    next_service_km: numberOrNull(form.next_service_km),
   }
 }
 
@@ -52,7 +59,9 @@ function initialForm(vehicle?: Vehicle) {
     plates: vehicle?.plates ?? '',
     purchase_date: vehicle?.purchase_date ?? '',
     registration_expires: vehicle?.registration_expires ?? '',
-    initial_mileage_km: vehicle?.initial_mileage_km != null ? String(vehicle.initial_mileage_km) : '',
+    initial_mileage_km:
+      vehicle?.initial_mileage_km != null ? String(vehicle.initial_mileage_km) : '',
+    next_service_km: vehicle?.next_service_km != null ? String(vehicle.next_service_km) : '',
   }
 }
 
@@ -61,18 +70,31 @@ function initialForm(vehicle?: Vehicle) {
  * suggestions, free text always allowed), a 17-character VIN decodes once
  * into the summary fields, and the rest is the user's own data.
  */
-export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange }: VehicleModalProps) {
+export function VehicleModal({
+  vehicle,
+  onClose,
+  onDirtyChange,
+  onPendingChange,
+  onValidityChange,
+}: VehicleModalProps) {
   const createMutation = useCreateVehicleMutation()
   const updateMutation = useUpdateVehicleMutation()
   const makesQuery = useMakesQuery()
   const [form, setForm] = useState(() => initialForm(vehicle))
   const pending = createMutation.isPending || updateMutation.isPending
-  const incomplete = !form.make.trim() || !form.model.trim()
 
   const modelsQuery = useModelsQuery(form.make)
   const vinQuery = useVinDecodeQuery(form.vin)
+  const incomplete =
+    !form.make.trim() || !form.model.trim() || (form.vin.trim().length === 17 && vinQuery.isPending)
+  useEffect(() => {
+    onValidityChange?.(!incomplete && !pending)
+  }, [incomplete, pending, onValidityChange])
 
   useEffect(() => {
+    // Editing an existing vehicle: fields are already known (possibly
+    // hand-corrected), so a decode of the stored VIN must not overwrite them.
+    if (vehicle) return
     const decoded = vinQuery.data
     if (!decoded) return
     setForm((previous) => {
@@ -89,7 +111,7 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
         drivetrain: decoded.drivetrain ?? previous.drivetrain,
       }
     })
-  }, [vinQuery.data])
+  }, [vinQuery.data, vehicle])
 
   const initialSnapshot = JSON.stringify(initialForm(vehicle))
   useEffect(() => {
@@ -118,7 +140,11 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} aria-label={vehicle ? 'Edit vehicle' : 'Add vehicle'}>
+    <form
+      id="vehicle-form"
+      onSubmit={(event) => void handleSubmit(event)}
+      aria-label={vehicle ? 'Edit vehicle' : 'Add vehicle'}
+    >
       <fieldset disabled={pending} className="grid min-w-0 grid-cols-1 gap-4 @md:grid-cols-2">
         <label className="field-label">
           Make
@@ -163,7 +189,10 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
         </label>
         <label className="field-label">
           Body type
-          <Select value={form.body_type} onChange={(event) => set({ body_type: event.target.value })}>
+          <Select
+            value={form.body_type}
+            onChange={(event) => set({ body_type: event.target.value })}
+          >
             <option value="">Not set</option>
             {CAR_SILHOUETTE_OPTIONS.map((option) => (
               <option key={option.key} value={option.key}>
@@ -172,19 +201,51 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
             ))}
           </Select>
         </label>
+        <label className="field-label">
+          Engine
+          <Input
+            value={form.engine}
+            onChange={(event) => set({ engine: event.target.value })}
+            placeholder="1.6L 4-cyl"
+          />
+        </label>
+        <label className="field-label">
+          Fuel
+          <Input
+            value={form.fuel_type}
+            onChange={(event) => set({ fuel_type: event.target.value })}
+            placeholder="Diesel"
+          />
+        </label>
+        <label className="field-label">
+          Transmission
+          <Input
+            value={form.transmission}
+            onChange={(event) => set({ transmission: event.target.value })}
+            placeholder="Automatic"
+          />
+        </label>
+        <label className="field-label">
+          Drivetrain
+          <Input
+            value={form.drivetrain}
+            onChange={(event) => set({ drivetrain: event.target.value })}
+            placeholder="FWD"
+          />
+        </label>
         <label className="field-label @md:col-span-2">
           VIN (chassis number, optional)
           <Input
             value={form.vin}
             onChange={(event) => set({ vin: event.target.value })}
-            placeholder="17 characters"
+            placeholder="17 characters — decode fills the fields above where a record exists"
             autoComplete="off"
             maxLength={17}
             className="uppercase"
           />
         </label>
         {form.vin.trim().length === 17 && vinQuery.isPending && (
-          <p className="text-text-muted @md:col-span-2 text-xs">Decoding VIN…</p>
+          <p className="text-text-muted text-xs @md:col-span-2">Decoding VIN…</p>
         )}
         {form.vin.trim().length === 17 && vinQuery.isError && (
           <InlineError className="@md:col-span-2">
@@ -192,31 +253,26 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
           </InlineError>
         )}
         {vinQuery.data && (
-          <p className="text-text-muted @md:col-span-2 text-xs">
-            Decoded: {[vinQuery.data.engine, vinQuery.data.fuel_type, vinQuery.data.transmission, vinQuery.data.drivetrain]
+          <p className="text-text-muted text-xs @md:col-span-2">
+            Decoded:{' '}
+            {[
+              vinQuery.data.engine,
+              vinQuery.data.fuel_type,
+              vinQuery.data.transmission,
+              vinQuery.data.drivetrain,
+            ]
               .filter(Boolean)
-              .join(' · ') || 'summary filled below'}
+              .join(' · ') || 'summary filled above'}
           </p>
         )}
         <label className="field-label">
-          Engine
-          <Input value={form.engine} onChange={(event) => set({ engine: event.target.value })} placeholder="1.6L 4-cyl" />
-        </label>
-        <label className="field-label">
-          Fuel
-          <Input value={form.fuel_type} onChange={(event) => set({ fuel_type: event.target.value })} placeholder="Diesel" />
-        </label>
-        <label className="field-label">
-          Transmission
-          <Input value={form.transmission} onChange={(event) => set({ transmission: event.target.value })} placeholder="Automatic" />
-        </label>
-        <label className="field-label">
-          Drivetrain
-          <Input value={form.drivetrain} onChange={(event) => set({ drivetrain: event.target.value })} placeholder="FWD" />
-        </label>
-        <label className="field-label">
           Plates
-          <Input value={form.plates} onChange={(event) => set({ plates: event.target.value })} placeholder="A12-345" autoComplete="off" />
+          <Input
+            value={form.plates}
+            onChange={(event) => set({ plates: event.target.value })}
+            placeholder="A12-345"
+            autoComplete="off"
+          />
         </label>
         <label className="field-label">
           Initial mileage (km)
@@ -229,8 +285,22 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
           />
         </label>
         <label className="field-label">
+          Next small service (km)
+          <Input
+            type="number"
+            min={0}
+            value={form.next_service_km}
+            onChange={(event) => set({ next_service_km: event.target.value })}
+            placeholder="185000"
+          />
+        </label>
+        <label className="field-label">
           Purchase date
-          <Input type="date" value={form.purchase_date} onChange={(event) => set({ purchase_date: event.target.value })} />
+          <Input
+            type="date"
+            value={form.purchase_date}
+            onChange={(event) => set({ purchase_date: event.target.value })}
+          />
         </label>
         <label className="field-label">
           Registration expires
@@ -245,16 +315,6 @@ export function VehicleModal({ vehicle, onClose, onDirtyChange, onPendingChange 
             Could not save the vehicle ({saveError.message}).
           </InlineError>
         )}
-        <div className="flex gap-2 @md:col-span-2">
-          <Button type="submit" variant="primary" disabled={incomplete || pending} className="flex-1">
-            {vehicle ? 'Save' : 'Add vehicle'}
-          </Button>
-          {onClose && (
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-          )}
-        </div>
       </fieldset>
     </form>
   )

@@ -13,8 +13,15 @@ const NeuralBackground = lazy(() =>
   })),
 )
 import { GlassPanel } from '@/components/widgets/GlassPanel'
+import { useQueryClient } from '@tanstack/react-query'
 import { useFoodAnalysisWatcher } from '@/features/body/useFoodAnalysis'
-import { useChatHistoryQuery, useChatMutation, useEventsCountQuery } from '@/features/dashboard/api'
+import {
+  sendChatStream,
+  useChatActionsQuery,
+  useChatHistoryQuery,
+  useConversationsQuery,
+  useEventsCountQuery,
+} from '@/features/dashboard/api'
 import { useAgentsQuery } from '@/features/settings/api'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
@@ -38,16 +45,23 @@ export function AppShell() {
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
   const chatOpen = useUiStore((state) => state.chatOpen)
   const setChatOpen = useUiStore((state) => state.setChatOpen)
+  const chatPending = useUiStore((state) => state.chatPending)
   const setChatPending = useUiStore((state) => state.setChatPending)
+  const setChatPhase = useUiStore((state) => state.setChatPhase)
   const appendChatMessage = useUiStore((state) => state.appendChatMessage)
   const chatAgent = useUiStore((state) => state.chatAgent)
   const chatModify = useUiStore((state) => state.chatModify)
   const setChatModify = useUiStore((state) => state.setChatModify)
   const chatClarify = useUiStore((state) => state.chatClarify)
   const setChatClarify = useUiStore((state) => state.setChatClarify)
+  const activeConversationId = useUiStore((state) => state.activeConversationId)
+  const setActiveConversationId = useUiStore((state) => state.setActiveConversationId)
+  const clearChatMessages = useUiStore((state) => state.clearChatMessages)
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
-  const chatMutation = useChatMutation()
-  const historyQuery = useChatHistoryQuery(chatAgent)
+  const queryClient = useQueryClient()
+  const historyQuery = useChatHistoryQuery(chatAgent, activeConversationId)
+  const conversationsQuery = useConversationsQuery(chatAgent)
+  const chatActionsQuery = useChatActionsQuery(activeConversationId)
   const agentsQuery = useAgentsQuery()
   const chatAgents =
     agentsQuery.data && agentsQuery.data.length > 0
@@ -83,54 +97,103 @@ export function AppShell() {
   }, [chatOpen, setChatOpen])
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
 
-  // Event messages (food analysis, briefings) also land in the session
-  // thread exactly once, when they arrive — chat replies never touch the
-  // avatar bubble, they only exist in this thread.
-  const lastEventAtRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (agentMessage && agentMessageAt && lastEventAtRef.current !== agentMessageAt) {
-      lastEventAtRef.current = agentMessageAt
-      appendChatMessage('agent', agentMessage, 'neuro')
-    }
-  }, [agentMessage, agentMessageAt, appendChatMessage])
+  // Event messages (food analysis, briefings) live only in the avatar
+  // bubble (and, for chat turns, in the stored thread) — they never leak
+  // into the session chat thread here.
+
+  const startNewChat = () => {
+    setActiveConversationId(crypto.randomUUID())
+    clearChatMessages()
+    setChatPhase(null)
+  }
+  const selectConversation = (id: string | null) => {
+    setActiveConversationId(id)
+    clearChatMessages()
+    setChatPhase(null)
+  }
 
   // Explicit steps, in order: user bubble appears, thinking stays until
   // the server answers successfully, then the reply replaces thinking.
   // Footer chat answers only ever go to the thread, never to the avatar.
   const handleSend = async (text: string) => {
     setDismissedAt(null)
+    // The main chat always talks to Neuro; proposal revisions and entry
+    // clarifications are delegated back to their owning agent server-side.
     const targetSlug = chatAgent
-    const proposalId =
-      chatModify !== null && chatModify.agentSlug === targetSlug ? chatModify.proposalId : null
+    const proposalId = chatModify?.proposalId ?? null
     const clarification =
-      chatClarify !== null && chatClarify.agentSlug === targetSlug
-        ? { question: chatClarify.question, title: chatClarify.title, context: {} }
+      chatClarify !== null
+        ? {
+            question: chatClarify.question,
+            title: chatClarify.title,
+            agent_slug: chatClarify.agentSlug,
+            context: {},
+          }
         : null
-    appendChatMessage('user', text, targetSlug)
+    // Local turn id for the optimistic bubble; agent segments carry the
+    // stored assistant id as their turnId so the merge drops them once
+    // DB history for this turn lands (see ChatOverlay.mergeMessages).
+    const localTurnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    let conversationId = activeConversationId
+    if (!conversationId) {
+      conversationId = crypto.randomUUID()
+      setActiveConversationId(conversationId)
+    }
+    appendChatMessage('user', text, targetSlug, { turnId: localTurnId })
     setChatPending(true)
     try {
-      const response = await chatMutation.mutateAsync({
-        message: text,
-        agent: targetSlug,
-        proposal_id: proposalId,
-        clarification,
-      })
+      const response = await sendChatStream(
+        {
+          message: text,
+          agent: targetSlug,
+          conversation_id: conversationId,
+          proposal_id: proposalId,
+          clarification,
+        },
+        (event) => {
+          // Visible phases while the turn runs: who is being contacted,
+          // then that they are done and Neuro is answering.
+          if (event.type === 'routed' && event.agent_name) {
+            setChatPhase({
+              agent: event.agent ?? 'neuro',
+              label: `Contacting ${event.agent_name}`,
+            })
+          } else if (event.type === 'subagent_summary' && event.agent_name) {
+            setChatPhase({
+              agent: event.agent ?? 'neuro',
+              label: `${event.agent_name} summarised — Neuro is answering`,
+            })
+          } else if (event.type === 'progress' && event.label) {
+            setChatPhase({ agent: event.agent ?? 'neuro', label: event.label })
+          } else if (event.type === 'delegation_failed') {
+            setChatPhase(null)
+          }
+        },
+      )
+      const storedTurnId = response.assistant_message_id ?? localTurnId
       if (response.segments && response.segments.length > 0) {
         // Delegated turn: show the dialogue beats as they were assembled.
-        // The stored thread keeps only the final reply + summary field.
+        // The stored thread keeps only the final reply + summary field,
+        // so these segments vanish from the merge once history arrives.
         for (const segment of response.segments) {
           appendChatMessage('agent', segment.text, segment.agent, {
             id:
-              segment.kind === 'answer'
-                ? (response.assistant_message_id ?? undefined)
-                : undefined,
+              segment.kind === 'answer' ? (response.assistant_message_id ?? undefined) : undefined,
+            turnId: storedTurnId,
           })
         }
       } else {
         appendChatMessage('agent', response.reply || 'I have no answer for that.', response.agent, {
           id: response.assistant_message_id ?? undefined,
           summary: response.subagent_summary ?? undefined,
+          turnId: storedTurnId,
         })
+      }
+      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat-actions'] })
+      if (proposalId) {
+        void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
       }
       if (proposalId) setChatModify(null)
       if (clarification) setChatClarify(null)
@@ -143,6 +206,7 @@ export function AppShell() {
       throw error // ChatComposer keeps the typed text.
     } finally {
       setChatPending(false)
+      setChatPhase(null)
     }
   }
 
@@ -154,7 +218,7 @@ export function AppShell() {
     dismissedAt !== agentMessageAt
 
   return (
-    <div className="text-text relative flex h-dvh gap-4 overflow-hidden px-4 font-sans laptop:px-8">
+    <div className="text-text laptop:px-8 relative flex h-dvh gap-4 overflow-hidden px-4 font-sans">
       <DayGradient />
       <Suspense fallback={null}>
         <NeuralBackground />
@@ -166,8 +230,8 @@ export function AppShell() {
 
         {/* Middle row: sidebar on the left, routed content next to it. Both
             run down to the bottom edge; only the content scrolls. */}
-        <div className="relative z-10 flex min-h-0 flex-1 gap-4 pt-4 laptop:gap-3 laptop:pt-3 desktop:gap-4 desktop:pt-4">
-          <div className="hidden shrink-0 pb-4 laptop:block">
+        <div className="laptop:gap-3 laptop:pt-3 desktop:gap-4 desktop:pt-4 relative z-10 flex min-h-0 flex-1 gap-4 pt-4">
+          <div className="laptop:block hidden shrink-0 pb-4">
             <Sidebar
               groups={NAV_GROUPS}
               briefingBadge={eventsCountQuery.data?.count ?? 0}
@@ -176,7 +240,7 @@ export function AppShell() {
           </div>
 
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <main className="min-h-0 flex-1 overflow-y-auto pb-24 laptop:pb-0">
+            <main className="laptop:pb-0 min-h-0 flex-1 overflow-y-auto pb-24">
               <div className="mx-auto grid h-full w-full max-w-[1920px] grid-cols-12 gap-4 pb-4">
                 <Outlet />
               </div>
@@ -193,6 +257,11 @@ export function AppShell() {
         open={chatOpen}
         onClose={() => setChatOpen(false)}
         history={historyQuery.data ?? []}
+        conversations={conversationsQuery.data ?? []}
+        pendingActions={chatActionsQuery.data ?? []}
+        activeConversationId={activeConversationId}
+        onNewChat={startNewChat}
+        onSelectConversation={selectConversation}
         agents={chatAgents.map((agent) => ({
           slug: agent.slug,
           name: agent.name,
@@ -205,7 +274,7 @@ export function AppShell() {
         composer itself takes pointer events there. */}
       <footer
         ref={footerRef}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] laptop:bottom-8 laptop:pb-0"
+        className="laptop:bottom-8 laptop:pb-0 pointer-events-none fixed inset-x-0 bottom-0 z-[60] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
         <div className="pointer-events-auto mx-auto w-full max-w-[680px]">
           {isBelowLaptop && !chatOpen && agentPending && (
@@ -244,7 +313,7 @@ export function AppShell() {
             variant="dock"
             onSend={handleSend}
             onFocus={() => setChatOpen(true)}
-            isSending={chatMutation.isPending}
+            isSending={chatPending}
           />
         </div>
       </footer>

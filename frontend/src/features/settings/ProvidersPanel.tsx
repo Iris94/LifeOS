@@ -30,16 +30,19 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null)
   const [editDirty, setEditDirty] = useState(false)
   const [editPending, setEditPending] = useState(false)
+  const [editValid, setEditValid] = useState(false)
 
   const openEdit = (provider: Provider) => {
     setEditDirty(false)
     setEditPending(false)
+    setEditValid(false)
     setEditingProvider(provider)
   }
   const closeEdit = () => {
     setEditingProvider(null)
     setEditDirty(false)
     setEditPending(false)
+    setEditValid(false)
   }
 
   return (
@@ -55,15 +58,15 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
         {providersQuery.isPending ? (
           <div className={PROVIDER_GRID_CLASS} aria-busy="true">
             {[0, 1, 2, 3].map((index) => (
-              <Skeleton key={index} className="h-[150px] w-full bg-secondary" />
+              <Skeleton key={index} className="bg-secondary h-[150px] w-full" />
             ))}
           </div>
         ) : providersQuery.isError ? (
-          <p className="mt-3 text-sm text-gold-text">
+          <p className="text-gold-text mt-3 text-sm">
             Could not load providers ({providersQuery.error.message}). Is the backend running?
           </p>
         ) : providersQuery.data.length === 0 ? (
-          <p className="mt-3 text-sm text-text-muted">
+          <p className="text-text-muted mt-3 text-sm">
             No providers yet. Add your first one above.
           </p>
         ) : (
@@ -77,22 +80,20 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                   title={
                     <>
                       {provider.name}
-                      {!provider.is_active && (
-                        <span className="text-text-muted"> (inactive)</span>
-                      )}
+                      {!provider.is_active && <span className="text-text-muted"> (inactive)</span>}
                     </>
                   }
                   className="gap-2"
                   busyLabel={testingThis ? 'Establishing connection' : undefined}
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-xs text-text-muted">
+                    <p className="text-text-muted truncate font-mono text-xs">
                       {provider.default_model}
                     </p>
-                    <p className="truncate font-mono text-[11px] text-text-muted">
+                    <p className="text-text-muted truncate font-mono text-[11px]">
                       {provider.base_url}
                     </p>
-                    <p className="mt-1 font-mono text-xs text-text-muted">
+                    <p className="text-text-muted mt-1 font-mono text-xs">
                       <span className="sr-only">API key:</span>••••••••
                     </p>
                   </div>
@@ -117,7 +118,7 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="-mr-2 shrink-0"
+                      className="action-edit -mr-2 shrink-0"
                       aria-label={`Edit ${provider.name}`}
                       onClick={() => openEdit(provider)}
                     >
@@ -126,7 +127,7 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                     <ConfirmButton
                       variant="ghost"
                       size="icon"
-                      className="shrink-0"
+                      className="action-delete shrink-0"
                       aria-label={`Delete ${provider.name}`}
                       confirmLabel="Delete provider?"
                       disabled={deleteMutation.isPending}
@@ -138,13 +139,9 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
 
                   {result &&
                     (result.ok ? (
-                      <p className="text-xs text-gold-text">
-                        Connected in {result.latency_ms}ms
-                      </p>
+                      <p className="text-gold-text text-xs">Connected in {result.latency_ms}ms</p>
                     ) : (
-                      <p className="text-xs break-words text-gold-text">
-                        Failed: {result.error}
-                      </p>
+                      <p className="text-gold-text text-xs break-words">Failed: {result.error}</p>
                     ))}
                 </Card>
               )
@@ -161,6 +158,18 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
         title={editingProvider ? `Edit ${editingProvider.name}` : ''}
         dirty={editDirty}
         busy={editPending}
+        footer={
+          editingProvider && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={closeEdit}>
+                Cancel
+              </Button>
+              <Button type="submit" form="provider-form" variant="primary" disabled={!editValid}>
+                Save
+              </Button>
+            </div>
+          )
+        }
       >
         {editingProvider && (
           <ProviderForm
@@ -170,6 +179,7 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
             onClose={closeEdit}
             onDirtyChange={setEditDirty}
             onPendingChange={setEditPending}
+            onValidityChange={setEditValid}
           />
         )}
       </Modal>

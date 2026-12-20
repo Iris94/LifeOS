@@ -21,7 +21,7 @@
 
   .btn-default,
   .btn-primary {
-    @apply cut-sm bg-gold font-semibold text-on-gold shadow-highlight;
+    @apply cut-sm bg-gold text-on-gold shadow-highlight font-semibold;
     @variant hover {
       @apply bg-gold-hover;
     }
@@ -33,7 +33,7 @@
   .btn-glass,
   .btn-outline,
   .btn-secondary {
-    @apply cut-sm bg-btn-2 font-medium text-on-btn-2;
+    @apply cut-sm bg-btn-2 text-on-btn-2 font-medium;
     @variant hover {
       @apply bg-btn-2-hover;
     }
@@ -46,7 +46,7 @@
   }
 
   .btn-ghost {
-    @apply bg-transparent font-medium text-text;
+    @apply text-text bg-transparent font-medium;
     @variant hover {
       @apply bg-secondary-hover;
     }
@@ -56,7 +56,7 @@
   }
 
   .btn-chip {
-    @apply cut-sm bg-secondary text-[13px] font-medium text-text shadow-highlight;
+    @apply cut-sm bg-secondary text-text shadow-highlight text-[13px] font-medium;
     @variant hover {
       @apply bg-secondary-hover;
     }
@@ -76,7 +76,7 @@
   }
 
   .btn-destructive {
-    @apply cut-sm bg-secondary font-medium text-gold-text shadow-highlight;
+    @apply cut-sm bg-secondary text-flow-expense shadow-highlight font-medium;
     @variant hover {
       @apply bg-secondary-hover;
     }
@@ -85,10 +85,29 @@
     }
   }
 
+  /* CRUD icon-button colours by action meaning (tables and cards):
+     edit is the gold action, delete is brick red, repeat/recurring is
+     steel blue, done is green — all existing theme tokens. */
+  .action-edit {
+    @apply text-gold-text;
+  }
+
+  .action-delete {
+    @apply text-flow-expense;
+  }
+
+  .action-repeat {
+    @apply text-flow-savings;
+  }
+
+  .action-done {
+    @apply text-flow-income;
+  }
+
   .btn-link {
     @apply text-text underline-offset-[5px];
     @variant hover {
-      @apply underline decoration-underline decoration-2;
+      @apply decoration-underline underline decoration-2;
     }
   }
 

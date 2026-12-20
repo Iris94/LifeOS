@@ -36,6 +36,7 @@ export const transactionSchema = z.object({
     .default(null),
 })
 export type Transaction = z.infer<typeof transactionSchema>
+export const transactionsSchema = z.array(transactionSchema)
 export type TransactionType = Transaction['type']
 export type TransactionStatus = Transaction['status']
 export type MonthlyKind = 'subscription' | 'recurring'
@@ -75,13 +76,7 @@ export const overviewSchema = z.object({
   domain_rows: z.array(transactionSchema).default([]),
 })
 
-export const domainLinkSchema = z.object({
-  domain: z.enum(['body', 'goals', 'car', 'schedule']),
-  connected: z.boolean(),
-})
-export type DomainLink = z.infer<typeof domainLinkSchema>
-export type LinkableDomain = DomainLink['domain']
-export const domainLinksSchema = z.array(domainLinkSchema)
+export type LinkableDomain = 'body' | 'goals' | 'car' | 'schedule'
 
 export interface DomainEntryBody {
   domain: LinkableDomain
@@ -105,6 +100,7 @@ export interface TransactionBody {
   amount: number
   at: string
   notes: string
+  domain?: LinkableDomain | null
 }
-/** Only what changed; a null category means Other. */
+/** Only what changed; a null category means Other, a null domain clears the tag. */
 export type TransactionPatchBody = Partial<TransactionBody> & { category_id?: string | null }

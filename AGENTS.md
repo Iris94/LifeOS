@@ -46,7 +46,12 @@
   container may change. One gold per theme: logo, avatar, primary buttons and
   active states all use `--gold`; `--gold-text` is only for text. Buttons:
   `primary` is gold, `secondary` (`--btn-2`) is always the opposite of the
-  theme (charcoal by day, platinum at night). Surface tokens are gradients:
+  theme (charcoal by day, platinum at night). CRUD icon buttons carry their
+  action colour by meaning (`action-edit` gold-text, `action-delete`
+  flow-expense brick, `action-repeat` flow-savings blue, `action-done`
+  flow-income green — all existing theme tokens, defined in
+  `styles/components/button.css`), never one colour for every action.
+  Surface tokens are gradients:
   always paint them with `bg-origin-border bg-(image:--surface-…)`, because
   `bg-(--surface-…)` compiles to `background-color` and paints nothing, and
   without `bg-origin-border` the gradient repeats under the border. `wrap` and
@@ -75,7 +80,9 @@
   up there are two columns: the main one (header 3rem, 3.75rem from 1600px;
   sidebar `clamp(10.5rem, 9.1vw, 14.5rem)`; content centred at max 1920px) and
   `AgentColumn`, a fixed narrow column for the avatar (6rem, 8rem from 1920px)
-  that never grows, so all other width goes to the content. Settings and the
+  that never grows, so all other width goes to the content. While the chat
+  overlay is open the column hides and Neuro's avatar heads the overlay's
+  right panel instead. Settings and the
   clock sit at the foot of the sidebar (short date until the sidebar is full
   width). Neuro's message is an absolute
   bubble over the content that closes by itself once read (a click on the avatar reopens it),
@@ -115,8 +122,12 @@
   shows its own loader) blocks closing entirely while
   saving. It is always as tall as its content, up to 85% of the screen,
   and then scrolls. Two widths only: default (max 60rem: forms, lists) and
-  `size="wide"` (75% of the screen, max 120rem: the workout editor and
-  proposal details). `SegmentedPill` (`components/ui/segmented-pill.tsx`) is
+  `size="wide"` (75% of the screen, max 120rem: the workout editor,
+  proposal details, agent forms and the finance Monthly list).
+  Form footers live in the Modal `footer` (pinned while the body
+  scrolls): normal-width Cancel/Save at the right, submitted via
+  `form="<id>"`; forms never render their own full-width button row.
+  `SegmentedPill` (`components/ui/segmented-pill.tsx`) is
   the one pill: no shadow, no inner padding at all, every segment flat with
   no radius of its own and an equal share of the width — never rebuild a
   pill by hand. `DataTable` (`components/data/DataTable.tsx`) renders a table
@@ -206,25 +217,37 @@
   `AppShell` (never by the page, so leaving `/body` does not strand the
   bubble); whatever starts one calls `useFollowFoodAnalysis`.
 - The Car domain (`docs/CAR_SPEC.md`): frontend `frontend/src/features/car/`
-  (`CarPage` on the `grid` `PageContainer`: vehicle summary panel with a
-  gold `CarSilhouette` per body type, mileage `Chart`, "Your take" note
-  input, entries table on `DataTable`; add/edit in the `Modal`) talks to
+  (`CarPage` on the `grid` `PageContainer`: vehicle switcher when several
+  vehicles exist, vehicle summary panel with a gold `CarSilhouette` per
+  body type, mileage `Chart`, "Your take" note input, entries table on
+  `DataTable`; adding is VIN-only — the decode fills the summary and one
+  button creates the vehicle, the full form remains the manual fallback
+  and for edits in the `Modal`) talks to
   `backend/app/api/car.py` (`/api/car`) and `backend/app/services/car/`
-  (vehicles/entries CRUD, `catalog.py` proxying the free NHTSA vPIC
+  (vehicles/entries CRUD — every vehicle is its own row, entries carry
+  its id; `catalog.py` proxying the free NHTSA vPIC
   makes/models/VIN-decode endpoints — called only while picking a vehicle,
   summary fields copied into the row, no images in the free catalog).
-  Weekly/monthly/opinion jobs only — no daily job. Worker agent Apex
+  The next small service is a user-set odometer (`next_service_km`); the
+  big service is a fixed 60,000 km interval computed in Python (anchored
+  at the last logged big service, or the purchase mileage), never
+  input. Weekly/monthly/opinion jobs only — no daily job. Worker agent Apex
   (`agents_specs/car.md`) interprets computed facts; it never invents
-  mechanical facts about the specific car.
+  mechanical facts about the specific car. Chat edits (`car_extract`:
+  vehicle field updates, mileage entries) apply through the same
+  vehicle/entry services under the chat confirmation policy.
 - The Goals domain (`docs/GOALS_SPEC.md`): frontend `frontend/src/features/goals/`
-  (goal cards with Complete/Extend/Failed/Reopen, add/edit/extend in the `Modal`)
-  talks to `backend/app/api/goals.py` (`/api/goals`) and
+  (goal cards with Complete/Extend/Failed/Reopen only — goals are created
+  in chat, never from a form on the route; the target date, domain and
+  amount are all optional, and an untagged goal simply belongs to no
+  domain's facts) talks to `backend/app/api/goals.py` (`/api/goals`) and
   `backend/app/services/goals/`. Money estimates are Python-only
   (`refresh_goal_estimates` in the finance daily job); an expense that might
   fulfil a money goal becomes a `goal_spend` finance question and never
-  completes the goal by itself. Chat with the goals agent (Summit,
-  `agents_specs/goals.md`) runs `goal_extract` and saves stated goals through
-  the same `create_goal` service.
+  completes the goal by itself. Neuro delegation to the goals agent
+  (Summit, `agents_specs/goals.md`) runs `goal_extract` and saves stated
+  goals through the same `create_goal` service (subject to the chat
+  confirmation policy below).
 - The Schedule domain (`docs/SCHEDULE_SPEC.md`): frontend
   `frontend/src/features/schedule/` (month calendar directly on the
   `PageContainer`, day detail, agent-managed notes) talks to
@@ -254,25 +277,46 @@
   (`GET /api/dashboard/briefing`, max 10 sentences, regenerated when new
   events land the same day; opening Briefing marks events seen via
   `user_seen_at`) and chat (fullscreen themed overlay sibling to the
-  footer; one stored thread per agent in `chat_messages`, agents picked
-  from the rail; memory = the `neuro` document compressed every 10
-  messages plus structured `memory_notes`) live in
+  footer; stored threads per agent in `chat_messages` grouped into
+  conversations by `conversation_id` (client-generated per chat session,
+  persisted in the browser; the history panel lists sessions and starts
+  new ones), but one conversational surface: Neuro's. Sub-agents are never chat targets —
+  in the overlay they sit as indicators under Neuro's avatar in the
+  right panel (equal width to the history panel on the left, the chat
+  column widest between them, the footer composer centred under it)
+  and appear only through delegation, their bubbles in Neuro's thread;
+  memory = the `neuro` document compressed every 10 messages plus
+  structured `memory_notes`) live in
   `backend/app/services/neuro.py` and `backend/app/services/chat_history.py`.
   Chat context is topical, never the current route: the model receives the
   last 20 messages of that agent's thread, its memory/document context,
   never the route. When a Neuro message clearly belongs to one domain
   (deterministic routing in `chat_routing.py`), that domain's agent first
-  returns a ≤120-word summary (`chat_subagent`); Neuro answers with it in
-  context. The dialogue is presentation only — stored are the user
-  message, the final reply and the summary. Chat `agent_runs` persist only
-  slim metadata (`persist_input`), never copies of memory/documents; the
-  monthly `chat_retention` job compresses threads older than 90 days into
-  memory/domain documents, deletes the raw messages, then slims old runs.
+  returns a ≤120-word summary — except goals and schedule, whose
+  delegation runs their action tasks (`goal_extract`/`schedule_extract`)
+  — Neuro answers with it in context, and the summary is also recorded
+  in the worker's own thread. Extracted actions follow a deterministic
+  policy in `services/orchestrator/actions.py`: explicit imperatives
+  apply immediately; inferred low-risk creations (a birthday mentioned
+  in passing) apply as `applied_auto` with an Undo card; inferred
+  actions touching money, updates or deletes wait as pending
+  `chat_pending_actions` cards in the thread and apply from their
+  stored payload on Confirm (no second LLM call). The dialogue is
+  presentation only — stored are the user message, the final reply and
+  the summary. The turn streams NDJSON phases (`?stream=true`: routed →
+  progress → subagent_summary → final) so the UI shows who is working,
+  and at which step, instead of a generic thinking bubble. Chat
+  `agent_runs`
+  persist only slim metadata (`persist_input`), never copies of
+  memory/documents; the monthly `chat_retention` job compresses threads
+  older than 90 days into memory/domain documents, deletes the raw
+  messages, then slims old runs.
   Free-text entries (food text, domain finance notes, car notes) may return
   a `clarification` (`services/clarifications.py`, Python-gated on
-  uncertainty markers, never blocking the save): the UI opens chat with the
-  owning agent, and the answer is stored as an entry rule in that domain's
-  living document (`clarify_answer`).
+  uncertainty markers, never blocking the save): the UI opens the main
+  chat, Neuro delegates the answer back to the owning agent, and the
+  answer is stored as an entry rule in that domain's living document
+  (`clarify_answer`).
   Neuro's personality (`agents_specs/neuro.md`) is TARS-primary with a
   CASE serious mode (humor off for serious topics) in chat and briefings
   alike; the avatar bubble shows only DB briefings/replies, no canned text.
@@ -305,15 +349,23 @@
   until there are about three months of data. SMS ingestion is
   deterministic (`POST /api/webhooks/sms`, `X-API-Key`), FX from the
   balance delta; cash withdrawals are recognised but not recorded.
-  Domains connect to Finances from the Finances page (`finance_domain_links`):
-  a connected domain shows the shared finance form and its rows carry a
-  `domain` tag, grouped separately in the charts (counted once);
-  disconnecting only hides forms/groups. Schedule events with an amount
-  become expected planned expenses in their month (finance daily).
-- A domain is the chain boundary: a job loads only its own domain's data
-  and its own workers (slug = unique instance ID, name = display name sent
-  to Neuro); Neuro alone reads every domain's summaries. A missed weekly or
-  monthly job runs at the next opportunity, once per period.
+  There are no connection toggles between Finances and a domain: a
+  transaction may carry one origin `domain` tag (set in the Finances
+  form/modal), grouped separately in the charts (counted once) and read
+  by that domain's page Connected services cards and job facts — tagged
+  rows only, never the whole table. Schedule events with an amount
+  become expected planned expenses in their month (finance daily,
+  ungated). Neuro always receives computed finance facts in context;
+  the tag never gates agent knowledge.
+- A domain is the chain boundary: exactly one worker agent per domain
+  (enforced in the agents API and by a partial unique index; slug =
+  unique instance ID, name = display name sent to Neuro). A job loads
+  its own domain's data plus only the cross-domain rows its Python
+  assembler explicitly selects (tagged rows, dated goals) — agents
+  never query tables themselves and jobs never call other agents, so
+  no delegation loops can form; Neuro alone reads every domain's
+  summaries. A missed weekly or monthly job runs at the next
+  opportunity, once per period.
 - Performance policy: no blurred/animated background blobs anywhere; the
   background is the static `--bg` gradient plus the neural network.
   Exception: the HUD surfaces (sidebar, chat composer,

@@ -1,8 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { LogoutButton } from '@/components/layout/LogoutButton'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { SideScroller } from '@/components/layout/SideScroller'
+import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { AddCardButton } from '@/components/widgets/AddCardButton'
+import { AUTH_CONFIGURED, supabase } from '@/lib/supabase'
 import { AgentForm } from './AgentForm'
 import { AgentsPanel } from './AgentsPanel'
 import { useDomainsQuery, useProvidersQuery } from './api'
@@ -28,6 +31,19 @@ export function SettingsPage() {
   const [adding, setAdding] = useState<AddKind>(null)
   const [addDirty, setAddDirty] = useState(false)
   const [addPending, setAddPending] = useState(false)
+  const [addValid, setAddValid] = useState(false)
+  const [accountEmail, setAccountEmail] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!supabase) return
+    let cancelled = false
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!cancelled) setAccountEmail(data.user?.email ?? null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const recordTest = useCallback((providerId: string, result: TestConnectionResult) => {
     setTestResults((previous) => ({ ...previous, [providerId]: result }))
@@ -36,12 +52,14 @@ export function SettingsPage() {
   const openAdd = (kind: Exclude<AddKind, null>) => {
     setAddDirty(false)
     setAddPending(false)
+    setAddValid(false)
     setAdding(kind)
   }
   const closeAdd = () => {
     setAdding(null)
     setAddDirty(false)
     setAddPending(false)
+    setAddValid(false)
   }
 
   return (
@@ -58,13 +76,28 @@ export function SettingsPage() {
         label="Agents and AI providers"
         className="laptop:grid laptop:grid-cols-12 laptop:gap-x-8 laptop:gap-y-8"
       >
-        <div className="w-[88%] shrink-0 snap-start laptop:col-span-6 laptop:w-auto">
+        <div className="laptop:col-span-6 laptop:w-auto w-[88%] shrink-0 snap-start">
           <AgentsPanel />
         </div>
-        <div className="w-[88%] shrink-0 snap-start laptop:col-span-6 laptop:w-auto">
+        <div className="laptop:col-span-6 laptop:w-auto w-[88%] shrink-0 snap-start">
           <ProvidersPanel testResults={testResults} onTested={recordTest} />
         </div>
       </SideScroller>
+
+      {AUTH_CONFIGURED && (
+        <>
+          <hr className="rule-fade my-8" />
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="section-label">Account</p>
+              {accountEmail && (
+                <p className="text-text-muted mt-1 truncate text-sm">{accountEmail}</p>
+              )}
+            </div>
+            <LogoutButton />
+          </div>
+        </>
+      )}
 
       <Modal
         open={adding === 'provider'}
@@ -74,6 +107,18 @@ export function SettingsPage() {
         title="Add provider"
         dirty={addDirty}
         busy={addPending}
+        footer={
+          adding === 'provider' && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={closeAdd}>
+                Cancel
+              </Button>
+              <Button type="submit" form="provider-form" variant="primary" disabled={!addValid}>
+                Add provider
+              </Button>
+            </div>
+          )
+        }
       >
         {adding === 'provider' && (
           <ProviderForm
@@ -81,6 +126,7 @@ export function SettingsPage() {
             onClose={closeAdd}
             onDirtyChange={setAddDirty}
             onPendingChange={setAddPending}
+            onValidityChange={setAddValid}
           />
         )}
       </Modal>
@@ -91,8 +137,21 @@ export function SettingsPage() {
           if (!open) closeAdd()
         }}
         title="Add agent"
+        size="wide"
         dirty={addDirty}
         busy={addPending}
+        footer={
+          adding === 'agent' && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={closeAdd}>
+                Cancel
+              </Button>
+              <Button type="submit" form="agent-form" variant="primary" disabled={!addValid}>
+                Add agent
+              </Button>
+            </div>
+          )
+        }
       >
         {adding === 'agent' && (
           <AgentForm
@@ -101,6 +160,7 @@ export function SettingsPage() {
             onClose={closeAdd}
             onDirtyChange={setAddDirty}
             onPendingChange={setAddPending}
+            onValidityChange={setAddValid}
           />
         )}
       </Modal>

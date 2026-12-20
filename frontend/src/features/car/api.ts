@@ -72,7 +72,13 @@ export function useCreateEntryMutation() {
   return useMutation<
     CarEntry,
     Error,
-    { vehicleId: string; kind: 'mileage' | 'note'; mileage_km?: number | null; text: string; occurred_on: string }
+    {
+      vehicleId: string
+      kind: 'mileage' | 'note' | 'service'
+      mileage_km?: number | null
+      text: string
+      occurred_on: string
+    }
   >({
     mutationFn: ({ vehicleId, ...body }) =>
       apiPost(`/api/car/vehicles/${vehicleId}/entries`, body, carEntrySchema),

@@ -143,7 +143,7 @@ describe('AgentsPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit Neuro' }))
     const form = within(screen.getByRole('form', { name: 'Edit Neuro' }))
     await user.selectOptions(form.getByLabelText(/provider/i), PROVIDER.id)
-    await user.click(form.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => {
       const patch = fetchCalls(fetchMock).find((call) => call.method === 'PATCH')
@@ -190,6 +190,32 @@ describe('AgentsPanel', () => {
       expect(fetchCalls(fetchMock).some((call) => call.method === 'DELETE')).toBe(true)
     })
   })
+
+  it('lists Neuro first with the gold card wash', async () => {
+    const worker = {
+      ...NEURO,
+      id: '33333333-3333-4333-8333-333333333333',
+      slug: 'body-coach',
+      name: 'Body Coach',
+      role: 'worker',
+      domain: 'body',
+      instructions: 'You coach training and food.',
+      md_spec_path: null,
+    }
+    stubFetch([
+      { method: 'GET', pathIncludes: '/api/agents', body: [worker, NEURO] },
+      { method: 'GET', pathIncludes: '/api/providers', body: [] },
+    ])
+
+    renderWithClient(<AgentsPanel />)
+
+    expect(await screen.findByText('Body Coach')).toBeInTheDocument()
+    const editButtons = screen.getAllByRole('button', { name: /^Edit / })
+    expect(editButtons[0]).toHaveAccessibleName('Edit Neuro')
+
+    const neuroCard = screen.getByText('Neuro').closest('[style]')
+    expect(neuroCard?.getAttribute('style')).toContain('var(--gold)')
+  })
 })
 
 describe('ProviderForm', () => {
@@ -217,7 +243,7 @@ describe('ProviderForm', () => {
     await user.click(screen.getByRole('button', { name: 'Add provider' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Add provider' }))
     const form = within(dialog.getByRole('form', { name: 'Add provider' }))
-    const submit = form.getByRole('button', { name: 'Add provider' })
+    const submit = dialog.getByRole('button', { name: 'Add provider' })
     expect(submit).toBeDisabled()
 
     await user.click(form.getByLabelText('Name'))
@@ -276,7 +302,7 @@ describe('editing a provider', () => {
     await user.clear(form.getByLabelText('Default model'))
     await user.click(form.getByLabelText('Default model'))
     await user.paste('other-model')
-    await user.click(form.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText(/did not answer in time/)).toBeInTheDocument()
     expect(screen.queryByRole('form', { name: 'Edit DeepSeek' })).not.toBeInTheDocument()
@@ -351,7 +377,7 @@ describe('AgentForm', () => {
     )
 
     await user.click(form.getByRole('button', { name: 'Blue' }))
-    await user.click(form.getByRole('button', { name: 'Add agent' }))
+    await user.click(dialog.getByRole('button', { name: 'Add agent' }))
 
     await waitFor(() => {
       const post = fetchCalls(fetchMock).find(

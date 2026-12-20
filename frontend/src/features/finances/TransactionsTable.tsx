@@ -30,6 +30,12 @@ function typeWash(row: Transaction) {
   }
 }
 
+const SOURCE_LABELS: Record<Transaction['source'], string> = {
+  manual: 'Manual',
+  sms: 'SMS',
+  system: 'System',
+}
+
 function statusLabel(row: Transaction): string {
   if (row.status === 'expected') return 'Expected'
   if (row.status === 'skipped') return 'Skipped'
@@ -54,12 +60,10 @@ export function TransactionsTable({
       helper.accessor('at', {
         header: 'Date',
         sortFn: 'text',
+        // Day only in the table; the exact time stays in the database.
         cell: (info) => (
           <span className="whitespace-nowrap">
             {formatDayMonth(info.row.original.at.slice(0, 10))}
-            {info.row.original.status === 'completed' && (
-              <span className="text-text-muted ml-2">{info.row.original.at.slice(11)}</span>
-            )}
           </span>
         ),
         meta: { mobile: 'subtitle' },
@@ -100,6 +104,12 @@ export function TransactionsTable({
         sortFn: 'alphanumeric',
         meta: { mobile: 'meta' },
       }),
+      helper.accessor('source', {
+        header: 'Source',
+        sortFn: 'alphanumeric',
+        cell: (info) => SOURCE_LABELS[info.row.original.source],
+        meta: { mobile: 'meta' },
+      }),
       helper.accessor('amount', {
         header: 'Amount',
         sortFn: 'basic',
@@ -122,6 +132,7 @@ export function TransactionsTable({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  className="action-repeat"
                   aria-label={`Repeat ${row.title} monthly`}
                   title="Repeat monthly"
                   onClick={() => onMonthly(row)}
@@ -133,6 +144,7 @@ export function TransactionsTable({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                className="action-edit"
                 aria-label={`Edit ${row.title}`}
                 title="Edit"
                 onClick={() => onEdit(row)}
@@ -143,6 +155,7 @@ export function TransactionsTable({
                 <ConfirmButton
                   variant="ghost"
                   size="icon-sm"
+                  className="action-delete"
                   aria-label={`Delete ${row.title}`}
                   title="Delete"
                   confirmLabel="Delete?"

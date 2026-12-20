@@ -31,11 +31,11 @@ export function BriefingPage() {
   const setChatModify = useUiStore((state) => state.setChatModify)
   const setChatOpen = useUiStore((state) => state.setChatOpen)
 
-  /** Modify: close the detail and open chat with the proposing agent. */
+  /** Modify: close the detail and open the main chat (Neuro delegates the
+   * revision back to the proposing agent server-side). */
   const openModify = (proposal: AgentProposal) => {
-    const slug =
-      agentsQuery.data?.find((agent) => agent.id === proposal.agent_id)?.slug ?? 'neuro'
-    setChatAgent(slug)
+    const slug = agentsQuery.data?.find((agent) => agent.id === proposal.agent_id)?.slug ?? 'neuro'
+    setChatAgent('neuro')
     setChatModify({ proposalId: proposal.id, title: proposal.title, agentSlug: slug })
     setSelected(null)
     setChatOpen(true)

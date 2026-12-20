@@ -5,7 +5,7 @@ from app.models.car_entry import CarEntry
 from app.models.car_vehicle import CarVehicle
 from app.services import car as car_catalog_module
 from app.services.car import catalog
-from app.services.car.reviews import run_car_review
+from app.services.car.reviews import collect_car_facts, run_car_review
 
 VEHICLE = {
     "make": "Volkswagen",
@@ -102,6 +102,26 @@ def test_catalog_endpoints_delegate(monkeypatch):
         assert decoded.json()["engine"] == "1.6L 4-cyl"
 
 
+def test_decode_vin_falls_back_to_wmi_make_and_year_code(monkeypatch):
+    async def fake_get(path):
+        return {
+            "Results": [
+                {
+                    "Make": "",
+                    "Model": "",
+                    "ModelYear": "",
+                    "ErrorText": "7 - Manufacturer is not registered with NHTSA",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(catalog, "_get", fake_get)
+    decoded = asyncio.run(catalog.decode_vin("VSSZZZ6JZDR019510"))
+    assert decoded["make"] == "Seat"
+    assert decoded["year"] == 2013
+    assert decoded["model"] is None
+
+
 def test_car_review_without_entries_is_no_data(fake_session):
     result = asyncio.run(
         run_car_review(
@@ -134,3 +154,50 @@ def test_car_review_with_entries_but_no_agent(fake_session):
         )
     )
     assert result["outcome"] == "no_agent"
+
+
+def test_next_big_service_anchors_at_initial_mileage_then_last_big_service(fake_session):
+    vehicle = CarVehicle(
+        make="Seat", model="Ibiza", year=2013, body_type="hatchback",
+        initial_mileage_km=195000,
+    )
+    fake_session.add(vehicle)
+    fake_session.add(
+        CarEntry(
+            vehicle_id=vehicle.id,
+            kind="mileage",
+            mileage_km=195000,
+            occurred_on=date(2026, 12, 20),
+        )
+    )
+
+    facts = asyncio.run(
+        collect_car_facts(
+            fake_session,
+            date(2026, 12, 14),
+            date(2026, 12, 20),
+            date(2026, 12, 7),
+            date(2026, 12, 13),
+        )
+    )
+    assert facts["vehicles"][0]["next_big_service_km"] == 255000
+
+    fake_session.add(
+        CarEntry(
+            vehicle_id=vehicle.id,
+            kind="service",
+            mileage_km=200000,
+            text="Big service",
+            occurred_on=date(2026, 12, 21),
+        )
+    )
+    facts = asyncio.run(
+        collect_car_facts(
+            fake_session,
+            date(2026, 12, 21),
+            date(2026, 12, 27),
+            date(2026, 12, 14),
+            date(2026, 12, 20),
+        )
+    )
+    assert facts["vehicles"][0]["next_big_service_km"] == 260000

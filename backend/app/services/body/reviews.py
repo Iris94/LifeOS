@@ -16,7 +16,11 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.domains import Domain
+from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
+from app.models.goal import Goal
+from app.models.schedule_event import ScheduleEvent
 from app.models.schemas import TemplateCreate, TemplateUpdate
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
@@ -24,6 +28,8 @@ from app.services import documents
 from app.services.agent_engine import AgentEngine
 from app.services.body import workouts as workouts_service
 from app.services.body.food import find_body_agent
+from app.services.finances.dates import day_start
+from app.services.goals.goals import OPEN_STATUSES
 from app.services.proposals import template_snapshot
 from app.services.reports import create_report
 
@@ -170,6 +176,50 @@ async def collect_body_facts(
         if log.notes
     ][:30]
 
+    # Cross-domain rows tagged for Body (single origin tag on the row;
+    # this assembler is the explicit consumer): gym costs from Finances,
+    # body goals, and body-tagged calendar entries coming up.
+    body_domain = Domain.BODY.value
+    tagged_finances = list(
+        (
+            await session.execute(
+                select(FinanceTransaction)
+                .where(
+                    FinanceTransaction.domain == body_domain,
+                    FinanceTransaction.status != "skipped",
+                    FinanceTransaction.occurred_at >= day_start(current_start),
+                    FinanceTransaction.occurred_at < day_start(current_end + timedelta(days=1)),
+                )
+                .order_by(FinanceTransaction.occurred_at.desc())
+            )
+        ).scalars().all()
+    )
+    goals = list(
+        (
+            await session.execute(
+                select(Goal).where(
+                    Goal.domain == body_domain,
+                    Goal.status.in_(OPEN_STATUSES),
+                )
+            )
+        ).scalars().all()
+    )
+    from app.services.schedule.reviews import next_occurrence
+
+    body_events = list(
+        (
+            await session.execute(
+                select(ScheduleEvent).where(ScheduleEvent.domain == body_domain)
+            )
+        ).scalars().all()
+    )
+    nearby_events = []
+    for event in body_events:
+        nxt = next_occurrence(event, current_start)
+        if nxt <= current_end + timedelta(days=30):
+            nearby_events.append({"title": event.title, "next_date": str(nxt), "kind": event.kind})
+    nearby_events.sort(key=lambda item: item["next_date"])
+
     return {
         "current": _window_facts(logs, foods, current_start, current_end),
         "previous": _window_facts(logs, foods, previous_start, previous_end),
@@ -211,6 +261,41 @@ async def collect_body_facts(
             }
             for template in templates[:50]
         ],
+        "finances_tagged_body": {
+            "spent_this_period_bam": float(
+                sum(
+                    r.amount_bam
+                    for r in tagged_finances
+                    if r.type == "expense" and r.status == "completed"
+                )
+            ),
+            "rows": [
+                {
+                    "title": r.title,
+                    "amount": float(r.amount_bam),
+                    "type": r.type,
+                    "kind": r.kind,
+                    "status": r.status,
+                    "date": str(r.occurred_at.date()),
+                }
+                for r in tagged_finances[:20]
+            ],
+        },
+        "active_goals": [
+            {
+                "title": g.title,
+                "status": g.status,
+                "target_date": str(g.target_date) if g.target_date else None,
+                "target_amount_bam": float(g.target_amount_bam)
+                if g.target_amount_bam is not None
+                else None,
+                "monthly_saving_bam": float(g.monthly_saving_bam)
+                if g.monthly_saving_bam is not None
+                else None,
+            }
+            for g in goals
+        ],
+        "scheduled_body_events": nearby_events[:20],
     }
 
 

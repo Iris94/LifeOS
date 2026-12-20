@@ -21,6 +21,7 @@ const GOAL = {
   target_date: '2027-08-31',
   target_amount_bam: '1800.00',
   monthly_saving_bam: null,
+  saved_this_month_bam: '0.00',
   finance_note: '',
   status: 'active',
   created_at: '2026-12-18T00:00:00Z',
@@ -70,27 +71,33 @@ afterEach(() => {
 })
 
 describe('GoalsPage', () => {
-  it('creates a goal card from the modal', async () => {
+  it('has no add/edit controls and only extends from the card', async () => {
     const user = userEvent.setup()
-    renderPage()
+    renderPage([GOAL])
 
-    await user.click(await screen.findByRole('button', { name: /Add goal/ }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add goal' })
-    const form = within(within(dialog).getByRole('form', { name: 'Add goal' }))
-    await user.type(form.getByLabelText('Title'), 'Buy a laptop')
-    fireEvent.change(form.getByLabelText('Target date'), { target: { value: '2027-08-31' } })
-    await user.type(form.getByLabelText(/Target amount/), '1800')
-    await user.click(form.getByRole('button', { name: 'Add goal' }))
+    expect(await screen.findByText('Buy a laptop')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add goal/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit Buy a laptop' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Extend' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Extend goal' }))
+    fireEvent.change(dialog.getByLabelText('New target date'), {
+      target: { value: '2028-01-31' },
+    })
+    await user.click(dialog.getByRole('button', { name: 'Extend goal' }))
 
     await waitFor(() => {
-      const post = calls.find((call) => call.method === 'POST')
-      expect(post?.body).toMatchObject({
-        title: 'Buy a laptop',
-        domain: null,
-        target_date: '2027-08-31',
-        target_amount_bam: 1800,
-      })
+      const patch = calls.find((call) => call.method === 'PATCH')
+      expect(patch?.url).toContain('/api/goals/g1/status')
+      expect(patch?.body).toEqual({ status: 'extended', target_date: '2028-01-31' })
     })
+  })
+
+  it('renders a goal without deadline or domain', async () => {
+    renderPage([{ ...GOAL, title: 'Be better dressed', domain: null, target_date: null }])
+
+    expect(await screen.findByText('Be better dressed')).toBeInTheDocument()
+    expect(screen.getByText(/No deadline/)).toBeInTheDocument()
   })
 
   it('marks an open goal completed from its card', async () => {

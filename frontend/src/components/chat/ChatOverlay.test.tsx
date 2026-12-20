@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUiStore } from '@/stores/ui-store'
@@ -9,7 +10,9 @@ afterEach(() => {
     chatOpen: false,
     chatMessages: [],
     chatPending: false,
+    chatPhase: null,
     chatAgent: 'neuro',
+    activeConversationId: null,
     chatModify: null,
     agentMessage: null,
     agentMessageAt: null,
@@ -54,8 +57,7 @@ describe('ChatOverlay', () => {
     expect(screen.getByText('Neuro is thinking')).toBeInTheDocument()
   })
 
-  it('switches agents in the rail and filters the thread to the active agent', async () => {
-    const user = userEvent.setup()
+  it('shows agents as indicators, not chat targets, with worker bubbles in the Neuro thread', () => {
     useUiStore.setState({
       chatMessages: [
         { id: '1', role: 'agent', agent: 'neuro', text: 'Neuro says hi.', at: 1 },
@@ -63,7 +65,7 @@ describe('ChatOverlay', () => {
         { id: '3', role: 'agent', agent: 'kinetix', text: 'Train legs today.', at: 3 },
       ],
     })
-    render(
+    const { container } = render(
       <ChatOverlay
         open
         onClose={vi.fn()}
@@ -74,14 +76,13 @@ describe('ChatOverlay', () => {
       />,
     )
 
-    expect(screen.getByText('Neuro says hi.')).toBeInTheDocument()
-    expect(screen.queryByText('Train legs today.')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Chat with Kinetix' }))
-
-    expect(screen.getByRole('dialog', { name: 'Kinetix chat' })).toBeInTheDocument()
+    // No agent is clickable any more — Neuro is the only chat surface.
+    expect(screen.queryByRole('button', { name: 'Chat with Kinetix' })).not.toBeInTheDocument()
+    expect(container.querySelector('[data-agent-indicator="kinetix"]')).toBeInTheDocument()
+    expect(useUiStore.getState().chatAgent).toBe('neuro')
+    // Worker's delegated bubble shows in the main thread, in place.
     expect(screen.getByText('Train legs today.')).toBeInTheDocument()
-    expect(screen.queryByText('Neuro says hi.')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Neuro says hi.')).toHaveLength(1)
   })
 
   it('shows the modify banner for the active proposal agent', () => {
@@ -119,7 +120,282 @@ describe('ChatOverlay', () => {
         ]}
       />,
     )
-    expect(screen.getByText('Stored reply from before reload.')).toBeInTheDocument()
+    expect(screen.getAllByText('Stored reply from before reload.')).toHaveLength(1)
+  })
+
+  it('drops session segments and twins once DB history for the turn exists', () => {
+    const t0 = Date.parse('2026-12-18T10:00:00Z')
+    useUiStore.setState({
+      chatMessages: [
+        {
+          id: 's-user',
+          role: 'user',
+          agent: 'neuro',
+          text: 'mami rođendan?',
+          at: t0 + 500,
+          turnId: 'turn-local',
+        },
+        {
+          id: 's-q',
+          role: 'agent',
+          agent: 'neuro',
+          text: 'Let me check with Summit.',
+          at: t0 + 2000,
+          turnId: 'db-2',
+        },
+        {
+          id: 'db-2',
+          role: 'agent',
+          agent: 'neuro',
+          text: 'Stored final reply.',
+          at: t0 + 3000,
+          turnId: 'db-2',
+        },
+      ],
+    })
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[{ slug: 'neuro', name: 'Neuro' }]}
+        history={[
+          {
+            id: 'db-1',
+            agent_slug: 'neuro',
+            role: 'user',
+            text: 'mami rođendan?',
+            subagent_summary: null,
+            created_at: '2026-12-18T10:00:00Z',
+          },
+          {
+            id: 'db-2',
+            agent_slug: 'neuro',
+            role: 'assistant',
+            text: 'Stored final reply.',
+            subagent_summary: 'Goal saved.',
+            created_at: '2026-12-18T10:00:01Z',
+          },
+        ]}
+      />,
+    )
+
+    // User: DB bubble only. Final: DB bubble only.
+    expect(screen.getAllByText('mami rođendan?')).toHaveLength(1)
+    expect(screen.getAllByText('Stored final reply.')).toHaveLength(1)
+    expect(screen.getByText('Goal saved.')).toBeInTheDocument()
+    expect(screen.queryByText('Let me check with Summit.')).not.toBeInTheDocument()
+    const userEl = document.getElementById('chat-message-db-1')
+    const finalEl = document.getElementById('chat-message-db-2')
+    expect(userEl && finalEl && userEl.compareDocumentPosition(finalEl)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('keeps session segments in order while history has not arrived', () => {
+    useUiStore.setState({
+      chatMessages: [
+        { id: 's-user', role: 'user', agent: 'neuro', text: 'mami rođendan?', at: 1000 },
+        {
+          id: 's-q',
+          role: 'agent',
+          agent: 'neuro',
+          text: 'Let me check with Summit.',
+          at: 2000,
+          turnId: 'db-9',
+        },
+        {
+          id: 'db-9',
+          role: 'agent',
+          agent: 'neuro',
+          text: 'Done, goal created.',
+          at: 3000,
+          turnId: 'db-9',
+        },
+      ],
+    })
+    render(<ChatOverlay open onClose={vi.fn()} agents={[{ slug: 'neuro', name: 'Neuro' }]} />)
+
+    const questionEl = document.getElementById('chat-message-s-q')
+    const answerEl = document.getElementById('chat-message-db-9')
+    expect(questionEl && answerEl && questionEl.compareDocumentPosition(answerEl)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('drops only one of two identical session user messages against one stored twin', () => {
+    const t0 = Date.parse('2026-12-18T10:00:00Z')
+    useUiStore.setState({
+      chatMessages: [
+        { id: 's-1', role: 'user', agent: 'neuro', text: 'hi', at: t0 + 1000 },
+        { id: 's-2', role: 'user', agent: 'neuro', text: 'hi', at: t0 + 2000 },
+      ],
+    })
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[{ slug: 'neuro', name: 'Neuro' }]}
+        history={[
+          {
+            id: 'db-1',
+            agent_slug: 'neuro',
+            role: 'user',
+            text: 'hi',
+            subagent_summary: null,
+            created_at: '2026-12-18T10:00:00Z',
+          },
+        ]}
+      />,
+    )
+
+    expect(document.getElementById('chat-message-s-1')).toBeNull()
+    expect(document.getElementById('chat-message-s-2')).toBeInTheDocument()
+    expect(document.getElementById('chat-message-db-1')).toBeInTheDocument()
+  })
+
+  it('shows the streaming phase with the working agent colour', () => {
+    useUiStore.setState({
+      chatPending: true,
+      chatPhase: { agent: 'kinetix', label: 'Contacting Kinetix' },
+    })
+    const { container } = render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[
+          { slug: 'neuro', name: 'Neuro' },
+          { slug: 'kinetix', name: 'Kinetix', color_key: 'teal' },
+        ]}
+      />,
+    )
+
+    // Pending bubble + status line at the bottom of the agents panel.
+    expect(screen.getAllByText('Contacting Kinetix')).toHaveLength(2)
+    expect(screen.queryByText('Neuro is thinking')).not.toBeInTheDocument()
+    const dot = [...container.querySelectorAll('span[style]')].find(
+      (el) => el.getAttribute('style') === 'background-color: var(--chart-2);',
+    )
+    expect(dot).toBeTruthy()
+  })
+
+  it('lists past chats in history and starts a new one', async () => {
+    const user = userEvent.setup()
+    const onNewChat = vi.fn()
+    const onSelectConversation = vi.fn()
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[{ slug: 'neuro', name: 'Neuro' }]}
+        conversations={[
+          {
+            id: 'c1',
+            agent_slug: 'neuro',
+            started_at: '2026-12-18T10:00:00Z',
+            last_at: '2026-12-18T10:05:00Z',
+            message_count: 4,
+            preview: 'mami rođendan 20 februara',
+          },
+        ]}
+        activeConversationId="c1"
+        onNewChat={onNewChat}
+        onSelectConversation={onSelectConversation}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(onNewChat).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: /mami rođendan/ }))
+    expect(onSelectConversation).toHaveBeenCalledWith('c1')
+  })
+
+  it('renders a pending action card and confirms it', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      void input
+      void init
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'a1',
+          conversation_id: 'c1',
+          agent_slug: 'summit',
+          domain: 'goals',
+          kind: 'chat_action',
+          title: 'Create goal: Mum gift',
+          rationale: '',
+          payload: {
+            items: [
+              {
+                kind: 'create_goal',
+                payload: {
+                  title: 'Mum gift',
+                  target_date: '2027-08-15',
+                  target_amount_bam: '100.00',
+                },
+              },
+            ],
+          },
+          status: 'applied',
+          applied_resource_ids: [],
+          decided_at: null,
+          created_at: '2026-12-19T10:00:00Z',
+        }),
+      } as unknown as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ChatOverlay
+            open
+            onClose={vi.fn()}
+            agents={[{ slug: 'neuro', name: 'Neuro' }]}
+            pendingActions={[
+              {
+                id: 'a1',
+                conversation_id: 'c1',
+                agent_slug: 'summit',
+                domain: 'goals',
+                kind: 'chat_action',
+                title: 'Create goal: Mum gift',
+                rationale: '',
+                payload: {
+                  items: [
+                    {
+                      kind: 'create_goal',
+                      payload: {
+                        title: 'Mum gift',
+                        target_date: '2027-08-15',
+                        target_amount_bam: '100.00',
+                      },
+                    },
+                  ],
+                },
+                status: 'pending',
+                applied_resource_ids: [],
+                decided_at: null,
+                created_at: '2026-12-19T10:00:00Z',
+              },
+            ]}
+          />
+        </QueryClientProvider>,
+      )
+
+      expect(screen.getByText(/CONFIRMATION NEEDED/)).toBeInTheDocument()
+      expect(screen.getAllByText(/Mum gift/)).toHaveLength(2)
+      await user.click(screen.getByRole('button', { name: 'Confirm' }))
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          '/api/chat/actions/a1/confirm',
+          expect.objectContaining({ method: 'POST' }),
+        ),
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('renders nothing when closed', () => {

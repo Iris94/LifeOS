@@ -141,7 +141,10 @@
 @property --bg {
   syntax: '*';
   inherits: true;
-  initial-value: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
+  initial-value:
+    radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%),
+    radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%),
+    linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
 }
 @property --surface-wrap {
   syntax: '*';
@@ -166,12 +169,22 @@
 @property --surface-add {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(155deg, rgba(184, 145, 74, 0.22), rgba(44, 46, 51, 0.92) 48%, rgba(26, 27, 30, 0.94));
+  initial-value: linear-gradient(
+    155deg,
+    rgba(184, 145, 74, 0.22),
+    rgba(44, 46, 51, 0.92) 48%,
+    rgba(26, 27, 30, 0.94)
+  );
 }
 @property --surface-add-hover {
   syntax: '*';
   inherits: true;
-  initial-value: linear-gradient(155deg, rgba(184, 145, 74, 0.34), rgba(58, 60, 66, 0.94) 48%, rgba(36, 37, 41, 0.96));
+  initial-value: linear-gradient(
+    155deg,
+    rgba(184, 145, 74, 0.34),
+    rgba(58, 60, 66, 0.94) 48%,
+    rgba(36, 37, 41, 0.96)
+  );
 }
 @property --highlight {
   syntax: '*';
@@ -236,6 +249,9 @@
   --color-gold: var(--gold);
   --color-gold-hover: var(--gold-hover);
   --color-gold-text: var(--gold-text);
+  --color-flow-income: var(--flow-income);
+  --color-flow-expense: var(--flow-expense);
+  --color-flow-savings: var(--flow-savings);
   --color-on-gold: var(--on-gold);
   --color-track: var(--track);
   --color-field: var(--field);
@@ -323,15 +339,28 @@
 :root[data-phase='night'] {
   color-scheme: dark;
 
-  --bg: radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%), radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%), linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
+  --bg:
+    radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%),
+    radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%),
+    linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
   --surface-wrap: linear-gradient(160deg, rgba(34, 36, 40, 0.7), rgba(15, 16, 18, 0.6));
   --surface-side: linear-gradient(180deg, rgba(32, 34, 38, 0.7), rgba(17, 18, 20, 0.6));
   --surface-card: linear-gradient(155deg, rgba(44, 46, 51, 0.92), rgba(26, 27, 30, 0.94));
   --surface-pop: linear-gradient(160deg, #26282d, #18191c);
   /* Add buttons (AddCardButton): the card gradient spilling into a light
      gold, so the button reads as an action before it is read. */
-  --surface-add: linear-gradient(155deg, rgba(184, 145, 74, 0.22), rgba(44, 46, 51, 0.92) 48%, rgba(26, 27, 30, 0.94));
-  --surface-add-hover: linear-gradient(155deg, rgba(184, 145, 74, 0.34), rgba(58, 60, 66, 0.94) 48%, rgba(36, 37, 41, 0.96));
+  --surface-add: linear-gradient(
+    155deg,
+    rgba(184, 145, 74, 0.22),
+    rgba(44, 46, 51, 0.92) 48%,
+    rgba(26, 27, 30, 0.94)
+  );
+  --surface-add-hover: linear-gradient(
+    155deg,
+    rgba(184, 145, 74, 0.34),
+    rgba(58, 60, 66, 0.94) 48%,
+    rgba(36, 37, 41, 0.96)
+  );
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --edge: rgba(255, 255, 255, 0.06);
   --rule: rgba(255, 255, 255, 0.1);
@@ -405,14 +434,27 @@
 :root[data-phase='day'] {
   color-scheme: light;
 
-  --bg: radial-gradient(1000px 560px at 88% -8%, rgba(206, 160, 62, 0.28), transparent 65%), radial-gradient(1100px 760px at 0% 110%, rgba(44, 50, 62, 0.3), transparent 64%), linear-gradient(165deg, #f0eeea 0%, #d2d4d7 46%, #adb2b8 100%);
+  --bg:
+    radial-gradient(1000px 560px at 88% -8%, rgba(206, 160, 62, 0.28), transparent 65%),
+    radial-gradient(1100px 760px at 0% 110%, rgba(44, 50, 62, 0.3), transparent 64%),
+    linear-gradient(165deg, #f0eeea 0%, #d2d4d7 46%, #adb2b8 100%);
   --surface-wrap: linear-gradient(160deg, rgba(250, 250, 248, 0.66), rgba(214, 217, 221, 0.62));
   --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.7), rgba(212, 215, 219, 0.66));
   --surface-card: linear-gradient(155deg, rgba(255, 255, 253, 0.97), rgba(227, 229, 231, 0.95));
   --surface-pop: linear-gradient(160deg, #fcfcfa, #e2e4e6);
   /* Add buttons: card gradient spilling into light gold (see night). */
-  --surface-add: linear-gradient(155deg, rgba(173, 123, 20, 0.2), rgba(255, 255, 253, 0.97) 48%, rgba(227, 229, 231, 0.95));
-  --surface-add-hover: linear-gradient(155deg, rgba(173, 123, 20, 0.3), rgba(255, 255, 253, 0.98) 48%, rgba(219, 222, 226, 0.96));
+  --surface-add: linear-gradient(
+    155deg,
+    rgba(173, 123, 20, 0.2),
+    rgba(255, 255, 253, 0.97) 48%,
+    rgba(227, 229, 231, 0.95)
+  );
+  --surface-add-hover: linear-gradient(
+    155deg,
+    rgba(173, 123, 20, 0.3),
+    rgba(255, 255, 253, 0.98) 48%,
+    rgba(219, 222, 226, 0.96)
+  );
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --edge: rgba(20, 22, 26, 0.07);
   --rule: rgba(20, 22, 26, 0.2);

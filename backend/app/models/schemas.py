@@ -183,6 +183,9 @@ class ChatRequest(BaseModel):
     # is set, the message revises that pending proposal instead (the target
     # agent is the proposal's own agent).
     agent: str = Field(default="neuro", max_length=100)
+    # Client-generated conversation (chat session) id; None keeps the
+    # legacy single-thread behaviour for older clients.
+    conversation_id: UUID | None = None
     proposal_id: UUID | None = None
     # Set when this turn answers a sub-agent's entry clarification; the
     # answer may become a durable rule in that agent's domain document.
@@ -213,6 +216,9 @@ class ClarificationContext(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     title: str = Field(default="", max_length=300)
     context: dict = Field(default_factory=dict)
+    # The agent that asked (the main chat addresses Neuro; Neuro delegates
+    # the clarify_answer turn back to this agent).
+    agent_slug: str = Field(default="", max_length=100)
 
 
 class ChatSegment(BaseModel):
@@ -231,17 +237,52 @@ class ChatResponse(BaseModel):
     subagent_summary: str | None = None
     user_message_id: UUID | None = None
     assistant_message_id: UUID | None = None
+    pending_action_id: UUID | None = None
+    auto_action_id: UUID | None = None
 
 
 class ChatMessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    conversation_id: UUID | None = None
     agent_slug: str
     role: str
     text: str
     subagent_summary: str | None
     created_at: datetime
+
+
+class ChatActionOut(BaseModel):
+    """A delegated chat action awaiting (or having refused) the user's
+    decision; rendered as a card in the chat thread."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    conversation_id: UUID | None = None
+    agent_slug: str
+    domain: str | None = None
+    kind: str
+    title: str
+    rationale: str = ""
+    payload: dict
+    status: str
+    applied_resource_ids: list = []
+    decided_at: datetime | None = None
+    created_at: datetime
+
+
+class ChatConversationOut(BaseModel):
+    """One chat session in the history list: when it ran, how long, and
+    a preview of its first user message."""
+
+    id: UUID | None = None
+    agent_slug: str
+    started_at: datetime
+    last_at: datetime
+    message_count: int
+    preview: str
 
 
 class AgentRunRequest(BaseModel):
@@ -560,6 +601,7 @@ class VehicleCreate(BaseModel):
     purchase_date: date | None = None
     registration_expires: date | None = None
     initial_mileage_km: int | None = Field(default=None, ge=0)
+    next_service_km: int | None = Field(default=None, ge=0)
 
     @field_validator("make", "model", mode="before")
     @classmethod
@@ -596,6 +638,7 @@ class VehicleUpdate(BaseModel):
     purchase_date: date | None = None
     registration_expires: date | None = None
     initial_mileage_km: int | None = Field(default=None, ge=0)
+    next_service_km: int | None = Field(default=None, ge=0)
 
     @field_validator("make", "model", mode="before")
     @classmethod
@@ -635,12 +678,13 @@ class VehicleOut(BaseModel):
     purchase_date: date | None
     registration_expires: date | None
     initial_mileage_km: int | None
+    next_service_km: int | None = None
     created_at: datetime
     updated_at: datetime
 
 
 class CarEntryCreate(BaseModel):
-    kind: Literal["mileage", "note"]
+    kind: Literal["mileage", "note", "service"]
     mileage_km: int | None = Field(default=None, ge=0)
     text: str = Field(default="", max_length=2000)
     occurred_on: date
@@ -654,6 +698,8 @@ class CarEntryCreate(BaseModel):
                 raise ValueError("note entry cannot carry mileage_km")
             if not self.text.strip():
                 raise ValueError("note entry needs text")
+        if self.kind == "service" and not self.text.strip():
+            raise ValueError("service entry needs text (what was done)")
         return self
 
 
@@ -693,7 +739,7 @@ class GoalCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     text: str = Field(default="", max_length=4000)
     domain: GoalDomain | None = None
-    target_date: date
+    target_date: date | None = None
     target_amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
     @field_validator("title", mode="before")
@@ -745,9 +791,12 @@ class GoalOut(BaseModel):
     title: str
     text: str
     domain: str | None
-    target_date: date
+    target_date: date | None
     target_amount_bam: Decimal | None
     monthly_saving_bam: Decimal | None
+    # Planned savings rows for this goal in the current month (computed
+    # in the API layer; 0 when the finance daily job has not run yet).
+    saved_this_month_bam: Decimal = Decimal("0")
     finance_note: str
     status: str
     created_at: datetime
@@ -863,6 +912,26 @@ class ScheduleActionInput(BaseModel):
 class ScheduleExtractOut(BaseModel):
     reply: str = Field(min_length=1)
     actions: list[ScheduleActionInput] = Field(default_factory=list, max_length=10)
+    # True when the actions are inferred from a mere mention, not an
+    # explicit command: Python may hold financial/destructive ones for
+    # the user's confirmation (low-risk factual ones apply with undo).
+    requires_confirmation: bool = False
+
+
+class CarActionInput(BaseModel):
+    action: Literal["update_vehicle", "create_mileage_entry"]
+    vehicle_id: UUID | None = None
+    # VehicleUpdate-shaped fields for update_vehicle (only what the user stated).
+    fields: dict = Field(default_factory=dict)
+    mileage_km: int | None = Field(default=None, ge=0)
+    occurred_on: date | None = None
+    text: str = Field(default="", max_length=2000)
+
+
+class CarExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    actions: list[CarActionInput] = Field(default_factory=list, max_length=10)
+    requires_confirmation: bool = False
 
 
 # --- Jobs, domain documents, proposals (agent automation) ---
@@ -994,10 +1063,14 @@ class TransactionCreate(BaseModel):
     amount: FinanceAmount = Field(gt=0)
     at: datetime  # without an offset: local time
     notes: FinanceNotes = ""
+    # Optional origin-domain tag: the row then also shows in that
+    # domain's Connected services section and job facts.
+    domain: Literal["body", "goals", "car", "schedule"] | None = None
 
 
 class TransactionPatch(BaseModel):
-    """Only the fields that are sent change; a null category means Other."""
+    """Only the fields that are sent change; a null category means Other,
+    a null domain clears the tag."""
 
     type: FinanceEntryType | None = None
     title: FinanceTitle | None = None
@@ -1005,6 +1078,7 @@ class TransactionPatch(BaseModel):
     at: datetime | None = None
     notes: FinanceNotes | None = None
     category_id: UUID | None = None
+    domain: Literal["body", "goals", "car", "schedule"] | None = None
 
 
 class TransactionStatusRequest(BaseModel):
@@ -1019,17 +1093,8 @@ class MonthlyKindRequest(BaseModel):
 LinkableDomain = Literal["body", "goals", "car", "schedule"]
 
 
-class DomainLinkOut(BaseModel):
-    domain: str
-    connected: bool
-
-
-class DomainLinkUpdate(BaseModel):
-    connected: bool
-
-
 class DomainEntryCreate(BaseModel):
-    """A money input from inside another domain (its finance form)."""
+    """A tagged money input created for a domain (system/agent paths)."""
 
     domain: LinkableDomain
     type: Literal["income", "expense", "savings"]

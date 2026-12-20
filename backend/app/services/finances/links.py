@@ -1,10 +1,11 @@
-"""Domain <-> Finances links.
+"""Domain-tagged finance entries.
 
-A connected domain shows its finance form; entries typed there land in
-the same transactions table through the same helpers the manual form
-uses (``create_domain_entry`` here, the monthly machinery in months.py).
-Disconnecting only hides the forms/groups — rows keep their domain tag
-and stay in the totals."""
+There are no user-managed "connections" between Finances and a domain:
+a transaction may carry an origin ``domain`` tag (set in Finances or by
+system paths here), and that domain's page/jobs read exactly the rows
+with their tag. Entries land in the one transactions table through the
+same helpers the manual form uses (``create_domain_entry`` here, the
+monthly machinery in months.py)."""
 
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -13,50 +14,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.domains import Domain
-from app.models.finance_domain_link import FinanceDomainLink
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.schemas import DomainEntryCreate
 from app.services.finances.categories import remembered_category
-from app.services.finances.dates import LOCAL_TZ, local_today, month_of, shift_month
+from app.services.finances.dates import LOCAL_TZ, first_day, local_today, month_of, shift_month
 from app.services.finances.errors import FinanceValidationError
 from app.services.finances.months import due_at, ensure_months, item_rows, sync_closings
 from app.services.finances.questions import close_settled
 
-LINKABLE_DOMAINS = ("body", "goals", "car", "schedule")
 CENT = Decimal("0.01")
-
-
-async def list_links(session: AsyncSession) -> list[dict]:
-    rows = list((await session.execute(select(FinanceDomainLink))).scalars().all())
-    by_domain = {row.domain: row.connected for row in rows}
-    return [
-        {"domain": domain, "connected": by_domain.get(domain, False)}
-        for domain in LINKABLE_DOMAINS
-    ]
-
-
-async def _get_link(session: AsyncSession, domain: str) -> FinanceDomainLink | None:
-    result = await session.execute(
-        select(FinanceDomainLink).where(FinanceDomainLink.domain == domain)
-    )
-    return result.scalars().first()
-
-
-async def is_connected(session: AsyncSession, domain: str) -> bool:
-    row = await _get_link(session, domain)
-    return bool(row and row.connected)
-
-
-async def set_link(session: AsyncSession, domain: str, connected: bool) -> dict:
-    row = await _get_link(session, domain)
-    if row is None:
-        row = FinanceDomainLink(domain=domain, connected=connected)
-        session.add(row)
-    else:
-        row.connected = connected
-    await session.commit()
-    return {"domain": domain, "connected": connected}
 
 
 async def _finish(session: AsyncSession, *months: str) -> None:
@@ -69,7 +36,7 @@ async def _finish(session: AsyncSession, *months: str) -> None:
 async def create_domain_entry(
     session: AsyncSession, payload: DomainEntryCreate
 ) -> FinanceTransaction:
-    """One money input from a connected domain's finance form.
+    """One tagged money input for a domain (system/agent paths).
 
     - subscription/recurring: becomes (or reuses) a monthly item; a row
       for the entry month exists right away — completed when the date has
@@ -77,8 +44,6 @@ async def create_domain_entry(
     - planned (one-time): a single planned row; expected while its date
       is in the future, completed once the date has passed.
     Days are local (Europe/Sarajevo) like every finance date."""
-    if not await is_connected(session, payload.domain):
-        raise FinanceValidationError(f"Domain '{payload.domain}' is not connected to Finances")
     if payload.type == "savings" and payload.kind in ("subscription", "recurring"):
         raise FinanceValidationError("Savings cannot repeat monthly; use a planned date")
 
@@ -166,12 +131,39 @@ async def create_domain_entry(
     return row
 
 
+async def list_domain_entries(
+    session: AsyncSession, domain: str, month: str | None = None
+) -> list[dict]:
+    """One domain's finance rows for a month (current month by default),
+    newest first — the cards on the domain page read the same table the
+    Finances page totals do. Skipped rows are excluded, like elsewhere."""
+    from app.services.finances.stats import transactions_out
+
+    period = month or month_of(local_today())
+    start = datetime.combine(first_day(period), time.min, tzinfo=LOCAL_TZ)
+    end = datetime.combine(first_day(shift_month(period, 1)), time.min, tzinfo=LOCAL_TZ)
+    rows = list(
+        (
+            await session.execute(
+                select(FinanceTransaction)
+                .where(
+                    FinanceTransaction.domain == domain,
+                    FinanceTransaction.status != "skipped",
+                    FinanceTransaction.occurred_at >= start,
+                    FinanceTransaction.occurred_at < end,
+                )
+                .order_by(FinanceTransaction.occurred_at.desc())
+            )
+        ).scalars().all()
+    )
+    return await transactions_out(session, rows)
+
+
 async def create_due_schedule_expenses(session: AsyncSession, today: date) -> int:
     """Schedule events with an amount become expected Finances expenses in
     their month — once per occurrence, marked in the notes so re-runs and
-    the daily job stay idempotent. Only when Schedule is connected."""
-    if not await is_connected(session, Domain.SCHEDULE.value):
-        return 0
+    the daily job stay idempotent. System-derived from the event's own
+    amount, so it is not gated on any link toggle."""
     from app.models.schedule_event import ScheduleEvent
     from app.services.schedule.reviews import next_occurrence
 
@@ -213,4 +205,61 @@ async def create_due_schedule_expenses(session: AsyncSession, today: date) -> in
         created += 1
     if created:
         await _finish(session, month_of(today))
+    return created
+
+
+async def create_monthly_goal_savings(session: AsyncSession, today: date) -> int:
+    """One planned savings row per open money goal for the current month,
+    in the amount of that month's deterministic estimate — marked in the
+    notes so re-runs of the finance daily job stay idempotent.
+
+    Deliberately not gated on the Goals<->Finances link toggle: the row
+    derives from an explicit money goal, not a manual domain finance
+    form. A later estimate change inside the same month does not mutate
+    the row (snapshot semantics, one row per goal per month)."""
+    from app.models.goal import Goal
+    from app.services.goals.goals import OPEN_STATUSES, monthly_needed
+
+    period = month_of(today)
+    goals = list(
+        (
+            await session.execute(
+                select(Goal).where(
+                    Goal.status.in_(OPEN_STATUSES),
+                    Goal.target_amount_bam.is_not(None),
+                )
+            )
+        ).scalars().all()
+    )
+    created = 0
+    for goal in goals:
+        needed = monthly_needed(goal, today)
+        if needed is None:
+            continue
+        marker = f"[goal:{goal.id}:{period}]"
+        existing = (
+            await session.execute(
+                select(FinanceTransaction).where(FinanceTransaction.notes.contains(marker))
+            )
+        ).scalars().first()
+        if existing is not None:
+            continue
+        session.add(
+            FinanceTransaction(
+                type="savings",
+                kind="planned",
+                status="expected",
+                title=f"Goal: {goal.title}"[:160],
+                notes=f"{marker} Monthly saving for goal {goal.title}",
+                amount_bam=needed.quantize(CENT),
+                occurred_at=datetime.combine(first_day(period), time(12), tzinfo=LOCAL_TZ),
+                category_id=None,
+                category_locked=False,
+                domain="goals",
+                source="system",
+            )
+        )
+        created += 1
+    if created:
+        await _finish(session, period)
     return created

@@ -8,6 +8,9 @@ os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test"
 )
 os.environ.setdefault("CORS_ORIGINS", "http://testserver")
+# The suite calls the API without user tokens; auth behaviour itself is
+# covered in test_auth.py by switching enforcement on per-test.
+os.environ.setdefault("AUTH_REQUIRED", "false")
 
 from cryptography.fernet import Fernet
 

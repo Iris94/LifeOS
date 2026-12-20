@@ -3,6 +3,7 @@ decoding. Called only while picking a vehicle in the form — the summary
 fields are copied into the vehicle row and the catalog is not consulted
 again. Anything unusable raises CarCatalogError (502)."""
 
+from datetime import date
 from urllib.parse import quote
 
 import httpx
@@ -103,6 +104,54 @@ def _field(row: dict, *names: str) -> str | None:
     return None
 
 
+# Common WMI -> make for markets vPIC does not cover (EU/JP cars sold
+# outside North America). Structural fallback only: make and year can be
+# read from the VIN itself; model/engine stay empty for the user to fill.
+_WMI_MAKE = {
+    "VSS": "Seat",
+    "WVW": "Volkswagen",
+    "WAU": "Audi",
+    "WA1": "Audi",
+    "WBA": "BMW",
+    "WDB": "Mercedes-Benz",
+    "WDD": "Mercedes-Benz",
+    "TMB": "Skoda",
+    "WF0": "Ford",
+    "VF1": "Renault",
+    "VF3": "Peugeot",
+    "VF7": "Citroen",
+    "ZFA": "Fiat",
+    "ZAR": "Alfa Romeo",
+    "JTD": "Toyota",
+    "JTE": "Toyota",
+    "JTN": "Toyota",
+    "JHM": "Honda",
+    "JN1": "Nissan",
+    "JF1": "Subaru",
+    "JM1": "Mazda",
+    "JMZ": "Mazda",
+    "JMB": "Mitsubishi",
+    "JSA": "Suzuki",
+    "KMH": "Hyundai",
+    "KNA": "Kia",
+}
+
+# ISO model-year codes (position 10), cycling every 30 years from 2010.
+_YEAR_CYCLE = "ABCDEFGHJKLMNPRSTVWXY123456789"
+
+
+def _year_from_code(vin: str) -> int | None:
+    if len(vin) < 10:
+        return None
+    index = _YEAR_CYCLE.find(vin[9].upper())
+    if index < 0:
+        return None
+    base = 2010 + index
+    candidates = [base - 30, base, base + 30]
+    plausible = [y for y in candidates if y <= date.today().year + 1]
+    return max(plausible) if plausible else candidates[0]
+
+
 async def decode_vin(vin: str) -> dict:
     """Decode a VIN once and keep only the summary fields worth storing."""
     data = await _get(f"DecodeVinValues/{quote(vin, safe='')}")
@@ -110,19 +159,21 @@ async def decode_vin(vin: str) -> dict:
     if not results or not isinstance(results[0], dict):
         raise CarCatalogError("VIN decode returned no vehicle")
     row = results[0]
-    if not _field(row, "Make"):
+    make = _field(row, "Make") or _WMI_MAKE.get(vin[:3].upper())
+    if not make:
         # vPIC may still return partial rows with an error note; without a
-        # make there is nothing worth storing.
-        raise CarCatalogError("VIN could not be decoded")
+        # make there is nothing worth storing. Surface its reason.
+        detail = _field(row, "ErrorText") or "manufacturer not registered with NHTSA"
+        raise CarCatalogError(f"VIN could not be decoded: {detail[:300]}")
 
     year_raw = _field(row, "ModelYear")
     try:
-        year = int(year_raw) if year_raw else None
+        year = int(year_raw) if year_raw else _year_from_code(vin)
     except ValueError:
-        year = None
+        year = _year_from_code(vin)
     return {
         "vin": vin,
-        "make": _field(row, "Make"),
+        "make": make,
         "model": _field(row, "Model"),
         "year": year,
         "body_type": _body_type(_field(row, "BodyClass", "VehicleType")),

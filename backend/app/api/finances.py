@@ -13,8 +13,6 @@ from app.models.finance_transaction import FinanceTransaction
 from app.models.schemas import (
     CashFlowPoint,
     DomainEntryCreate,
-    DomainLinkOut,
-    DomainLinkUpdate,
     FinanceCategoryOut,
     FinanceOverviewOut,
     LinkableDomain,
@@ -69,16 +67,17 @@ async def cash_flow(
     return await stats.get_cash_flow(session, local_today(), int(days))
 
 
-@router.get("/links", response_model=list[DomainLinkOut])
-async def get_links(session: AsyncSession = Depends(get_db)) -> list[dict]:
-    return await links_service.list_links(session)
-
-
-@router.put("/links/{domain}", response_model=DomainLinkOut)
-async def put_link(
-    domain: LinkableDomain, payload: DomainLinkUpdate, session: AsyncSession = Depends(get_db)
-) -> dict:
-    return await links_service.set_link(session, domain, payload.connected)
+@router.get("/domain-entries", response_model=list[TransactionOut])
+async def get_domain_entries(
+    domain: LinkableDomain,
+    month: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    if month is not None and not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", month):
+        raise HTTPException(status_code=422, detail="month must look like 2027-01")
+    today = local_today()
+    await ensure_months(session, today)
+    return await links_service.list_domain_entries(session, domain, month)
 
 
 @router.post("/domain-entries", response_model=TransactionOut, status_code=201)
@@ -139,6 +138,7 @@ async def create_transaction(
             amount=payload.amount,
             at=payload.at,
             notes=payload.notes,
+            domain=payload.domain,
         )
     return await _out(session, row)
 
@@ -150,7 +150,7 @@ async def update_transaction(
     changes = {
         key: value
         for key, value in payload.model_dump(exclude_unset=True).items()
-        if value is not None or key == "category_id"
+        if value is not None or key in ("category_id", "domain")
     }
     async with _http_errors():
         row = await transactions.update_transaction(session, transaction_id, changes)

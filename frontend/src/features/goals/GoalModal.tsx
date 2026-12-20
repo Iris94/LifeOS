@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { InlineError } from '@/components/feedback/InlineError'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
@@ -17,6 +16,7 @@ interface GoalModalProps {
   onClose?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onPendingChange?: (pending: boolean) => void
+  onValidityChange?: (valid: boolean) => void
 }
 
 function initialForm(goal?: Goal) {
@@ -30,7 +30,14 @@ function initialForm(goal?: Goal) {
 }
 
 /** Add/edit a goal card, or extend its deadline. Same form everywhere. */
-export function GoalModal({ goal, extend = false, onClose, onDirtyChange, onPendingChange }: GoalModalProps) {
+export function GoalModal({
+  goal,
+  extend = false,
+  onClose,
+  onDirtyChange,
+  onPendingChange,
+  onValidityChange,
+}: GoalModalProps) {
   const createMutation = useCreateGoalMutation()
   const updateMutation = useUpdateGoalMutation()
   const statusMutation = useSetGoalStatusMutation()
@@ -51,9 +58,10 @@ export function GoalModal({ goal, extend = false, onClose, onDirtyChange, onPend
   const amount = Number.parseFloat(form.target_amount)
   const incomplete =
     !form.target_date ||
-    (extend
-      ? Boolean(goal) && form.target_date <= (goal?.target_date ?? '')
-      : !form.title.trim())
+    (extend ? Boolean(goal) && form.target_date <= (goal?.target_date ?? '') : !form.title.trim())
+  useEffect(() => {
+    onValidityChange?.(!incomplete && !pending)
+  }, [incomplete, pending, onValidityChange])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -93,6 +101,7 @@ export function GoalModal({ goal, extend = false, onClose, onDirtyChange, onPend
 
   return (
     <form
+      id="goal-form"
       onSubmit={(event) => void handleSubmit(event)}
       aria-label={extend ? 'Extend goal' : goal ? 'Edit goal' : 'Add goal'}
     >
@@ -143,23 +152,17 @@ export function GoalModal({ goal, extend = false, onClose, onDirtyChange, onPend
         )}
         <label className="field-label">
           {extend ? 'New target date' : 'Target date'}
-          <Input type="date" value={form.target_date} onChange={(event) => set({ target_date: event.target.value })} />
+          <Input
+            type="date"
+            value={form.target_date}
+            onChange={(event) => set({ target_date: event.target.value })}
+          />
         </label>
         {saveError && (
           <InlineError className="@md:col-span-2">
             Could not save the goal ({saveError.message}).
           </InlineError>
         )}
-        <div className="flex gap-2 @md:col-span-2">
-          <Button type="submit" variant="primary" disabled={incomplete || pending} className="flex-1">
-            {extend ? 'Extend goal' : goal ? 'Save' : 'Add goal'}
-          </Button>
-          {onClose && (
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-          )}
-        </div>
       </fieldset>
     </form>
   )

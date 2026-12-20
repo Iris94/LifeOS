@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarSync, Link2 } from 'lucide-react'
+import { CalendarSync } from 'lucide-react'
 import { Chart } from '@/components/charts/Chart'
 import { Dot } from '@/components/charts/SliceList'
 import { PageContainer } from '@/components/layout/PageContainer'
@@ -10,8 +10,7 @@ import { Tabs } from '@/components/ui/tabs'
 import { AddCardButton } from '@/components/widgets/AddCardButton'
 import { CardButton } from '@/components/widgets/CardButton'
 import { formatDayMonth } from '@/lib/format'
-import { useCashFlowQuery, useLinksQuery, useOverviewQuery, useRepeatMonthlyMutation } from './api'
-import { DomainLinksModal } from './DomainLinksModal'
+import { useCashFlowQuery, useOverviewQuery, useRepeatMonthlyMutation } from './api'
 import { money, monthLabel, monthlyExpenses, sumAmounts, TYPE_COLOR } from './display'
 import { MonthCharts, type MonthTab } from './MonthCharts'
 import { MakeMonthlyModal, MonthlyListModal } from './MonthlyModals'
@@ -25,7 +24,6 @@ type ModalState =
   | { view: 'transaction'; transaction?: Transaction }
   | { view: 'monthly'; transaction: Transaction }
   | { view: 'list' }
-  | { view: 'links' }
   | null
 
 const PERIODS = [
@@ -64,7 +62,7 @@ function CashFlowSection() {
   return (
     <PageSection
       title="Cash flow"
-      className="col-span-12 laptop:col-span-6"
+      className="laptop:col-span-6 col-span-12"
       action={
         <SegmentedPill<Period>
           options={PERIODS}
@@ -78,9 +76,7 @@ function CashFlowSection() {
       {flow.isPending ? (
         <Skeleton className="bg-secondary h-80 w-full" />
       ) : flow.isError ? (
-        <InlineError>
-          Could not load cash flow ({flow.error.message}).
-        </InlineError>
+        <InlineError>Could not load cash flow ({flow.error.message}).</InlineError>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-x-8 gap-y-3">
@@ -120,8 +116,6 @@ function monthlySummary(overview?: FinanceOverview): string {
 export function FinancesPage() {
   const overviewQuery = useOverviewQuery()
   const overview = overviewQuery.data
-  const linksQuery = useLinksQuery()
-  const connectedCount = (linksQuery.data ?? []).filter((link) => link.connected).length
   const repeat = useRepeatMonthlyMutation()
   const [tab, setTab] = useState<MonthTab>('expenses')
   const [modal, setModal] = useState<ModalState>(null)
@@ -139,21 +133,6 @@ export function FinancesPage() {
           <span className="text-text text-sm font-semibold">Monthly</span>
           <span className="text-text-muted text-xs">{monthlySummary(overview)}</span>
         </CardButton>
-        <CardButton
-          className="items-center justify-center gap-2 text-center"
-          onClick={() => setModal({ view: 'links' })}
-        >
-          <Link2 aria-hidden="true" className="text-gold size-8" />
-          <span className="text-text text-sm font-semibold">Connected domains</span>
-          <span className="text-text-muted text-xs">
-            {connectedCount === 0
-              ? 'None connected'
-              : `${connectedCount} connected — ${linksQuery.data
-                  ?.filter((link) => link.connected)
-                  .map((link) => link.domain)
-                  .join(', ')}`}
-          </span>
-        </CardButton>
       </div>
 
       <hr className="rule-fade col-span-12" />
@@ -162,19 +141,15 @@ export function FinancesPage() {
 
       <PageSection
         title="Overview"
-        className="col-span-12 laptop:col-span-6"
+        className="laptop:col-span-6 col-span-12"
         action={
-          overview && (
-            <span className="text-text-muted text-sm">{monthLabel(overview.month)}</span>
-          )
+          overview && <span className="text-text-muted text-sm">{monthLabel(overview.month)}</span>
         }
       >
         {overviewQuery.isPending ? (
           <Skeleton className="bg-secondary h-80 w-full" />
         ) : !overview ? (
-          <InlineError>
-            Could not load this month ({overviewQuery.error?.message}).
-          </InlineError>
+          <InlineError>Could not load this month ({overviewQuery.error?.message}).</InlineError>
         ) : (
           <MonthCharts tab="overview" overview={overview} />
         )}
@@ -228,7 +203,6 @@ export function FinancesPage() {
           onClose={closeModal}
         />
       )}
-      {modal?.view === 'links' && <DomainLinksModal onClose={closeModal} />}
     </PageContainer>
   )
 }

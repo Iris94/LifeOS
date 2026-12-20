@@ -19,10 +19,14 @@ export function AgentColumn() {
   const agentPendingAt = useUiStore((state) => state.agentPendingAt)
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
 
+  // While the chat is open, Neuro's avatar heads the overlay's right
+  // panel (above the sub-agent indicators) — one avatar, not two.
+  if (chatOpen) return null
+
   return (
     <aside
       aria-label="Neuro"
-      className="relative z-40 hidden w-24 shrink-0 pt-3 laptop:block min-[120rem]:w-32"
+      className="laptop:block relative z-40 hidden w-24 shrink-0 pt-3 min-[120rem]:w-32"
     >
       <AgentInfoLink
         avatarClassName="size-24 min-[120rem]:size-28"

@@ -51,7 +51,27 @@ function setup(response: () => { status: number; body: unknown }) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useUiStore.setState({ agentPendingAt: null, agentMessage: null, watchedFoodId: null })
+  useUiStore.setState({
+    agentPendingAt: null,
+    agentMessage: null,
+    watchedFoodId: null,
+    watchedFoodGeneration: null,
+  })
+})
+
+it('ignores a stale generation resolve in favour of the newest request', () => {
+  const { beginAgentReply, setAgentMessage } = useUiStore.getState()
+  const first = beginAgentReply('Analyzing food')
+  const second = beginAgentReply('Analyzing food again')
+  expect(second).toBeGreaterThan(first)
+
+  act(() => setAgentMessage('Stale comment', first))
+  expect(useUiStore.getState().agentMessage).toBeNull()
+  expect(useUiStore.getState().agentPendingAt).not.toBeNull()
+
+  act(() => setAgentMessage('Fresh comment', second))
+  expect(useUiStore.getState().agentMessage).toBe('Fresh comment')
+  expect(useUiStore.getState().agentPendingAt).toBeNull()
 })
 
 it('waits for the new comment instead of repeating the cached one', async () => {

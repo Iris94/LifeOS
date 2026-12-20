@@ -38,7 +38,7 @@ class Goal(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     text: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
     domain: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    target_date: Mapped[date] = mapped_column(Date, nullable=False)
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     target_amount_bam: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     monthly_saving_bam: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     finance_note: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)

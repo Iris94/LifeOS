@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { InlineError } from '@/components/feedback/InlineError'
 import { PageContainer } from '@/components/layout/PageContainer'
@@ -7,10 +7,18 @@ import { PageSection } from '@/components/layout/PageSection'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
-import { DomainFinanceForm } from '@/features/finances/DomainFinanceForm'
+import { DomainFinanceSummary } from '@/features/finances/DomainFinanceSummary'
+import { DOMAIN_LABELS } from '@/features/finances/display'
 import { formatDayMonth, toInputDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { useCompleteNoteMutation, useDeleteEventMutation, useDeleteNoteMutation, useScheduleEventsQuery, useScheduleNotesQuery } from './api'
+import {
+  useCompleteNoteMutation,
+  useDeleteEventMutation,
+  useDeleteNoteMutation,
+  useScheduleEventsQuery,
+  useScheduleNotesQuery,
+} from './api'
+import { ScheduleEventModal } from './ScheduleEventModal'
 import type { ScheduleEvent } from './schemas'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
@@ -45,8 +53,12 @@ export function SchedulePage() {
 
   const today = useMemo(() => new Date(), [])
   const todayStr = toInputDate(today)
-  const [cursor, setCursor] = useState(() => ({ year: today.getFullYear(), month: today.getMonth() }))
+  const [cursor, setCursor] = useState(() => ({
+    year: today.getFullYear(),
+    month: today.getMonth(),
+  }))
   const [selected, setSelected] = useState(todayStr)
+  const [eventModal, setEventModal] = useState<{ event?: ScheduleEvent } | null>(null)
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, ScheduleEvent[]>()
@@ -82,11 +94,25 @@ export function SchedulePage() {
         className="col-span-12"
         action={
           <span className="flex items-center gap-1">
-            <span className="text-text-muted mr-2 text-sm">{monthLabel(cursor.year, cursor.month)}</span>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+            <span className="text-text-muted mr-2 text-sm">
+              {monthLabel(cursor.year, cursor.month)}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous month"
+              onClick={() => shiftMonth(-1)}
+            >
               <ChevronLeft />
             </Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => shiftMonth(1)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next month"
+              onClick={() => shiftMonth(1)}
+            >
               <ChevronRight />
             </Button>
           </span>
@@ -118,10 +144,12 @@ export function SchedulePage() {
                     aria-pressed={isSelected}
                     aria-label={`${formatDayMonth(cell.date)}${dayEvents.length ? `, ${dayEvents.length} events` : ''}`}
                     className={cn(
-                      'flex min-h-20 flex-col gap-1 rounded-thumb border border-edge p-1.5 text-left transition-colors',
-                      isSelected ? 'bg-secondary-hover' : 'bg-surface-card hover:bg-secondary-hover',
+                      'rounded-thumb border-edge flex min-h-20 flex-col gap-1 border p-1.5 text-left transition-colors',
+                      isSelected
+                        ? 'bg-secondary-hover'
+                        : 'bg-surface-card hover:bg-secondary-hover',
                       !cell.inMonth && 'opacity-40',
-                      isToday && 'outline-2 outline-gold',
+                      isToday && 'outline-gold outline-2',
                     )}
                   >
                     <span className="text-text-muted text-xs font-semibold">
@@ -130,13 +158,15 @@ export function SchedulePage() {
                     {dayEvents.slice(0, 2).map((event) => (
                       <span
                         key={event.id}
-                        className="bg-secondary text-text block truncate rounded-micro px-1 text-[10px] leading-4"
+                        className="bg-gold text-on-gold rounded-micro block truncate px-1 text-[10px] leading-4 font-semibold"
                       >
                         {event.title}
                       </span>
                     ))}
                     {dayEvents.length > 2 && (
-                      <span className="text-text-muted text-[10px]">+{dayEvents.length - 2} more</span>
+                      <span className="text-text-muted text-[10px]">
+                        +{dayEvents.length - 2} more
+                      </span>
                     )}
                   </button>
                 )
@@ -148,29 +178,68 @@ export function SchedulePage() {
 
       <hr className="rule-fade col-span-12" />
 
-      <PageSection title={`Events — ${formatDayMonth(selected)}`} className="col-span-12 laptop:col-span-6">
+      <PageSection
+        title={`Events — ${formatDayMonth(selected)}`}
+        className="laptop:col-span-6 col-span-12"
+        action={
+          <Button type="button" variant="primary" size="sm" onClick={() => setEventModal({})}>
+            <Plus />
+            Add event
+          </Button>
+        }
+      >
         {selectedEvents.length === 0 ? (
-          <p className="text-text-muted text-sm">Nothing on this day.</p>
+          <p className="text-text-muted text-sm">
+            Nothing on this day. Add an event by hand — or mention the date to Neuro.
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {selectedEvents.map((event) => (
               <li
                 key={event.id}
-                className="border-edge flex items-start gap-2 rounded-chat border px-3 py-2"
+                className="border-edge bg-surface-card rounded-chat flex items-start gap-2 border px-3 py-2"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-text truncate text-sm font-medium">{event.title}</p>
-                  <p className="text-text-muted text-xs">
-                    {event.kind}
-                    {event.yearly ? ' · every year' : ''}
-                    {event.amount_bam != null ? ` · ${event.amount_bam.toLocaleString()} KM` : ''}
+                <div
+                  className="min-w-0 flex-1 cursor-pointer"
+                  onClick={() => setEventModal({ event })}
+                >
+                  <p className="text-gold-text truncate text-sm font-semibold">{event.title}</p>
+                  <p className="text-text-muted mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <span>
+                      {event.kind}
+                      {event.yearly ? ' · every year' : ''} · remind {event.remind_before_days}d
+                      before
+                    </span>
+                    {event.domain && (
+                      <span className="cut-sm bg-secondary text-text px-1.5 py-px font-mono text-[10px] uppercase">
+                        {DOMAIN_LABELS[event.domain] ?? event.domain}
+                      </span>
+                    )}
+                    {event.amount_bam != null && (
+                      <span className="text-gold-text font-semibold tabular-nums">
+                        {event.amount_bam.toLocaleString()} KM
+                      </span>
+                    )}
                   </p>
-                  {event.notes && <p className="text-text-muted mt-1 text-sm">{event.notes}</p>}
+                  {event.notes && (
+                    <p className="text-text-muted mt-1 line-clamp-2 text-sm">{event.notes}</p>
+                  )}
                 </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="action-edit shrink-0"
+                  aria-label={`Edit ${event.title}`}
+                  title="Edit"
+                  onClick={() => setEventModal({ event })}
+                >
+                  <Pencil />
+                </Button>
                 <ConfirmButton
                   variant="ghost"
                   size="icon-sm"
-                  className="text-gold-text shrink-0"
+                  className="action-delete shrink-0"
                   aria-label={`Delete ${event.title}`}
                   confirmLabel={event.yearly ? 'Delete this yearly event?' : 'Delete this event?'}
                   disabled={deleteEvent.isPending}
@@ -184,7 +253,7 @@ export function SchedulePage() {
         )}
       </PageSection>
 
-      <PageSection title="Notes" className="col-span-12 laptop:col-span-6">
+      <PageSection title="Notes" className="laptop:col-span-6 col-span-12">
         {notesQuery.isPending ? (
           <Skeleton className="bg-secondary h-32 w-full" />
         ) : notesQuery.isError ? (
@@ -196,7 +265,10 @@ export function SchedulePage() {
         ) : (
           <ul className="flex flex-col gap-2">
             {openNotes.map((note) => (
-              <li key={note.id} className="border-edge flex items-start gap-2 rounded-chat border px-3 py-2">
+              <li
+                key={note.id}
+                className="border-edge rounded-chat flex items-start gap-2 border px-3 py-2"
+              >
                 <div className="min-w-0 flex-1">
                   <p className="text-text text-sm whitespace-pre-line">{note.text}</p>
                   {note.on_date && (
@@ -207,6 +279,7 @@ export function SchedulePage() {
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  className="action-done"
                   aria-label="Mark note done"
                   title="Done"
                   disabled={completeNote.isPending}
@@ -217,7 +290,7 @@ export function SchedulePage() {
                 <ConfirmButton
                   variant="ghost"
                   size="icon-sm"
-                  className="text-gold-text shrink-0"
+                  className="action-delete shrink-0"
                   aria-label="Delete note"
                   confirmLabel="Delete this note?"
                   disabled={deleteNote.isPending}
@@ -231,7 +304,15 @@ export function SchedulePage() {
         )}
       </PageSection>
 
-      <DomainFinanceForm domain="schedule" />
+      <DomainFinanceSummary domain="schedule" />
+
+      {eventModal && (
+        <ScheduleEventModal
+          event={eventModal.event}
+          initialDate={selected}
+          onClose={() => setEventModal(null)}
+        />
+      )}
     </PageContainer>
   )
 }

@@ -24,6 +24,8 @@ interface AgentFormProps {
   onDirtyChange?: (dirty: boolean) => void
   /** Reports saving so the enclosing Modal can block closing. */
   onPendingChange?: (pending: boolean) => void
+  /** Reports validity so the Modal footer Save button can disable itself. */
+  onValidityChange?: (valid: boolean) => void
 }
 
 function isNeuro(agent: Agent): boolean {
@@ -43,6 +45,7 @@ export function AgentForm({
   onClose,
   onDirtyChange,
   onPendingChange,
+  onValidityChange,
 }: AgentFormProps) {
   const createMutation = useCreateAgentMutation()
   const updateMutation = useUpdateAgentMutation()
@@ -81,6 +84,9 @@ export function AgentForm({
       !domain ||
       !form.instructions.trim() ||
       form.instructions.length > MAX_INSTRUCTIONS
+  useEffect(() => {
+    onValidityChange?.(!incomplete && !pending)
+  }, [incomplete, pending, onValidityChange])
 
   const loadFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -143,6 +149,7 @@ export function AgentForm({
   return (
     <div className="@container relative">
       <form
+        id="agent-form"
         aria-label={agent ? `Edit ${agent.name}` : 'Add agent'}
         onSubmit={(event) => void handleSubmit(event)}
       >
@@ -200,7 +207,7 @@ export function AgentForm({
 
           {!neuro && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-text" id="agent-color-label">
+              <span className="text-text text-[13px] font-medium" id="agent-color-label">
                 Color
               </span>
               <div
@@ -215,8 +222,8 @@ export function AgentForm({
                   title="No color"
                   onClick={() => setForm({ ...form, color_key: null })}
                   className={cn(
-                    'flex size-8 items-center justify-center rounded-full border border-edge bg-secondary text-text-muted transition-colors hover:bg-secondary-hover',
-                    form.color_key === null && 'outline-2 outline-offset-2 outline-gold',
+                    'border-edge bg-secondary text-text-muted hover:bg-secondary-hover flex size-8 items-center justify-center rounded-full border transition-colors',
+                    form.color_key === null && 'outline-gold outline-2 outline-offset-2',
                   )}
                 >
                   <X aria-hidden="true" className="size-4" />
@@ -234,7 +241,7 @@ export function AgentForm({
                       style={{ backgroundColor: value }}
                       className={cn(
                         'size-8 rounded-full transition-transform hover:scale-105',
-                        pressed && 'outline-2 outline-offset-2 outline-gold',
+                        pressed && 'outline-gold outline-2 outline-offset-2',
                       )}
                     />
                   )
@@ -251,17 +258,17 @@ export function AgentForm({
                   value={form.instructions}
                   onChange={(event) => setForm({ ...form, instructions: event.target.value })}
                   placeholder="You are a body coach. You write about training, recovery and food…"
-                  className="min-h-44"
+                  className="max-h-64 min-h-44"
                   spellCheck={false}
                 />
               </label>
 
               <div className="flex flex-wrap items-center justify-between gap-3 @md:col-span-2">
-                <p className="text-xs text-text-muted">
+                <p className="text-text-muted text-xs">
                   1–2 pages work best. Sent with every call.
                 </p>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-text-muted">
+                  <span className="text-text-muted text-xs">
                     {form.instructions.length.toLocaleString()} /{' '}
                     {MAX_INSTRUCTIONS.toLocaleString()}
                   </span>
@@ -291,21 +298,10 @@ export function AgentForm({
               Could not save the agent ({saveError.message}). Check the details and try again.
             </InlineError>
           )}
-
-          <div className="flex gap-2 @md:col-span-2">
-            <Button type="submit" variant="primary" disabled={incomplete} className="flex-1">
-              {agent ? 'Save' : 'Add agent'}
-            </Button>
-            {onClose && (
-              <Button type="button" variant="secondary" onClick={onClose}>
-                Cancel
-              </Button>
-            )}
-          </div>
         </fieldset>
       </form>
 
-      {pending && <CoreLoader label="Saving agent" className="-inset-2 rounded-chat" />}
+      {pending && <CoreLoader label="Saving agent" className="rounded-chat -inset-2" />}
     </div>
   )
 }

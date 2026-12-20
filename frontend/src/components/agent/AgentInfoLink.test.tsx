@@ -79,6 +79,31 @@ describe('AgentInfoLink', () => {
     expect(screen.getAllByText('Second')).toHaveLength(2)
   })
 
+  it('resets expanded state when a new message arrives', () => {
+    const long = 'A'.repeat(200)
+    const { rerender } = render(
+      <AgentInfoLink title="" message={long} messageId={1} typewriter={false} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
+
+    rerender(<AgentInfoLink title="" message={'B'.repeat(200)} messageId={2} typewriter={false} />)
+
+    expect(screen.queryByRole('button', { name: 'Show less' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show all' })).toBeInTheDocument()
+  })
+
+  it('auto-closes after typing even while expanded', () => {
+    vi.useFakeTimers()
+    render(<AgentInfoLink title="" message={'A'.repeat(200)} messageId={1} typewriter={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(screen.getByRole('button', { name: 'Close Neuro message' })).toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(12_000))
+
+    expect(screen.queryByRole('button', { name: 'Close Neuro message' })).not.toBeInTheDocument()
+  })
+
   it('shows the loader while an answer is awaited, then the answer', () => {
     const { rerender } = render(
       <AgentInfoLink title="" message="Old" messageId={1} pendingId={5} typewriter={false} />,

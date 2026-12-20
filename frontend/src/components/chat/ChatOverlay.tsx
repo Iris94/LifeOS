@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { AgentAvatar } from '@/components/agent/AgentAvatar'
+import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { agentColorValue, type AgentColor } from '@/components/agent/agentAppearance'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
+import { InlineError } from '@/components/feedback/InlineError'
+import { useChatActionMutation } from '@/features/dashboard/api'
+import type { ChatAction, ChatConversation } from '@/features/dashboard/schemas'
 import { Button } from '@/components/ui/button'
 import { useUiStore } from '@/stores/ui-store'
 import { cn } from '@/lib/utils'
@@ -22,8 +26,18 @@ export interface ChatHistoryOption {
   created_at: string
 }
 
-/** Stored history is the base; session-only messages (events, the turn
- * in flight) join it, deduplicated against their stored twins. */
+/**
+ * Stored history is the base; session-only messages (the turn in flight)
+ * join it, deduplicated against their stored twins:
+ * - same message id as a stored row → the stored row wins (it carries
+ *   e.g. the Domain summary block);
+ * - session segments whose turnId is the stored assistant id → dropped
+ *   once the turn is in history, so the DB tok (final + summary) shows
+ *   instead of the session beats, in the right order;
+ * - otherwise a one-to-one (role, agent, text, ±10 min) match against a
+ *   not-yet-matched stored row (the optimistic user bubble vs its DB twin).
+ * Stable sort keeps stored-before-session and append order on equal times.
+ */
 function mergeMessages(
   history: ChatHistoryOption[],
   session: ReturnType<typeof useUiStore.getState>['chatMessages'],
@@ -36,8 +50,17 @@ function mergeMessages(
     text: m.text,
     at: Date.parse(m.created_at) || 0,
   }))
+  const storedIds = new Set(stored.map((m) => m.id))
   const unmatched = [...stored]
   const extra = session.filter((message) => {
+    if (storedIds.has(message.id)) {
+      const idx = unmatched.findIndex((d) => d.id === message.id)
+      if (idx >= 0) unmatched.splice(idx, 1)
+      return false
+    }
+    if (message.turnId && storedIds.has(message.turnId)) {
+      return false
+    }
     const idx = unmatched.findIndex(
       (d) =>
         d.role === message.role &&
@@ -46,7 +69,7 @@ function mergeMessages(
         Math.abs(d.at - message.at) < 10 * 60_000,
     )
     if (idx >= 0) unmatched.splice(idx, 1)
-    return true
+    return idx < 0
   })
   return [...stored, ...extra].sort((a, b) => a.at - b.at)
 }
@@ -54,29 +77,148 @@ function mergeMessages(
 /**
  * Fullscreen chat layer: a fixed themed-gradient layer over the whole
  * viewport (not a popup). Focusing the dock composer opens it; the footer
- * composer and the avatar column stay visible above it. The agent rail on
- * the right (a row on phones) picks who the composer talks to — Neuro by
- * default, any worker agent directly. Messages are session-only store
- * state, filtered to the active agent; durable context lives in the DB
- * (Neuro memory / domain documents), never in a reloaded transcript.
+ * composer stays visible above it. Three columns on desktop — history
+ * (left), the conversation (centre, widest), and Neuro's avatar with the
+ * domain agents under it (right); the two side panels are equally wide,
+ * so the centre column (and the centred footer composer) stay centred on
+ * the screen. Neuro is the only conversational surface: workers never
+ * take the chat over — they answer through delegation, and their bubbles
+ * appear in this same thread. The right panel shows them as indicators
+ * (the working one lights up while it runs), never as chat targets.
  */
+const ACTION_KIND_LABELS: Record<string, string> = {
+  create_event: 'Create event',
+  update_event: 'Update event',
+  delete_event: 'Delete event',
+  create_note: 'Add note',
+  complete_note: 'Complete note',
+  delete_note: 'Delete note',
+  create_goal: 'Create goal',
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+function fieldText(record: Record<string, unknown>, key: string): string {
+  const value = record[key]
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function formatActionItem(item: Record<string, unknown>): string {
+  const kind = fieldText(item, 'kind')
+  const payload = asRecord(item.payload)
+  const label = ACTION_KIND_LABELS[kind] ?? kind
+  if (kind === 'create_goal') {
+    const amount = fieldText(payload, 'target_amount_bam')
+    const date = fieldText(payload, 'target_date')
+    return `${label}: ${fieldText(payload, 'title')}${date ? ` • ${date}` : ''}${amount ? ` • ${amount} KM` : ''}`
+  }
+  if (kind === 'create_note') {
+    return `${label}: ${fieldText(asRecord(payload.note), 'text')}`
+  }
+  const event = asRecord(payload.event)
+  const date = fieldText(event, 'event_date')
+  const amount = fieldText(event, 'amount_bam')
+  return `${label}: ${fieldText(event, 'title')}${date ? ` • ${date}` : ''}${amount ? ` • ${amount} KM` : ''}`
+}
+
+function ChatActionCard({ action }: { action: ChatAction }) {
+  const confirm = useChatActionMutation('confirm')
+  const dismiss = useChatActionMutation('dismiss')
+  const undo = useChatActionMutation('undo')
+  const busy = confirm.isPending || dismiss.isPending || undo.isPending
+  const error = confirm.error ?? dismiss.error ?? undo.error
+  const rawItems = Array.isArray(action.payload.items) ? action.payload.items : []
+  const items = rawItems.filter(
+    (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
+  )
+  const heading =
+    action.status === 'pending'
+      ? 'ACTION — CONFIRMATION NEEDED'
+      : action.status === 'applied_auto'
+        ? 'DONE — AUTO-APPLIED'
+        : action.status.toUpperCase()
+  return (
+    <div className="rounded-chat laptop:max-w-[75%] border-edge bg-surface-card text-text shadow-highlight max-w-[88%] self-start border px-4 py-3 text-sm">
+      <span className="text-gold-text block text-[11px] font-semibold">{heading}</span>
+      <p className="mt-1 font-medium">{action.title}</p>
+      {items.length > 0 && (
+        <ul className="text-text-muted mt-1 list-disc space-y-0.5 pl-5 text-xs">
+          {items.map((item, index) => (
+            <li key={index}>{formatActionItem(item)}</li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <InlineError className="mt-2">Could not update this action ({error.message}).</InlineError>
+      )}
+      {action.status === 'pending' && (
+        <div className="mt-2.5 flex gap-2">
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={busy}
+            onClick={() => confirm.mutate(action.id)}
+          >
+            Confirm
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => dismiss.mutate(action.id)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {action.status === 'applied_auto' && (
+        <div className="mt-2.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => undo.mutate(action.id)}
+          >
+            Undo
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ChatOverlay({
   open,
   onClose,
   agents = [],
   history = [],
+  conversations = [],
+  pendingActions = [],
+  activeConversationId = null,
+  onNewChat,
+  onSelectConversation,
 }: {
   open: boolean
   onClose: () => void
   agents?: ChatAgentOption[]
   history?: ChatHistoryOption[]
+  conversations?: ChatConversation[]
+  pendingActions?: ChatAction[]
+  activeConversationId?: string | null
+  onNewChat?: () => void
+  onSelectConversation?: (id: string | null) => void
 }) {
   const messages = useUiStore((state) => state.chatMessages)
   const chatPending = useUiStore((state) => state.chatPending)
+  const chatPhase = useUiStore((state) => state.chatPhase)
   const agentPendingAt = useUiStore((state) => state.agentPendingAt)
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
   const chatAgent = useUiStore((state) => state.chatAgent)
-  const setChatAgent = useUiStore((state) => state.setChatAgent)
   const chatModify = useUiStore((state) => state.chatModify)
   const setChatModify = useUiStore((state) => state.setChatModify)
   const chatClarify = useUiStore((state) => state.chatClarify)
@@ -100,14 +242,30 @@ export function ChatOverlay({
   const activeAgent = agents.find((agent) => agent.slug === chatAgent)
   const activeName = activeAgent?.name ?? (chatAgent === 'neuro' ? 'Neuro' : chatAgent)
   const activeColor = agentColorValue(activeAgent?.color_key)
-  const modifying = chatModify !== null && chatModify.agentSlug === chatAgent
-  const clarifying = chatClarify !== null && chatClarify.agentSlug === chatAgent
+  const modifying = chatModify !== null
+  const clarifying = chatClarify !== null
+  const clarifyAgentName =
+    agents.find((agent) => agent.slug === chatClarify?.agentSlug)?.name ?? 'Neuro'
 
   const merged = mergeMessages(history, messages)
-  const displayed = merged.filter((message) => (message.agent ?? 'neuro') === chatAgent)
-  const historyDates = [...new Set(displayed.map((m) => new Date(m.at).toDateString()))]
+  // The main thread is Neuro's, but delegated workers' bubbles belong in
+  // it too (their session segments) — only non-neuro user bubbles (legacy
+  // direct chats) stay out of the Neuro view.
+  const displayed = merged.filter(
+    (message) =>
+      (message.agent ?? 'neuro') === chatAgent ||
+      (chatAgent === 'neuro' && message.role === 'agent'),
+  )
   const pending = chatPending || agentPendingAt !== null
-  const pendingLabel = chatPending ? `${activeName} is thinking` : (agentPendingLabel ?? `${activeName} is thinking`)
+  const pendingLabel = chatPhase
+    ? chatPhase.label
+    : chatPending
+      ? `${activeName} is thinking`
+      : (agentPendingLabel ?? `${activeName} is thinking`)
+  const phaseColor = chatPhase
+    ? (agentColorValue(agents.find((agent) => agent.slug === chatPhase.agent)?.color_key) ??
+      'var(--gold)')
+    : null
 
   useEffect(() => {
     const el = scrollRef.current
@@ -131,7 +289,9 @@ export function ChatOverlay({
     >
       <div
         className={cn(
-          'mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none laptop:px-4',
+          // Full-width three-column layout at laptop+: equal side panels
+          // (history / avatar+agents) around a centred, wider chat column.
+          'laptop:max-w-none laptop:px-8 mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none',
           open ? 'translate-y-0' : 'translate-y-2',
         )}
         onClick={(event) => event.stopPropagation()}
@@ -142,7 +302,13 @@ export function ChatOverlay({
               'cut-sm font-heading px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.22em]',
               chatAgent === 'neuro' ? 'bg-gold text-on-gold' : 'bg-secondary text-text',
             )}
-            style={chatAgent === 'neuro' ? undefined : activeColor ? { backgroundColor: activeColor } : undefined}
+            style={
+              chatAgent === 'neuro'
+                ? undefined
+                : activeColor
+                  ? { backgroundColor: activeColor }
+                  : undefined
+            }
           >
             {activeName.toUpperCase()}
           </span>
@@ -169,54 +335,86 @@ export function ChatOverlay({
           </Button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 laptop:flex-row laptop:gap-5">
+        <div className="laptop:grid-cols-[16rem_minmax(0,1fr)_16rem] laptop:gap-5 desktop:grid-cols-[18rem_minmax(0,1fr)_18rem] laptop:grid flex min-h-0 flex-1 flex-col gap-3">
           <aside
-            aria-label="History by day"
-            className="hidden w-40 shrink-0 flex-col gap-1 pt-5 laptop:flex"
+            aria-label="Chat history"
+            className="laptop:order-1 laptop:flex hidden flex-col gap-1 pt-5"
           >
+            <Button
+              type="button"
+              variant="secondary"
+              className="mb-3 w-full justify-start"
+              onClick={onNewChat}
+            >
+              New chat
+            </Button>
             <p className="section-label mb-2">History</p>
-            {historyDates.map((day) => (
-              <button
-                key={day}
-                type="button"
-                className="text-text-muted hover:bg-secondary-hover hover:text-text rounded-thumb px-2 py-1 text-left text-xs transition-colors"
-                onClick={() => {
-                  const first = displayed.find((m) => new Date(m.at).toDateString() === day)
-                  if (first) {
-                    document
-                      .getElementById(`chat-message-${first.id}`)
-                      ?.scrollIntoView({ block: 'center' })
-                  }
-                }}
-              >
-                {new Date(day).toLocaleDateString('en-GB', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </button>
-            ))}
+            {conversations.length === 0 && (
+              <p className="text-text-muted px-2 text-xs">No chats yet.</p>
+            )}
+            {conversations.map((conversation) => {
+              const active = conversation.id === activeConversationId
+              return (
+                <button
+                  key={conversation.id ?? 'legacy'}
+                  type="button"
+                  aria-current={active || undefined}
+                  className={cn(
+                    'rounded-thumb px-2 py-1.5 text-left text-xs transition-colors',
+                    active
+                      ? 'bg-secondary-hover text-text'
+                      : 'text-text-muted hover:bg-secondary-hover hover:text-text',
+                  )}
+                  onClick={() => onSelectConversation?.(conversation.id)}
+                >
+                  <span className="block font-medium">
+                    {new Date(conversation.started_at).toLocaleDateString('en-GB', {
+                      weekday: 'short',
+                      day: 'numeric',
+                      month: 'short',
+                    })}
+                  </span>
+                  <span className="text-text-muted mt-0.5 line-clamp-2 block text-[11px]">
+                    {conversation.preview}
+                  </span>
+                </button>
+              )
+            })}
           </aside>
 
           <aside
             aria-label="Agents"
-            className="flex shrink-0 gap-1 overflow-x-auto pt-3 laptop:w-24 laptop:flex-col laptop:overflow-visible laptop:pt-5"
+            className="laptop:order-3 laptop:flex-col laptop:items-center laptop:gap-1 laptop:overflow-x-visible laptop:pt-5 order-first flex shrink-0 gap-1 overflow-x-auto pt-3"
           >
+            {/* Neuro's avatar heads the panel on desktop (the shell avatar
+                column hides while the chat is open; this is the same
+                component). On phones Neuro is just the first indicator. */}
+            <div className="laptop:mb-3 laptop:flex hidden flex-col items-center gap-2">
+              <AgentInfoLink
+                title=""
+                message=""
+                messageId="chat-panel-neuro"
+                avatarClassName="size-24 desktop:size-28"
+              />
+              <span className="text-text flex items-center gap-1.5 text-xs font-medium">
+                <span aria-hidden="true" className="bg-gold size-2 rounded-full" />
+                Neuro
+              </span>
+            </div>
             {orderedAgents.map((agent) => {
-              const active = agent.slug === chatAgent
+              const working = chatPhase?.agent === agent.slug
+              const isNeuro = agent.slug === 'neuro'
               const color = agentColorValue(agent.color_key)
               return (
-                <button
+                <div
                   key={agent.slug}
-                  type="button"
-                  aria-label={`Chat with ${agent.name}`}
-                  aria-pressed={active}
-                  onClick={() => setChatAgent(agent.slug)}
+                  data-agent-indicator={agent.slug}
+                  aria-label={agent.name}
+                  aria-current={working || undefined}
                   className={cn(
-                    'flex shrink-0 flex-col items-center gap-1 rounded-chat px-2 py-2 transition-colors',
-                    active
-                      ? 'bg-secondary-hover text-text'
-                      : 'text-text-muted hover:bg-secondary-hover hover:text-text',
+                    'rounded-chat laptop:w-full laptop:flex-row laptop:justify-start laptop:gap-2.5 laptop:px-3 flex shrink-0 flex-col items-center gap-1 px-2 py-2 transition-colors',
+                    isNeuro && 'laptop:hidden',
+                    working ? 'bg-secondary-hover text-text' : 'text-text-muted',
                   )}
                 >
                   <span
@@ -233,25 +431,34 @@ export function ChatOverlay({
                     className="size-2 rounded-full"
                     style={{ backgroundColor: color ?? 'var(--gold)' }}
                   />
-                  <span className="max-w-20 truncate text-[11px] font-medium">{agent.name}</span>
-                </button>
+                  <span className="laptop:max-w-none max-w-20 truncate text-[11px] font-medium">
+                    {agent.name}
+                  </span>
+                </div>
               )
             })}
+            <div
+              aria-live="polite"
+              className="text-text-muted laptop:block mt-auto hidden px-2 pt-4 text-[11px] leading-snug"
+            >
+              {chatPhase ? chatPhase.label : 'Idle'}
+            </div>
           </aside>
 
           <div
             ref={scrollRef}
-            className="flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col gap-4 overflow-y-auto px-3 py-5 pr-4"
+            className="order-2 flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col gap-4 overflow-y-auto px-3 py-5 pr-4"
             aria-live="polite"
           >
             {clarifying && (
-              <div className="border-edge bg-surface-card text-text shadow-highlight self-stretch rounded-chat border px-4 py-3 text-sm">
+              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat self-stretch border px-4 py-3 text-sm">
                 <span className="text-gold-text block text-[11px] font-semibold">
-                  {activeName} asks
+                  {clarifyAgentName} asks
                 </span>
                 {chatClarify.question}
                 <span className="text-text-muted block text-xs">
-                  Answer here and {activeName} will remember it as a rule for next time.
+                  Answer here — Neuro will pass it to {clarifyAgentName}, who will remember it as a
+                  rule for next time.
                 </span>
                 <Button
                   type="button"
@@ -265,7 +472,7 @@ export function ChatOverlay({
               </div>
             )}
             {modifying && (
-              <div className="border-edge bg-surface-card text-text shadow-highlight self-stretch rounded-chat border px-4 py-3 text-sm">
+              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat self-stretch border px-4 py-3 text-sm">
                 <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}
                 <span className="text-text-muted block text-xs">
                   Describe the changes you want. Nothing is applied until you accept the revised
@@ -284,8 +491,7 @@ export function ChatOverlay({
             )}
             {displayed.length === 0 && !pending && (
               <p className="text-text-muted self-center text-sm">
-                Talk to {activeName} — ask about{' '}
-                {chatAgent === 'neuro' ? 'training, food, money, or anything else' : 'its domain'}.
+                Talk to {activeName} — ask about training, food, money, or anything else.
               </p>
             )}
             {displayed.map((message) => {
@@ -301,7 +507,7 @@ export function ChatOverlay({
                   key={message.id}
                   id={`chat-message-${message.id}`}
                   className={cn(
-                    'rounded-chat max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line laptop:max-w-[75%]',
+                    'rounded-chat laptop:max-w-[75%] max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line',
                     message.role === 'agent'
                       ? 'border-edge bg-surface-card text-text shadow-highlight self-start border'
                       : 'bg-gold text-on-gold self-end font-medium',
@@ -313,7 +519,13 @@ export function ChatOverlay({
                         'mb-1 block text-[11px] font-semibold',
                         speakerSlug === 'neuro' && 'text-gold-text',
                       )}
-                      style={speakerSlug === 'neuro' ? undefined : speakerColor ? { color: speakerColor } : undefined}
+                      style={
+                        speakerSlug === 'neuro'
+                          ? undefined
+                          : speakerColor
+                            ? { color: speakerColor }
+                            : undefined
+                      }
                     >
                       {speakerName}
                     </span>
@@ -332,8 +544,18 @@ export function ChatOverlay({
                 </div>
               )
             })}
+            {pendingActions.map((action) => (
+              <ChatActionCard key={action.id} action={action} />
+            ))}
             {pending && (
-              <div className="rounded-chat border-edge bg-surface-card shadow-highlight self-start border px-3.5 py-2.5">
+              <div className="rounded-chat border-edge bg-surface-card shadow-highlight flex items-center gap-2.5 self-start border px-3.5 py-2.5">
+                {chatPhase && (
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: phaseColor ?? 'var(--gold)' }}
+                  />
+                )}
                 <CoreLoader variant="inline" size={36} label={pendingLabel} />
               </div>
             )}

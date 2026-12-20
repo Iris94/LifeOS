@@ -9,7 +9,8 @@ from app.core.database import Base
 
 
 class ChatMessage(Base):
-    """One stored chat turn for the UI history (one thread per agent).
+    """One stored chat turn for the UI history (one thread per agent,
+    split into conversations by ``conversation_id``).
 
     This table is the only place full message text lives long-term:
     ``agent_runs`` keeps just enough to audit the call (see the slim
@@ -17,7 +18,8 @@ class ChatMessage(Base):
     window are compressed into memory/domain documents, then deleted.
     ``subagent_summary`` holds a delegated domain agent's short summary
     on the final Neuro reply that used it (the dialogue itself is not
-    stored)."""
+    stored). Rows written before conversations existed carry the
+    per-agent legacy conversation id from migration 0014."""
 
     __tablename__ = "chat_messages"
     __table_args__ = (
@@ -25,6 +27,9 @@ class ChatMessage(Base):
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    conversation_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), index=True, nullable=True
+    )
     agent_slug: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)

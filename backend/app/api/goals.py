@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.schemas import GoalCreate, GoalOut, GoalStatusUpdate, GoalUpdate
 from app.services.goals.errors import GoalNotFoundError, GoalValidationError
 from app.services.goals.goals import (
+    attach_saved_this_month,
     create_goal,
     delete_goal,
     list_goals,
@@ -26,7 +27,9 @@ def _raise_service_error(exc: Exception) -> None:
 
 @router.get("", response_model=list[GoalOut])
 async def get_goals(session: AsyncSession = Depends(get_db)) -> list:
-    return await list_goals(session)
+    goals = await list_goals(session)
+    await attach_saved_this_month(session, goals)
+    return goals
 
 
 @router.post("", response_model=GoalOut, status_code=201)

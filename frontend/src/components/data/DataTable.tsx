@@ -149,7 +149,7 @@ export function DataTable<TData extends RowData>({
           <ChevronLeft aria-hidden="true" />
           Previous
         </Button>
-        <span className="text-xs text-text-muted" aria-live="polite">
+        <span className="text-text-muted text-xs" aria-live="polite">
           Page {safePage + 1} of {pageCount}
         </span>
         <Button
@@ -176,7 +176,7 @@ export function DataTable<TData extends RowData>({
         aria-busy="true"
       >
         {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-10 w-full bg-secondary" />
+          <Skeleton key={index} className="bg-secondary h-10 w-full" />
         ))}
       </GlassPanel>
     )
@@ -185,9 +185,7 @@ export function DataTable<TData extends RowData>({
   if (error !== null) {
     return (
       <GlassPanel variant="card" padding="md">
-        <InlineError>
-          {error}
-        </InlineError>
+        <InlineError>{error}</InlineError>
       </GlassPanel>
     )
   }
@@ -195,7 +193,7 @@ export function DataTable<TData extends RowData>({
   if (data.length === 0) {
     return (
       <GlassPanel variant="card" padding="md">
-        <p className="text-sm text-text-muted">{emptyText}</p>
+        <p className="text-text-muted text-sm">{emptyText}</p>
       </GlassPanel>
     )
   }
@@ -224,7 +222,7 @@ export function DataTable<TData extends RowData>({
               padding="md"
               className={cn(
                 'flex flex-col gap-1',
-                onRowClick && 'cursor-pointer shadow-raised-card',
+                onRowClick && 'shadow-raised-card cursor-pointer',
               )}
               {...rowHandlers(row.original)}
             >
@@ -238,7 +236,7 @@ export function DataTable<TData extends RowData>({
                           key={cell.id}
                           style={style}
                           className={cn(
-                            'font-heading truncate text-base font-semibold text-text',
+                            'font-heading text-text truncate text-base font-semibold',
                             style && '-ml-2 w-fit max-w-full rounded-md px-2 py-0.5',
                           )}
                         >
@@ -255,7 +253,7 @@ export function DataTable<TData extends RowData>({
                           key={cell.id}
                           style={style}
                           className={cn(
-                            'text-sm font-semibold text-text',
+                            'text-text text-sm font-semibold',
                             style && 'rounded-md px-2 py-1',
                           )}
                         >
@@ -267,14 +265,14 @@ export function DataTable<TData extends RowData>({
                 </div>
               )}
               {subtitles.map((cell) => (
-                <div key={cell.id} className="text-sm text-text-muted">
+                <div key={cell.id} className="text-text-muted text-sm">
                   <table.FlexRender cell={cell} />
                 </div>
               ))}
               {unroled.length > 0 && (
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                   {unroled.map((cell) => (
-                    <p key={cell.id} className="text-sm text-text">
+                    <p key={cell.id} className="text-text text-sm">
                       <span className="text-text-muted">
                         {typeof cell.column.columnDef.header === 'string'
                           ? `${cell.column.columnDef.header}: `
@@ -286,7 +284,7 @@ export function DataTable<TData extends RowData>({
                 </div>
               )}
               {metas.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 text-xs text-text-muted">
+                <div className="text-text-muted flex flex-wrap gap-x-3 text-xs">
                   {metas.map((cell) => (
                     <span key={cell.id}>
                       <table.FlexRender cell={cell} />
@@ -324,8 +322,11 @@ export function DataTable<TData extends RowData>({
                         sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'
                       }
                       className={cn(
-                        'font-heading border-b border-table-line px-4 py-3 text-xs font-semibold tracking-[0.14em] text-text-muted uppercase',
+                        'font-heading border-table-line text-text-muted border-b px-4 py-3 text-xs font-semibold tracking-[0.14em] uppercase',
                         alignClass(meta?.align),
+                        // CRUD actions column hugs its buttons instead of
+                        // absorbing leftover table width.
+                        meta?.mobile === 'actions' && 'w-px whitespace-nowrap',
                         meta?.className,
                       )}
                     >
@@ -340,9 +341,9 @@ export function DataTable<TData extends RowData>({
                         >
                           <table.FlexRender header={header} />
                           {sorted === 'asc' ? (
-                            <ArrowUp aria-hidden="true" className="size-3.5 text-gold" />
+                            <ArrowUp aria-hidden="true" className="text-gold size-3.5" />
                           ) : sorted === 'desc' ? (
-                            <ArrowDown aria-hidden="true" className="size-3.5 text-gold" />
+                            <ArrowDown aria-hidden="true" className="text-gold size-3.5" />
                           ) : (
                             <ArrowUpDown aria-hidden="true" className="size-3.5" />
                           )}
@@ -361,8 +362,8 @@ export function DataTable<TData extends RowData>({
               <tr
                 key={row.id}
                 className={cn(
-                  'border-b border-table-line last:border-b-0',
-                  onRowClick && 'cursor-pointer hover:bg-secondary-hover',
+                  'border-table-line border-b last:border-b-0',
+                  onRowClick && 'hover:bg-secondary-hover cursor-pointer',
                 )}
                 {...rowHandlers(row.original)}
               >
@@ -373,8 +374,9 @@ export function DataTable<TData extends RowData>({
                       key={cell.id}
                       style={meta?.style?.(cell.row.original)}
                       className={cn(
-                        'px-4 py-3 text-text',
+                        'text-text px-4 py-3',
                         alignClass(meta?.align),
+                        meta?.mobile === 'actions' && 'w-px whitespace-nowrap',
                         meta?.className,
                       )}
                     >

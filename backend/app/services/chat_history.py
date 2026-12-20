@@ -30,6 +30,7 @@ async def record_message(
     text: str,
     run_id: UUID | None = None,
     subagent_summary: str | None = None,
+    conversation_id: UUID | None = None,
 ) -> ChatMessage:
     message = ChatMessage(
         agent_slug=agent_slug,
@@ -37,6 +38,7 @@ async def record_message(
         text=text,
         subagent_summary=subagent_summary,
         run_id=run_id,
+        conversation_id=conversation_id,
     )
     session.add(message)
     await session.commit()
@@ -45,25 +47,69 @@ async def record_message(
 
 
 async def recent_messages(
-    session: AsyncSession, agent_slug: str, limit: int = RECENT_LIMIT
+    session: AsyncSession,
+    agent_slug: str,
+    limit: int = RECENT_LIMIT,
+    conversation_id: UUID | None = None,
 ) -> list[ChatMessage]:
+    stmt = select(ChatMessage).where(ChatMessage.agent_slug == agent_slug)
+    if conversation_id is not None:
+        stmt = stmt.where(ChatMessage.conversation_id == conversation_id)
     rows = list(
-        (
-            await session.execute(
-                select(ChatMessage)
-                .where(ChatMessage.agent_slug == agent_slug)
-                .order_by(ChatMessage.created_at.desc())
-                .limit(limit)
-            )
-        ).scalars().all()
+        (await session.execute(stmt.order_by(ChatMessage.created_at.desc()).limit(limit)))
+        .scalars()
+        .all()
     )
     return rows[::-1]
 
 
 async def history(
-    session: AsyncSession, agent_slug: str, limit: int = 200
+    session: AsyncSession,
+    agent_slug: str,
+    limit: int = 200,
+    conversation_id: UUID | None = None,
 ) -> list[ChatMessage]:
-    return await recent_messages(session, agent_slug, limit=limit)
+    return await recent_messages(
+        session, agent_slug, limit=limit, conversation_id=conversation_id
+    )
+
+
+async def list_conversations(session: AsyncSession, agent_slug: str) -> list[dict]:
+    """Session summaries for the history panel, most recently active first."""
+    rows = list(
+        (
+            await session.execute(
+                select(ChatMessage)
+                .where(ChatMessage.agent_slug == agent_slug)
+                .order_by(ChatMessage.created_at.asc())
+            )
+        ).scalars().all()
+    )
+    rows.sort(key=lambda r: (r.created_at or datetime.min.replace(tzinfo=timezone.utc)))
+    grouped: dict[object, dict] = {}
+    order: list[object] = []
+    for row in rows:
+        key = row.conversation_id
+        if key not in grouped:
+            grouped[key] = {
+                "id": key,
+                "agent_slug": agent_slug,
+                "started_at": row.created_at,
+                "last_at": row.created_at,
+                "message_count": 0,
+                "preview": (row.text or "")[:120],
+            }
+            order.append(key)
+        group = grouped[key]
+        group["last_at"] = row.created_at
+        group["message_count"] += 1
+        if group["preview"] == "" and row.text:
+            group["preview"] = row.text[:120]
+    return sorted(
+        (grouped[key] for key in order),
+        key=lambda g: g["last_at"],
+        reverse=True,
+    )
 
 
 async def _compress_worker_threads(

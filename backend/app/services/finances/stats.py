@@ -262,7 +262,7 @@ async def collect_finance_facts(
                 "title": goal.title,
                 "domain": goal.domain,
                 "status": goal.status,
-                "target_date": str(goal.target_date),
+                "target_date": str(goal.target_date) if goal.target_date else None,
                 "target_amount_bam": (
                     float(goal.target_amount_bam) if goal.target_amount_bam is not None else None
                 ),

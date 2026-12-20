@@ -22,6 +22,19 @@ export const scheduleEventSchema = z.object({
 export type ScheduleEvent = z.infer<typeof scheduleEventSchema>
 export const scheduleEventsSchema = z.array(scheduleEventSchema)
 
+export type ScheduleEventKind = ScheduleEvent['kind']
+
+export interface ScheduleEventBody {
+  title: string
+  event_date: string
+  kind: ScheduleEventKind
+  yearly: boolean
+  remind_before_days: number
+  notes: string
+  domain: string | null
+  amount_bam: number | null
+}
+
 export const scheduleNoteSchema = z.object({
   id: z.string(),
   text: z.string(),

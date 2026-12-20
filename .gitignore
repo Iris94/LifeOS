@@ -31,3 +31,6 @@ __pycache__/
 # OpenChamber tooling output (screenshots, session data)
 .openchamber/
 .claude/
+
+# Private fixtures with real personal data (never commit)
+docs/PROCREDIT_SMS_SAMPLES.md

@@ -54,6 +54,7 @@ async def create_transaction(
     at: datetime,
     notes: str = "",
     source: str = "manual",
+    domain: str | None = None,
     **bank_details: Any,
 ) -> FinanceTransaction:
     at = as_local(at)
@@ -69,6 +70,7 @@ async def create_transaction(
         category_id=await remembered_category(session, type_, title),
         category_locked=False,
         source=source,
+        domain=domain,
         **bank_details,
     )
     session.add(row)
@@ -117,6 +119,8 @@ async def update_transaction(
         row.title = changes["title"].strip()
     if "notes" in changes:
         row.notes = changes["notes"].strip()
+    if "domain" in changes:
+        row.domain = changes["domain"]
 
     await _teach_item(session, row)
     row.updated_at = datetime.now(timezone.utc)
