@@ -278,6 +278,33 @@ describe('ChatOverlay', () => {
     expect(dot).toBeTruthy()
   })
 
+  it('shows the handed-back summary in the thinking card', () => {
+    useUiStore.setState({
+      chatPending: true,
+      chatPhase: {
+        agent: 'herald',
+        label: 'Herald summarised — Neuro is answering',
+        summary: 'Herald je upisao 8. mart u kalendar kao godišnji događaj.',
+      },
+    })
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[
+          { slug: 'neuro', name: 'Neuro' },
+          { slug: 'herald', name: 'Herald', color_key: 'violet' },
+        ]}
+      />,
+    )
+
+    // Summary shows in the thread card and mirrored in the agents panel.
+    expect(
+      screen.getAllByText('Herald je upisao 8. mart u kalendar kao godišnji događaj.'),
+    ).toHaveLength(2)
+    expect(screen.getAllByText('Herald summarised — Neuro is answering')).toHaveLength(2)
+  })
+
   it('lists past chats in history and starts a new one', async () => {
     const user = userEvent.setup()
     const onNewChat = vi.fn()

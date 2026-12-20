@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { AgentAvatar } from '@/components/agent/AgentAvatar'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
+import { AgentThinkingCard } from './AgentThinkingCard'
 import { agentColorValue, type AgentColor } from '@/components/agent/agentAppearance'
-import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { InlineError } from '@/components/feedback/InlineError'
 import { useChatActionMutation } from '@/features/dashboard/api'
 import type { ChatAction, ChatConversation } from '@/features/dashboard/schemas'
@@ -262,10 +262,13 @@ export function ChatOverlay({
     : chatPending
       ? `${activeName} is thinking`
       : (agentPendingLabel ?? `${activeName} is thinking`)
-  const phaseColor = chatPhase
-    ? (agentColorValue(agents.find((agent) => agent.slug === chatPhase.agent)?.color_key) ??
-      'var(--gold)')
-    : null
+  // The thinking card speaks for the phase agent while a turn runs and
+  // rests on the active (chat) agent when idle.
+  const phaseSlug = chatPhase?.agent ?? chatAgent
+  const phaseAgent = agents.find((agent) => agent.slug === phaseSlug) ?? activeAgent
+  const phaseName =
+    phaseAgent?.name ?? (phaseSlug === 'neuro' ? 'Neuro' : phaseSlug)
+  const phaseColorKey = phaseAgent?.color_key ?? null
 
   useEffect(() => {
     const el = scrollRef.current
@@ -437,11 +440,16 @@ export function ChatOverlay({
                 </div>
               )
             })}
-            <div
-              aria-live="polite"
-              className="text-text-muted laptop:block mt-auto hidden px-2 pt-4 text-[11px] leading-snug"
-            >
-              {chatPhase ? chatPhase.label : 'Idle'}
+            <div className="laptop:block mt-auto hidden w-full pt-4">
+              <AgentThinkingCard
+                agentName={phaseName}
+                colorKey={phaseColorKey}
+                isNeuro={phaseSlug === 'neuro'}
+                label={chatPhase ? chatPhase.label : 'Idle'}
+                summary={chatPhase?.summary}
+                active={chatPhase !== null}
+                className="w-full"
+              />
             </div>
           </aside>
 
@@ -548,16 +556,15 @@ export function ChatOverlay({
               <ChatActionCard key={action.id} action={action} />
             ))}
             {pending && (
-              <div className="rounded-chat border-edge bg-surface-card shadow-highlight flex items-center gap-2.5 self-start border px-3.5 py-2.5">
-                {chatPhase && (
-                  <span
-                    aria-hidden="true"
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: phaseColor ?? 'var(--gold)' }}
-                  />
-                )}
-                <CoreLoader variant="inline" size={36} label={pendingLabel} />
-              </div>
+              <AgentThinkingCard
+                agentName={phaseName}
+                colorKey={phaseColorKey}
+                isNeuro={phaseSlug === 'neuro'}
+                label={pendingLabel}
+                summary={chatPhase?.summary}
+                active
+                className="laptop:max-w-[75%] max-w-[88%] self-start"
+              />
             )}
           </div>
         </div>

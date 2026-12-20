@@ -162,6 +162,7 @@ export function AppShell() {
             setChatPhase({
               agent: event.agent ?? 'neuro',
               label: `${event.agent_name} summarised — Neuro is answering`,
+              summary: event.text?.trim() ? event.text : undefined,
             })
           } else if (event.type === 'progress' && event.label) {
             setChatPhase({ agent: event.agent ?? 'neuro', label: event.label })

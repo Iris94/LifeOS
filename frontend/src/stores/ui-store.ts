@@ -54,10 +54,12 @@ export interface ChatModifyContext {
 }
 
 /** Live phase of a streaming chat turn: which agent is working now and
- * what it is doing ("Contacting Summit"). Session only. */
+ * what it is doing ("Contacting Summit"). `summary` carries the handed-
+ * back delegation text once the worker finishes. Session only. */
 export interface ChatPhase {
   agent: string
   label: string
+  summary?: string
 }
 
 /** A sub-agent's question about a just-saved entry (Korak 11), if the
