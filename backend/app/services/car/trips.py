@@ -29,6 +29,7 @@ from typing import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.car_entry import CarEntry
@@ -208,7 +209,24 @@ async def ingest_ping(
         recorded_at=recorded_at,
     )
     session.add(ping)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError:
+        # A concurrent duplicate (manual play + periodic trigger firing
+        # the same sample) won the race; return the stored ping.
+        await session.rollback()
+        result = await session.execute(
+            select(CarLocationPing).where(
+                CarLocationPing.vehicle_id == vehicle.id,
+                CarLocationPing.recorded_at == recorded_at,
+                CarLocationPing.lat == payload.lat,
+                CarLocationPing.lon == payload.lon,
+            )
+        )
+        existing = result.scalars().first()
+        if existing is None:
+            raise
+        return existing, []
     await session.refresh(ping)
 
     recorded = await finalize_vehicle_trips(session, vehicle, now=recorded_at)
