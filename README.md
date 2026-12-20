@@ -167,7 +167,7 @@ DNS, deploy and day-2 operations) is documented step by step in
 
 - **`cd: frontend: No such file or directory`** — you are in `/` (the
   filesystem root), not in the project. Go to the project folder first,
-  e.g. `cd ~/Documents/repositories/LifeOS/frontend` (from `backend/`,
+  e.g. `cd /path/to/LifeOS/frontend` (from `backend/`,
   `cd ..` lands in the project root).
 - **Port 8000/5173 already in use** — a server is already running
   (check `http://localhost:8000/health`); stop the old terminal with
