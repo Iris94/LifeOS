@@ -174,6 +174,15 @@ class DomainResponse(BaseModel):
     label: str
 
 
+class ClarificationContext(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    title: str = Field(default="", max_length=300)
+    context: dict = Field(default_factory=dict)
+    # The agent that asked (the main chat addresses Neuro; Neuro delegates
+    # the clarify_answer turn back to this agent).
+    agent_slug: str = Field(default="", max_length=100)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     # Deprecated: chat context is topical (memory + domain documents),
@@ -210,15 +219,6 @@ class ClarificationOut(BaseModel):
     agent_slug: str
     question: str
     title: str
-
-
-class ClarificationContext(BaseModel):
-    question: str = Field(min_length=1, max_length=1000)
-    title: str = Field(default="", max_length=300)
-    context: dict = Field(default_factory=dict)
-    # The agent that asked (the main chat addresses Neuro; Neuro delegates
-    # the clarify_answer turn back to this agent).
-    agent_slug: str = Field(default="", max_length=100)
 
 
 class ChatSegment(BaseModel):

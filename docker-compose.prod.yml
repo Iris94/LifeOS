@@ -1,0 +1,74 @@
+# Production stack for the Hetzner VPS (see docs/ARCHITECTURE.md deploy).
+# Backend runs behind Caddy; port 8000 is never published on the host.
+# Requires backend/.env on the server (same Supabase DATABASE_URL and
+# FERNET_KEY as local dev) with, in addition:
+#   APP_ENV=production
+#   AUTH_REQUIRED=true
+#   CORS_ORIGINS=https://life.mirzairis.dev
+# Scheduler on/off is forced by the `environment` below per service, so the
+# API lifespan never starts a second scheduler loop.
+services:
+  api:
+    build: ./backend
+    image: lifeos-api:local
+    env_file:
+      - ./backend/.env
+    environment:
+      SCHEDULER_ENABLED: "false"
+    expose:
+      - "8000"
+    volumes:
+      - ./agents_specs:/agents_specs:ro
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  scheduler:
+    image: lifeos-api:local
+    build: ./backend
+    command: ["python", "-m", "app.scheduler"]
+    env_file:
+      - ./backend/.env
+    environment:
+      SCHEDULER_ENABLED: "true"
+    volumes:
+      - ./agents_specs:/agents_specs:ro
+    restart: unless-stopped
+
+  migrate:
+    image: lifeos-api:local
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - ./backend/.env
+    profiles:
+      - migrate
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
