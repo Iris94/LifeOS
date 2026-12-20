@@ -159,6 +159,10 @@ npm run format   # Prettier
 Docker alternative for the backend: `docker compose up --build`
 (see `docker-compose.yml`; daily development uses the local venv above).
 
+Production hosting (Cloudflare Pages frontend + Hetzner backend,
+DNS, deploy and day-2 operations) is documented step by step in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 ## Troubleshooting
 
 - **`cd: frontend: No such file or directory`** — you are in `/` (the
