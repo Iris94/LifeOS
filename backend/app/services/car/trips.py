@@ -208,16 +208,19 @@ async def ingest_ping(
         activity=activity,
         recorded_at=recorded_at,
     )
+    vehicle_id = vehicle.id
     session.add(ping)
     try:
         await session.commit()
     except IntegrityError:
         # A concurrent duplicate (manual play + periodic trigger firing
-        # the same sample) won the race; return the stored ping.
+        # the same sample) won the race; return the stored ping. Use the
+        # captured id: rollback expires the vehicle instance, and lazy
+        # attribute access on it fails in async context.
         await session.rollback()
         result = await session.execute(
             select(CarLocationPing).where(
-                CarLocationPing.vehicle_id == vehicle.id,
+                CarLocationPing.vehicle_id == vehicle_id,
                 CarLocationPing.recorded_at == recorded_at,
                 CarLocationPing.lat == payload.lat,
                 CarLocationPing.lon == payload.lon,
