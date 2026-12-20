@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = False
     scheduler_interval_seconds: int = 60
     sms_webhook_key: str = ""
+    # Separate key MacroDroid sends as X-API-Key to POST /api/webhooks/car-location,
+    # so the phone-automation key can be rotated without touching SMS ingestion.
+    car_webhook_key: str = ""
 
     @field_validator("auth_required", mode="before")
     @classmethod

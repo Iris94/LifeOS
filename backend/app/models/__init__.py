@@ -3,6 +3,7 @@ from app.models.car_entry import CarEntry
 from app.models.chat_message import ChatMessage
 from app.models.chat_pending_action import ChatPendingAction
 from app.models.car_vehicle import CarVehicle
+from app.models.car_trip import CarLocationPing, CarTrip
 from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
 from app.models.agent_run import AgentRun
@@ -35,6 +36,8 @@ __all__ = [
     "FoodEntry",
     "CarEntry",
     "CarVehicle",
+    "CarLocationPing",
+    "CarTrip",
     "ChatMessage",
     "ChatPendingAction",
     "Goal",

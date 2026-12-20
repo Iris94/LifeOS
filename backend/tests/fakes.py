@@ -12,6 +12,7 @@ from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.car_entry import CarEntry
 from app.models.car_vehicle import CarVehicle
+from app.models.car_trip import CarLocationPing, CarTrip
 from app.models.chat_message import ChatMessage
 from app.models.chat_pending_action import ChatPendingAction
 from app.models.domain_document import DomainDocument, DomainDocumentRevision
@@ -47,6 +48,8 @@ MODELS = (
     FinanceTransaction,
     CarVehicle,
     CarEntry,
+    CarLocationPing,
+    CarTrip,
     Goal,
     ScheduleEvent,
     ScheduleNote,

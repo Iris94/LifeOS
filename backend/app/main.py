@@ -35,6 +35,12 @@ async def _scheduler_loop(interval_seconds: int) -> None:
         try:
             async with async_session_factory() as session:
                 await run_due_jobs(session)
+                try:
+                    from app.services.car.trips import finalize_all_vehicle_trips
+
+                    await finalize_all_vehicle_trips(session)
+                except Exception:
+                    logger.exception("Car trip finalization failed")
         except Exception:
             logger.exception("Scheduler tick failed")
         await asyncio.sleep(interval_seconds)

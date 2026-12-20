@@ -717,6 +717,18 @@ class CarEntryOut(BaseModel):
     updated_at: datetime
 
 
+class CarLocationPingRequest(BaseModel):
+    """One GPS sample from the phone (MacroDroid) during a possible trip."""
+
+    vehicle_id: UUID | None = None
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0, le=10000)
+    speed_mps: float | None = Field(default=None, ge=0, le=200)
+    recorded_at: datetime
+    activity: str = Field(default="", max_length=40)
+
+
 class VinDecodeOut(BaseModel):
     vin: str
     make: str | None = None
