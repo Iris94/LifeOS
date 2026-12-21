@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { toInputDate } from '@/lib/format'
+import { openClarification } from '@/features/dashboard/clarification'
 import { useDomainsQuery } from '@/features/settings/api'
 import { useCreateGoalMutation, useSetGoalStatusMutation, useUpdateGoalMutation } from './api'
 import type { Goal } from './schemas'
@@ -24,6 +25,7 @@ function initialForm(goal?: Goal) {
     title: goal?.title ?? '',
     text: goal?.text ?? '',
     domain: goal?.domain ?? '',
+    extra_domains: goal?.extra_domains ?? [],
     target_date: goal?.target_date ?? toInputDate(new Date()),
     target_amount: goal?.target_amount_bam != null ? String(goal.target_amount_bam) : '',
   }
@@ -80,18 +82,21 @@ export function GoalModal({
             title: form.title.trim(),
             text: form.text.trim(),
             domain: form.domain || null,
+            extra_domains: form.extra_domains.filter((value) => value !== form.domain),
             target_date: form.target_date,
             target_amount_bam: form.target_amount.trim() ? amount : null,
           },
         })
       } else {
-        await createMutation.mutateAsync({
+        const created = await createMutation.mutateAsync({
           title: form.title.trim(),
           text: form.text.trim(),
           domain: form.domain || null,
+          extra_domains: form.extra_domains.filter((value) => value !== form.domain),
           target_date: form.target_date,
           target_amount_bam: form.target_amount.trim() ? amount : null,
         })
+        if (created.clarification) openClarification(created.clarification)
       }
       onClose?.()
     } catch {
@@ -128,6 +133,29 @@ export function GoalModal({
                 ))}
               </Select>
             </label>
+            <fieldset className="field-label">
+              <span>Also visible in (optional)</span>
+              <span className="flex flex-wrap gap-2">
+                {(domainsQuery.data ?? [])
+                  .filter((option) => option.key !== form.domain)
+                  .map((option) => (
+                    <label key={option.key} className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={form.extra_domains.includes(option.key)}
+                        onChange={(event) =>
+                          set({
+                            extra_domains: event.target.checked
+                              ? [...form.extra_domains, option.key]
+                              : form.extra_domains.filter((item) => item !== option.key),
+                          })
+                        }
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+              </span>
+            </fieldset>
             <label className="field-label">
               Target amount (KM, optional)
               <Input

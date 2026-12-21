@@ -212,7 +212,12 @@ async def collect_body_facts(
     body_events = list(
         (
             await session.execute(
-                select(ScheduleEvent).where(ScheduleEvent.domain == body_domain)
+                select(ScheduleEvent).where(
+                    or_(
+                        ScheduleEvent.domain == body_domain,
+                        ScheduleEvent.extra_domains.any(body_domain),
+                    )
+                )
             )
         ).scalars().all()
     )

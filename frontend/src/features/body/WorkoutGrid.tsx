@@ -2,7 +2,7 @@ import { CardButton } from '@/components/widgets/CardButton'
 import { AddCardButton } from '@/components/widgets/AddCardButton'
 import { formatDayMonth } from '@/lib/format'
 import { ENVIRONMENT_LABELS, type WorkoutTemplate } from './schemas'
-import { WORKOUT_ICONS, workoutCardStyle, workoutColorHex } from './workoutAppearance'
+import { WORKOUT_ICONS, workoutCardStyle, workoutColorValue } from './workoutAppearance'
 
 interface WorkoutGridProps {
   templates: WorkoutTemplate[]
@@ -22,7 +22,7 @@ function summary(template: WorkoutTemplate): string {
  * The workout cards, newest first (the API orders them): laid out by
  * .button-card-grid. The AddCardButton is always first, so creating a
  * workout is one tap away regardless of how many templates exist.
- * Each card is one button opening the workout modal, washed with its
+ * Each card is one button opening the workout modal, marked with its
  * colour and showing its icon at the far end of the title row.
  */
 export function WorkoutGrid({ templates, onAdd, onOpen }: WorkoutGridProps) {
@@ -31,7 +31,7 @@ export function WorkoutGrid({ templates, onAdd, onOpen }: WorkoutGridProps) {
       <AddCardButton title="Add workout" onClick={onAdd} />
       {templates.map((template) => {
         const Icon = template.icon_key ? WORKOUT_ICONS[template.icon_key] : null
-        const tint = workoutColorHex(template.color_key)
+        const tint = workoutColorValue(template.color_key)
         return (
           <CardButton
             key={template.id}

@@ -38,7 +38,7 @@ async def list_goals(session: AsyncSession) -> list[Goal]:
 async def _emit_goal_inbox(session: AsyncSession, goal: Goal) -> None:
     from app.services import inbox
 
-    domains = [goal.domain]
+    domains = [goal.domain, *(goal.extra_domains or [])]
     if goal.target_amount_bam is not None:
         domains.append("finances")
     await inbox.emit_many(
@@ -52,6 +52,7 @@ async def _emit_goal_inbox(session: AsyncSession, goal: Goal) -> None:
             "title": goal.title,
             "status": goal.status,
             "domain": goal.domain,
+            "extra_domains": list(goal.extra_domains or []),
             "target_date": str(goal.target_date) if goal.target_date else None,
             "target_amount_bam": (
                 float(goal.target_amount_bam)
@@ -86,10 +87,16 @@ async def update_goal(
 
 async def delete_goal(session: AsyncSession, goal_id: UUID) -> None:
     goal = await get_goal(session, goal_id)
-    domains = [goal.domain] + (
+    domains = [goal.domain, *(goal.extra_domains or [])] + (
         ["finances"] if goal.target_amount_bam is not None else []
     )
     source_id = str(goal.id)
+    snapshot = {
+        "title": goal.title,
+        "status": goal.status,
+        "domain": goal.domain,
+        "extra_domains": list(goal.extra_domains or []),
+    }
     await session.delete(goal)
     await session.commit()
     from app.services import inbox
@@ -100,6 +107,7 @@ async def delete_goal(session: AsyncSession, goal_id: UUID) -> None:
         origin_domain="goals",
         source_table="goals",
         source_id=source_id,
+        payload=snapshot,
     )
 
 
@@ -121,6 +129,10 @@ async def set_status(
     goal.updated_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(goal)
+    # Uniform CRUD chain: a status change is a fact for the tagged
+    # domains exactly like create/update — completing or failing a goal
+    # must reach finances/schedule/body inboxes too, not only goals.
+    await _emit_goal_inbox(session, goal)
     return goal
 
 

@@ -128,7 +128,7 @@ describe('WorkoutGrid', () => {
     )
 
     const card = screen.getByRole('button', { name: /Upper body/ })
-    expect(card.getAttribute('style')).toContain('rgba(78, 127, 184, 0.18)')
+    expect(card.getAttribute('style')).toContain('var(--tag-blue) var(--facet-mix)')
     expect(card.querySelector('svg')).not.toBeNull()
   })
 })

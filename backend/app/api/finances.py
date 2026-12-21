@@ -35,6 +35,20 @@ from app.services.finances.months import ensure_months
 router = APIRouter(prefix="/finances", tags=["finances"])
 
 
+def _queue_ondemand(background_tasks: BackgroundTasks, row: FinanceTransaction) -> None:
+    """Domains a transaction is tagged for analyse it now (background),
+    on every write path — create, update, status, repeat and delete."""
+    targets = {row.domain, *(row.extra_domains or [])}
+    targets.discard(None)
+    targets.discard("finances")
+    if not targets:
+        return
+    from app.services.jobs import run_ondemand_background
+
+    for domain in sorted(targets):
+        background_tasks.add_task(run_ondemand_background, domain)
+
+
 @asynccontextmanager
 async def _http_errors() -> AsyncIterator[None]:
     try:
@@ -143,20 +157,16 @@ async def create_transaction(
             domain=payload.domain,
             extra_domains=list(payload.extra_domains),
         )
-    # Tagged for other domains: those agents analyse it now (background),
-    # instead of waiting for their weekly slot. Untagged = plain record.
-    targets = list(dict.fromkeys(d for d in [payload.domain, *payload.extra_domains] if d))
-    if targets:
-        from app.services.jobs import run_ondemand_background
-
-        for domain in targets[:2]:
-            background_tasks.add_task(run_ondemand_background, domain)
+    _queue_ondemand(background_tasks, row)
     return await _out(session, row)
 
 
 @router.patch("/transactions/{transaction_id}", response_model=TransactionOut)
 async def update_transaction(
-    transaction_id: UUID, payload: TransactionPatch, session: AsyncSession = Depends(get_db)
+    transaction_id: UUID,
+    payload: TransactionPatch,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> dict:
     changes = {
         key: value
@@ -165,36 +175,47 @@ async def update_transaction(
     }
     async with _http_errors():
         row = await transactions.update_transaction(session, transaction_id, changes)
+    _queue_ondemand(background_tasks, row)
     return await _out(session, row)
 
 
 @router.delete("/transactions/{transaction_id}", status_code=204)
 async def delete_transaction(
-    transaction_id: UUID, session: AsyncSession = Depends(get_db)
+    transaction_id: UUID,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> None:
     async with _http_errors():
+        row = await transactions.get_transaction(session, transaction_id)
         await transactions.delete_transaction(session, transaction_id)
+    _queue_ondemand(background_tasks, row)
 
 
 @router.post("/transactions/{transaction_id}/status", response_model=TransactionOut)
 async def set_status(
     transaction_id: UUID,
     payload: TransactionStatusRequest,
+    background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_db),
 ) -> dict:
     async with _http_errors():
         row = await transactions.set_status(
             session, transaction_id, payload.status, at=payload.at
         )
+    _queue_ondemand(background_tasks, row)
     return await _out(session, row)
 
 
 @router.post("/transactions/{transaction_id}/repeat", response_model=TransactionOut)
 async def repeat_monthly(
-    transaction_id: UUID, payload: MonthlyKindRequest, session: AsyncSession = Depends(get_db)
+    transaction_id: UUID,
+    payload: MonthlyKindRequest,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> dict:
     async with _http_errors():
         row = await transactions.repeat_monthly(session, transaction_id, payload.kind)
+    _queue_ondemand(background_tasks, row)
     return await _out(session, row)
 
 

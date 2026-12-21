@@ -115,7 +115,7 @@ describe('WorkoutEditor', () => {
 
     await user.type(screen.getByLabelText('Name'), 'Upper body')
     await user.click(await screen.findByRole('button', { name: /Pushups/ }))
-    await user.click(screen.getByRole('button', { name: 'Blue' }))
+    await user.click(screen.getByRole('button', { name: 'Steel' }))
     await user.click(screen.getByRole('button', { name: 'Flame' }))
     await user.click(screen.getByRole('button', { name: 'Add workout' }))
 

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import app.api.chat as chat_module
+from app.models.agent_inbox import AgentInbox
 from app.models.agent_proposal import AgentProposal
 from app.models.finance_transaction import FinanceTransaction
 from app.models.goal import Goal
@@ -16,6 +17,8 @@ from app.services.goals.goals import (
     monthly_needed,
     refresh_goal_estimates,
 )
+from app.services.goals.reviews import run_goal_review
+from app.services.proposals import accept_proposal
 
 GOAL = {
     "title": "Buy a laptop",
@@ -54,6 +57,87 @@ def test_create_list_and_status_flow(client, fake_session):
 
     listed = client.get("/api/goals")
     assert [g["title"] for g in listed.json()] == ["Buy a laptop"]
+
+
+def test_status_change_and_extras_emit_inbox(client, fake_session):
+    created = client.post(
+        "/api/goals",
+        json={
+            "title": "Organise the party",
+            "text": "",
+            "domain": "body",
+            "extra_domains": ["schedule"],
+            "target_date": "2027-01-10",
+            "target_amount_bam": None,
+        },
+    )
+    assert created.status_code == 201
+    goal = created.json()
+    assert goal["extra_domains"] == ["schedule"]
+
+    completed = client.patch(
+        f"/api/goals/{goal['id']}/status", json={"status": "completed"}
+    )
+    assert completed.status_code == 200
+
+    # The status change reaches every tagged domain's inbox with the new
+    # status — completing a goal is a fact for them, not only for goals.
+    facts = {
+        row.domain: row
+        for row in fake_session.store[AgentInbox]
+        if row.source_id == goal["id"] and row.kind == "goal"
+    }
+    assert set(facts) == {"body", "schedule"}
+    assert facts["body"].payload["status"] == "completed"
+    assert facts["body"].payload["extra_domains"] == ["schedule"]
+    assert facts["schedule"].payload["status"] == "completed"
+
+
+def test_daily_overdue_goal_proposal_and_accept(fake_session):
+    goal = Goal(
+        id=uuid4(),
+        title="Buy a laptop",
+        text="",
+        domain=None,
+        target_date=date(2026, 12, 1),
+        target_amount_bam=None,
+        finance_note="",
+        status="active",
+        created_at=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 11, 1, tzinfo=timezone.utc),
+    )
+    fake_session.add(goal)
+
+    result = asyncio.run(
+        run_goal_review(
+            fake_session,
+            cadence="daily",
+            period_start=date(2026, 12, 21),
+            period_end=date(2026, 12, 21),
+        )
+    )
+    assert result["outcome"] == "done"
+    assert result["proposals_created"] == 1
+    proposal = fake_session.store[AgentProposal][0]
+    assert proposal.kind == "goal_extend"
+    assert proposal.payload["new_target_date"] == "2026-12-31"
+
+    # Re-running the daily job does not duplicate the pending proposal.
+    again = asyncio.run(
+        run_goal_review(
+            fake_session,
+            cadence="daily",
+            period_start=date(2026, 12, 21),
+            period_end=date(2026, 12, 21),
+        )
+    )
+    assert again["outcome"] == "no_data"
+    assert len(fake_session.store[AgentProposal]) == 1
+
+    applied = asyncio.run(accept_proposal(fake_session, proposal.id))
+    assert applied.status == "applied"
+    assert goal.status == "extended"
+    assert goal.target_date == date(2026, 12, 31)
 
 
 def test_monthly_needed_and_refresh(client, fake_session):

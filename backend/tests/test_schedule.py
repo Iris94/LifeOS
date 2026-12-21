@@ -4,6 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import app.api.chat as chat_module
+from app.models.agent_inbox import AgentInbox
 from app.models.schedule_event import ScheduleEvent
 from app.models.schedule_note import ScheduleNote
 from app.services.schedule.reviews import collect_schedule_facts, run_schedule_daily
@@ -28,6 +29,64 @@ def test_create_event_is_idempotent_on_title_and_date(client, fake_session):
     assert again.status_code == 201
     assert again.json()["id"] == first.json()["id"]
     assert len(fake_session.store[ScheduleEvent]) == 1
+
+
+def test_event_extras_emit_and_delete_tombstones(client, fake_session):
+    created = client.post(
+        "/api/schedule/events",
+        json={**EVENT, "domain": "goals", "extra_domains": ["body"]},
+    )
+    assert created.status_code == 201
+    event = created.json()
+    assert event["extra_domains"] == ["body"]
+
+    facts = {
+        row.domain: row
+        for row in fake_session.store[AgentInbox]
+        if row.source_id == event["id"] and row.kind == "event"
+    }
+    # EVENT is a birthday, so finances gets the fact too (occasion rule).
+    assert set(facts) == {"goals", "body", "finances"}
+    assert facts["body"].payload["extra_domains"] == ["body"]
+
+    deleted = client.delete(f"/api/schedule/events/{event['id']}")
+    assert deleted.status_code == 204
+    notices = [
+        row
+        for row in fake_session.store[AgentInbox]
+        if row.source_id == event["id"] and row.kind == "deleted"
+    ]
+    assert {row.domain for row in notices} == {"goals", "body"}
+    assert notices[0].payload["title"] == "Mum's birthday"
+
+
+def test_manual_event_with_amount_creates_finance_expense_now(client, fake_session):
+    from app.models.finance_transaction import FinanceTransaction
+    from app.services.finances.dates import local_today
+
+    today = local_today()
+    created = client.post(
+        "/api/schedule/events",
+        json={
+            **EVENT,
+            "kind": "event",
+            "yearly": False,
+            "event_date": today.isoformat(),
+            "domain": "goals",
+            "amount_bam": "200.00",
+        },
+    )
+    assert created.status_code == 201
+    event_id = created.json()["id"]
+    marker = f"[schedule:{event_id}:{today.isoformat()}]"
+    rows = [
+        row
+        for row in fake_session.store[FinanceTransaction]
+        if marker in (row.notes or "")
+    ]
+    assert len(rows) == 1
+    assert rows[0].status == "expected"
+    assert rows[0].domain == "goals"
 
 
 def test_notes_complete_and_delete(client, fake_session):

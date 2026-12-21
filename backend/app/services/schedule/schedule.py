@@ -38,7 +38,7 @@ async def list_events(session: AsyncSession) -> list[ScheduleEvent]:
 async def _emit_event_inbox(session: AsyncSession, event: ScheduleEvent) -> None:
     from app.services import inbox
 
-    domains = [event.domain]
+    domains = [event.domain, *(event.extra_domains or [])]
     if event.amount_bam is not None or event.kind in ("birthday", "deadline"):
         # Financially relevant occasions reach finances even without an
         # amount yet (e.g. "girlfriend's birthday 15 August"): Ledger
@@ -57,6 +57,7 @@ async def _emit_event_inbox(session: AsyncSession, event: ScheduleEvent) -> None
             "kind": event.kind,
             "yearly": event.yearly,
             "domain": event.domain,
+            "extra_domains": list(event.extra_domains or []),
             "amount_bam": float(event.amount_bam) if event.amount_bam is not None else None,
         },
     )
@@ -80,6 +81,7 @@ async def create_event(session: AsyncSession, payload: ScheduleEventCreate) -> S
     await session.commit()
     await session.refresh(event)
     await _emit_event_inbox(session, event)
+    await _reconcile_schedule_expense(session)
     return event
 
 
@@ -93,13 +95,24 @@ async def update_event(
     await session.commit()
     await session.refresh(event)
     await _emit_event_inbox(session, event)
+    await _reconcile_schedule_expense(session)
     return event
 
 
 async def delete_event(session: AsyncSession, event_id: UUID) -> None:
     event = await get_event(session, event_id)
-    domains = [event.domain] + (["finances"] if event.amount_bam is not None else [])
+    domains = [event.domain, *(event.extra_domains or [])] + (
+        ["finances"] if event.amount_bam is not None else []
+    )
     source_id = str(event.id)
+    snapshot = {
+        "title": event.title,
+        "event_date": str(event.event_date),
+        "kind": event.kind,
+        "domain": event.domain,
+        "extra_domains": list(event.extra_domains or []),
+        "amount_bam": float(event.amount_bam) if event.amount_bam is not None else None,
+    }
     await session.delete(event)
     await session.commit()
     from app.services import inbox
@@ -110,7 +123,21 @@ async def delete_event(session: AsyncSession, event_id: UUID) -> None:
         origin_domain="schedule",
         source_table="schedule_events",
         source_id=source_id,
+        payload=snapshot,
     )
+    # Orphan sweep inside the reconcile removes the expected finance
+    # counterpart of the deleted event right away (completed rows stay).
+    await _reconcile_schedule_expense(session)
+
+
+async def _reconcile_schedule_expense(session: AsyncSession) -> None:
+    """Create/sync/remove the expected finance expense for amount-carrying
+    events now (form and chat paths alike); the finance daily job remains
+    the idempotent backstop. Marker-based, so re-runs are no-ops."""
+    from app.services.finances.dates import local_today
+    from app.services.finances.links import create_due_schedule_expenses
+
+    await create_due_schedule_expenses(session, local_today())
 
 
 async def get_note(session: AsyncSession, note_id: UUID) -> ScheduleNote:

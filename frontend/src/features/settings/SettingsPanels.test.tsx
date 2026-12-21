@@ -376,7 +376,7 @@ describe('AgentForm', () => {
       expect(form.getByLabelText('Instructions')).toHaveValue('# Body Coach\nTrain hard.'),
     )
 
-    await user.click(form.getByRole('button', { name: 'Blue' }))
+    await user.click(form.getByRole('button', { name: 'Steel' }))
     await user.click(dialog.getByRole('button', { name: 'Add agent' }))
 
     await waitFor(() => {

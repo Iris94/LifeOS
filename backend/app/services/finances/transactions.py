@@ -178,6 +178,12 @@ async def update_transaction(
             origin_domain="finances",
             source_table="transactions",
             source_id=str(row.id),
+            payload={
+                "title": row.title,
+                "type": row.type,
+                "amount_bam": float(row.amount_bam),
+                "status": row.status,
+            },
         )
     return row
 
@@ -203,6 +209,14 @@ async def delete_transaction(session: AsyncSession, transaction_id: UUID) -> Non
     month = month_of(row.occurred_at)
     domains = [row.domain, *(row.extra_domains or [])]
     source_id = str(row.id)
+    snapshot = {
+        "title": row.title,
+        "type": row.type,
+        "amount_bam": float(row.amount_bam),
+        "status": row.status,
+        "domain": row.domain,
+        "extra_domains": list(row.extra_domains or []),
+    }
     await session.delete(row)
     await _finish(session, month)
     from app.services import inbox
@@ -213,6 +227,7 @@ async def delete_transaction(session: AsyncSession, transaction_id: UUID) -> Non
         origin_domain="finances",
         source_table="transactions",
         source_id=source_id,
+        payload=snapshot,
     )
 
 

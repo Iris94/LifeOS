@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Integer, Numeric, String, Text, func
+from sqlalchemy import ARRAY, Boolean, CheckConstraint, Date, DateTime, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +36,12 @@ class ScheduleEvent(Base):
     remind_before_days: Mapped[int] = mapped_column(Integer, default=7, server_default="7", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
     domain: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Additional visibility domains (multi-pick, like finance transactions):
+    # the event also reaches these domains' assemblers, inbox and
+    # on-demand analysis. ``domain`` stays the primary tag.
+    extra_domains: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), default=list, server_default="{}", nullable=False
+    )
     amount_bam: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -288,3 +288,25 @@ Agreed direction after reviewing every gap:
     (`_CONTEXT_PRIORITY_KEYS`: live facts/inbox → recent messages →
     memory notes → documents) with the hierarchy also stated in the
     Neuro playbook.
+11. **Multi-domain completion + uniform CRUD chaining** *(implemented
+    2026-12-21)*: `extra_domains` on schedule events and goals
+    (migration 0029; primary `domain` owns, extras are visibility —
+    same contract as finance transactions), goal domain check gains
+    `schedule`; emits and on-demand triggers fan out per tag, the body
+    assembler reads extra-tagged events, and both forms offer the
+    primary select + "Also visible in" checkboxes. Goal status changes
+    (complete/fail/extend/reopen) emit inbox facts like create/update
+    did; manual PATCH/DELETE/status endpoints for goals, schedule and
+    finances queue on-demand analysis for the tagged domains (30-min
+    in-process throttle unchanged, no two-domain cap). Schedule form
+    create/update/delete reconciles the expected finance expense
+    immediately (marker-idempotent; daily job stays the backstop).
+    Inbox tombstones carry the last-known snapshot (title/status/…).
+    The goals daily job deterministically proposes `goal_extend` for
+    overdue open goals (migration 0030; apply goes through
+    `set_status`, stale goals conflict) — the pending goals-domain
+    producer from phase 5. Goal/event creation clarifications open
+    chat in the frontend (phase 7 frontend), and finished goals render
+    in a separate Finished section instead of the active grid.
+    Residual: schedule monthly review sees a snapshot window rather
+    than every in-month event (phase 6 note).

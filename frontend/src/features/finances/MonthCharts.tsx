@@ -1,5 +1,8 @@
 import { Chart } from '@/components/charts/Chart'
 import { SliceList } from '@/components/charts/SliceList'
+import { paintGroups } from '@/components/charts/groups'
+import { agentColorValue } from '@/components/agent/agentAppearance'
+import { useAgentsQuery } from '@/features/settings/api'
 import type { Slice } from '@/components/charts/types'
 import {
   expenseGroups,
@@ -33,10 +36,13 @@ function Breakdown({
   centerLabel,
   centerValue,
   emptyText,
-  groups,
-  slices = groups?.flatMap((group) => group.slices) ?? [],
+  groups: rawGroups,
+  slices: ownSlices,
   note,
 }: BreakdownProps) {
+  const ranked = rawGroups ? paintGroups(rawGroups) : undefined
+  const groups = ranked?.groups
+  const slices = ranked?.donut ?? ownSlices ?? []
   if (slices.length === 0) return <p className="text-text-muted text-sm">{emptyText}</p>
   const total = slices.reduce((value, slice) => value + slice.value, 0)
   return (
@@ -83,10 +89,14 @@ function availableText({ facts }: FinanceOverview): string {
 /** The current month as charts; every view reads the same overview. */
 export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: FinanceOverview }) {
   const { facts } = overview
+  const agents = useAgentsQuery().data
+  // A domain list wears its agent's colour (Kinetix, Apex, …) when set.
+  const domainHue = (domain: string) =>
+    agentColorValue(agents?.find((agent) => agent.domain === domain)?.color_key)
   if (tab === 'income') {
     return (
       <Breakdown
-        groups={incomeGroups(overview)}
+        groups={incomeGroups(overview, domainHue)}
         label="Income this month"
         centerLabel="Received"
         centerValue={money(facts.received)}
@@ -118,7 +128,7 @@ export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: Financ
   if (tab === 'expenses') {
     return (
       <Breakdown
-        groups={expenseGroups(overview)}
+        groups={expenseGroups(overview, domainHue)}
         label="Expenses this month"
         centerLabel="Spent"
         centerValue={money(facts.spent)}

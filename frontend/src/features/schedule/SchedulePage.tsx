@@ -215,6 +215,14 @@ export function SchedulePage() {
                         {DOMAIN_LABELS[event.domain] ?? event.domain}
                       </span>
                     )}
+                    {event.extra_domains.map((extra) => (
+                      <span
+                        key={extra}
+                        className="cut-sm bg-secondary text-text-muted px-1.5 py-px font-mono text-[10px] uppercase"
+                      >
+                        {DOMAIN_LABELS[extra] ?? extra}
+                      </span>
+                    ))}
                     {event.amount_bam != null && (
                       <span className="text-gold-text font-semibold tabular-nums">
                         {event.amount_bam.toLocaleString()} KM

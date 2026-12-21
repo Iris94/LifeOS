@@ -37,6 +37,7 @@ export const proposalSchema = z.object({
     'finance_question',
     'playbook_amendment',
     'goal_create',
+    'goal_extend',
     'schedule_event_create',
   ]),
   title: z.string(),

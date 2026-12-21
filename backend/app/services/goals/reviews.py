@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
+from app.models.agent_proposal import AgentProposal
 from app.models.goal import Goal
 from app.services import documents
 from app.services.agent_engine import AgentEngine, find_domain_agent
@@ -97,6 +98,69 @@ async def collect_goal_facts(
     }
 
 
+async def _produce_overdue_extend_proposals(
+    session: AsyncSession, period_end: date, agent: Agent | None
+) -> int:
+    """Deterministic producer (daily ops, no LLM): every open goal past
+    its deadline becomes a ``goal_extend`` proposal in Briefing — accept
+    applies the extension through the goals service. Deduped against
+    pending/rejected proposals for the same goal."""
+    overdue = list(
+        (
+            await session.execute(
+                select(Goal).where(
+                    Goal.status.in_(OPEN_STATUSES),
+                    Goal.target_date.is_not(None),
+                    Goal.target_date < period_end,
+                )
+            )
+        ).scalars().all()
+    )
+    if not overdue:
+        return 0
+    pending = (
+        await session.execute(
+            select(AgentProposal).where(
+                AgentProposal.domain == "goals",
+                AgentProposal.kind == "goal_extend",
+                AgentProposal.status.in_(["pending", "rejected"]),
+            )
+        )
+    ).scalars().all()
+    pending_ids = {(p.payload or {}).get("goal_id") for p in pending}
+    created = 0
+    for goal in overdue:
+        if str(goal.id) in pending_ids:
+            continue
+        new_target = goal.target_date + timedelta(days=30)
+        if new_target <= period_end:
+            new_target = period_end + timedelta(days=30)
+        session.add(
+            AgentProposal(
+                domain="goals",
+                agent_id=agent.id if agent else None,
+                kind="goal_extend",
+                title=f"Extend deadline: {goal.title}"[:300],
+                rationale=(
+                    f"Goal '{goal.title}' passed its deadline on "
+                    f"{goal.target_date} and is still open. Accept to move "
+                    f"it to {new_target}."
+                ),
+                payload={
+                    "goal_id": str(goal.id),
+                    "title": goal.title,
+                    "old_target_date": str(goal.target_date),
+                    "new_target_date": str(new_target),
+                },
+                status="pending",
+            )
+        )
+        created += 1
+    if created:
+        await session.commit()
+    return created
+
+
 async def _run_review(
     session: AsyncSession,
     *,
@@ -107,14 +171,26 @@ async def _run_review(
     opinion: bool,
 ) -> dict:
     facts = await collect_goal_facts(session, period_start, period_end)
-    if cadence == "daily" and not facts["decided_in_period"]:
-        # Daily goals check is a gate, not a daily synthesis: only days
-        # a goal was decided (completed/failed) produce a review.
-        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
+    agent = None
+    if cadence == "daily":
+        # Daily goals check is deterministic ops first: overdue goals
+        # become extend proposals without any LLM call; only days a goal
+        # was decided (completed/failed) additionally produce a review.
+        agent = await find_goals_agent(session)
+        produced = await _produce_overdue_extend_proposals(session, period_end, agent)
+        if not facts["decided_in_period"]:
+            if produced:
+                return {
+                    "outcome": "done",
+                    "proposals_created": produced,
+                    "period": [str(period_start), str(period_end)],
+                }
+            return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
     if facts["open_count"] == 0 and not facts["decided_in_period"]:
         return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
 
-    agent = await find_goals_agent(session)
+    if agent is None:
+        agent = await find_goals_agent(session)
     if agent is None:
         return {"outcome": "no_agent"}
 

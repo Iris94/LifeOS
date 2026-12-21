@@ -17,7 +17,7 @@ const PADDING = {
 } as const
 
 /*
- * Surface layers (Graphite & Gold): separation comes from the gradient, the
+ * Surface layers (Obsidian & Bronze): separation comes from the gradient, the
  * inset --highlight line — never from coloured borders. A drop shadow means
  * "you can click this", so only CardButton and AddCardButton have one, plus
  * `pop`, which really floats above the page.

@@ -24,7 +24,7 @@ export function SettingsLink({ onClick, className }: SettingsLinkProps) {
       className={cn(
         'flex size-11 shrink-0 items-center justify-center transition-colors duration-150',
         pathname === SETTINGS_NAV_ITEM.to
-          ? 'cut-sm bg-gold text-on-gold shadow-highlight'
+          ? 'cut-sm bg-selected text-on-selected shadow-highlight'
           : 'rounded-chip text-text-muted hover:bg-secondary-hover hover:text-text',
         className,
       )}

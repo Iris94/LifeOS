@@ -92,7 +92,7 @@ class TestConnectionResponse(BaseModel):
     error: str | None = None
 
 
-# Assignable agent card colours (keys into the theme's --chart-* tokens;
+# Assignable agent card colours (keys into the theme's --tag-* tokens;
 # gold is deliberately absent — it belongs to Neuro).
 AgentColor = Literal["orange", "teal", "amber", "violet", "rose", "blue"]
 
@@ -770,13 +770,14 @@ class VinDecodeOut(BaseModel):
 # --- Goals domain ---
 
 GoalStatus = Literal["active", "extended", "completed", "failed"]
-GoalDomain = Literal["body", "goals", "finances", "car"]
+GoalDomain = Literal["body", "goals", "finances", "car", "schedule"]
 
 
 class GoalCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     text: str = Field(default="", max_length=4000)
     domain: GoalDomain | None = None
+    extra_domains: list[GoalDomain] = Field(default_factory=list)
     target_date: date | None = None
     target_amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
@@ -799,6 +800,7 @@ class GoalUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     text: str | None = Field(default=None, max_length=4000)
     domain: GoalDomain | None = None
+    extra_domains: list[GoalDomain] | None = None
     target_date: date | None = None
     target_amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
@@ -829,6 +831,7 @@ class GoalOut(BaseModel):
     title: str
     text: str
     domain: str | None
+    extra_domains: list[str] = Field(default_factory=list)
     target_date: date | None
     target_amount_bam: Decimal | None
     monthly_saving_bam: Decimal | None
@@ -856,6 +859,7 @@ class ScheduleEventCreate(BaseModel):
     remind_before_days: int = Field(default=7, ge=0, le=365)
     notes: str = Field(default="", max_length=2000)
     domain: ScheduleDomain | None = None
+    extra_domains: list[ScheduleDomain] = Field(default_factory=list)
     amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
     @field_validator("title", mode="before")
@@ -881,6 +885,7 @@ class ScheduleEventUpdate(BaseModel):
     remind_before_days: int | None = Field(default=None, ge=0, le=365)
     notes: str | None = Field(default=None, max_length=2000)
     domain: ScheduleDomain | None = None
+    extra_domains: list[ScheduleDomain] | None = None
     amount_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
     @field_validator("title", mode="before")
@@ -909,6 +914,7 @@ class ScheduleEventOut(BaseModel):
     remind_before_days: int
     notes: str
     domain: str | None
+    extra_domains: list[str] = Field(default_factory=list)
     amount_bam: Decimal | None
     clarification: ClarificationOut | None = None
     created_at: datetime

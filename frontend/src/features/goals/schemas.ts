@@ -13,6 +13,11 @@ export const goalSchema = z.object({
   title: z.string(),
   text: z.string(),
   domain: z.string().nullable(),
+  extra_domains: z.array(z.string()).default([]),
+  clarification: z
+    .object({ agent_slug: z.string(), question: z.string(), title: z.string() })
+    .nullable()
+    .default(null),
   target_date: z.string().nullable(),
   target_amount_bam: moneySchema,
   monthly_saving_bam: moneySchema,
@@ -30,6 +35,7 @@ export interface GoalBody {
   title: string
   text: string
   domain: string | null
+  extra_domains: string[]
   target_date: string
   target_amount_bam: number | null
 }

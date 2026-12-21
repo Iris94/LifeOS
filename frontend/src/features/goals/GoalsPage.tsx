@@ -40,12 +40,12 @@ function GoalCard({ goal, onExtend }: { goal: Goal; onExtend: (goal: Goal) => vo
   const overdue = isOpen(goal) && goal.target_date !== null && goal.target_date < today
   const dotColor =
     goal.status === 'completed'
-      ? 'var(--chart-2)'
+      ? 'var(--flow-income)'
       : goal.status === 'failed'
         ? 'var(--gold-text)'
         : goal.status === 'extended'
           ? 'var(--gold)'
-          : 'var(--chart-6)'
+          : 'var(--data-2)'
 
   return (
     <Card
@@ -75,7 +75,7 @@ function GoalCard({ goal, onExtend }: { goal: Goal; onExtend: (goal: Goal) => vo
         </span>
       }
       lines={[
-        `${goal.target_date ? formatDayMonth(goal.target_date) : 'No deadline'}${goal.domain ? ` • ${goal.domain}` : ''}`,
+        `${goal.target_date ? formatDayMonth(goal.target_date) : 'No deadline'}${goal.domain ? ` • ${goal.domain}` : ''}${goal.extra_domains.length > 0 ? ` • also ${goal.extra_domains.join(', ')}` : ''}`,
       ]}
     >
       {goal.text && <p className="text-text-muted line-clamp-3 text-sm">{goal.text}</p>}
@@ -166,15 +166,15 @@ export function GoalsPage() {
   }
 
   const goals = goalsQuery.data ?? []
+  const openGoals = goals.filter(isOpen)
+  const finishedGoals = goals.filter((goal) => !isOpen(goal))
+  const gridClassName = 'laptop:grid-cols-2 desktop:grid-cols-3 grid grid-cols-1 gap-4'
 
   return (
     <PageContainer grid>
       <PageSection title="Goals" className="col-span-12">
         {goalsQuery.isPending ? (
-          <div
-            className="laptop:grid-cols-2 desktop:grid-cols-3 grid grid-cols-1 gap-4"
-            aria-busy="true"
-          >
+          <div className={gridClassName} aria-busy="true">
             <Skeleton className="bg-secondary h-44 w-full" />
             <Skeleton className="bg-secondary h-44 w-full" />
             <Skeleton className="bg-secondary h-44 w-full" />
@@ -185,14 +185,28 @@ export function GoalsPage() {
           <p className="text-text-muted text-sm">
             No goals yet. Tell Neuro in chat what you are aiming for.
           </p>
+        ) : openGoals.length === 0 ? (
+          <p className="text-text-muted text-sm">
+            No active goals — finished ones are kept below.
+          </p>
         ) : (
-          <div className="laptop:grid-cols-2 desktop:grid-cols-3 grid grid-cols-1 gap-4">
-            {goals.map((goal) => (
+          <div className={gridClassName}>
+            {openGoals.map((goal) => (
               <GoalCard key={goal.id} goal={goal} onExtend={openExtend} />
             ))}
           </div>
         )}
       </PageSection>
+
+      {finishedGoals.length > 0 && (
+        <PageSection title="Finished" className="col-span-12">
+          <div className={gridClassName}>
+            {finishedGoals.map((goal) => (
+              <GoalCard key={goal.id} goal={goal} onExtend={openExtend} />
+            ))}
+          </div>
+        </PageSection>
+      )}
 
       <DomainFinanceSummary domain="goals" />
 

@@ -1,9 +1,10 @@
-/* Buttons (Graphite & Gold): component classes built with @apply.
+/* Buttons (Obsidian & Bronze): component classes built with @apply.
    Solid state tokens only (no translucent gold, no brightness filters,
-   no opacity tricks). Primary is solid gold with the chamfered cut-sm
-   corners; secondary is solid --btn-2, the opposite of the theme
-   (charcoal by day, platinum at night); chip/icon are quiet surfaces
-   with the inset highlight line. Living in the components layer means
+   no opacity tricks). Roles are defined in docs/DESIGN_PATTERNS.md:
+   primary (the one main action) is solid gold with the chamfered cut-sm
+   corners; secondary (other actions) is solid --btn-2, the anchor that is
+   the opposite of the theme (graphite by day, platinum at night); selected
+   is a chosen tab; chip/icon/ghost are quiet surfaces. Living in the components layer means
    utility classes on the element (via the className prop) override these.
    Focus uses the global :focus-visible outline from the base layer. */
 @layer components {
@@ -42,6 +43,15 @@
     }
     @variant disabled {
       @apply bg-btn-2-off text-on-btn-2-off;
+    }
+  }
+
+  /* A selected choice (tab), not an action: the --selected state colours
+     (gold at night, the anchor with gold text by day). */
+  .btn-selected {
+    @apply cut-sm bg-selected text-on-selected font-semibold;
+    @variant hover {
+      @apply bg-selected-hover;
     }
   }
 

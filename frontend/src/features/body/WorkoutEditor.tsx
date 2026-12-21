@@ -295,7 +295,7 @@ export function WorkoutEditor({
                   >
                     <X aria-hidden="true" className="size-3.5" />
                   </button>
-                  {WORKOUT_COLOR_OPTIONS.map(({ key, label, hex }) => {
+                  {WORKOUT_COLOR_OPTIONS.map(({ key, label, value }) => {
                     const pressed = colorKey === key
                     return (
                       <button
@@ -305,7 +305,7 @@ export function WorkoutEditor({
                         aria-pressed={pressed}
                         title={label}
                         onClick={() => setColorKey(pressed ? null : key)}
-                        style={{ backgroundColor: hex }}
+                        style={{ backgroundColor: value }}
                         className={cn(
                           'size-7 rounded-full transition-transform hover:scale-105',
                           pressed && 'outline-gold outline-2 outline-offset-2',
@@ -334,7 +334,7 @@ export function WorkoutEditor({
                     className={cn(
                       'rounded-thumb flex size-8 items-center justify-center transition-colors',
                       iconKey === null
-                        ? 'bg-gold text-on-gold'
+                        ? 'bg-selected text-on-selected'
                         : 'bg-secondary text-text-muted hover:bg-secondary-hover',
                     )}
                   >
@@ -353,7 +353,7 @@ export function WorkoutEditor({
                         className={cn(
                           'rounded-thumb flex size-8 items-center justify-center transition-colors',
                           pressed
-                            ? 'bg-gold text-on-gold'
+                            ? 'bg-selected text-on-selected'
                             : 'bg-secondary text-text-muted hover:bg-secondary-hover',
                         )}
                       >

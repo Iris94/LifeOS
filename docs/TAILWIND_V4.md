@@ -64,7 +64,12 @@ always override component classes, which is what makes the
 Direct phase tokens: `--color-text`, `--color-text-muted`,
 `--color-placeholder`, `--color-secondary-hover`, `--color-edge`,
 `--color-underline`, `--color-overlay`, `--color-glass-bg-strong`,
-`--color-btn-2{,-hover,-off}`, `--color-on-btn-2{,-off}`.
+`--color-btn-2{,-hover,-off}`, `--color-on-btn-2{,-off}`,
+`--color-selected{,-hover}`, `--color-on-selected`, `--color-on-table-head`,
+`--color-tag-*` (identity palette).
+Palette-only tokens (used through `var()`, no utility): the gold ramp
+`--gold-900…100`, data series `--data-1…6`/`--data-other` and identity tags
+`--tag-*` — see `docs/DESIGN_SPEC.md`.
 Design radii: `--radius-panel` (14px), `--radius-nav` (12px),
 `--radius-chat` (10px), `--radius-thumb` (8px), `--radius-chip` (6px),
 `--radius-micro` (2px).

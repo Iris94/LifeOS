@@ -11,7 +11,9 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import type { WorkoutColor, WorkoutIcon } from './schemas'
+import { edgeBackground, facetCardStyle, flatTint } from '@/components/widgets/facet'
+import { paletteOptions } from '@/components/widgets/palette'
+import { workoutColorSchema, type WorkoutColor, type WorkoutIcon } from './schemas'
 
 /**
  * The one place workout colours and icons become pixels: the editor
@@ -19,22 +21,14 @@ import type { WorkoutColor, WorkoutIcon } from './schemas'
  * so a key always looks the same everywhere it appears.
  */
 
-export const WORKOUT_COLOR_HEX: Record<WorkoutColor, string> = {
-  gold: '#b8914a',
-  red: '#c25b4e',
-  orange: '#d17b3f',
-  yellow: '#c2a63b',
-  green: '#5e9c67',
-  teal: '#3f8f8a',
-  blue: '#4e7fb8',
-  violet: '#7763b8',
-  rose: '#c06a8a',
-  slate: '#7a828e',
-}
+/** The workout picker: every palette colour. The stored key `gold`
+ * predates the palette and shows as Brass (gold belongs to state and
+ * action, never to an identity). */
+export const WORKOUT_COLOR_OPTIONS = paletteOptions(workoutColorSchema.options, { gold: 'amber' })
 
-export const WORKOUT_COLOR_OPTIONS: { key: WorkoutColor; label: string; hex: string }[] = (
-  Object.entries(WORKOUT_COLOR_HEX) as [WorkoutColor, string][]
-).map(([key, hex]) => ({ key, label: key[0].toUpperCase() + key.slice(1), hex }))
+const WORKOUT_COLOR_VALUES = Object.fromEntries(
+  WORKOUT_COLOR_OPTIONS.map((option) => [option.key, option.value]),
+) as Record<WorkoutColor, string>
 
 export const WORKOUT_ICONS: Record<WorkoutIcon, LucideIcon> = {
   dumbbell: Dumbbell,
@@ -60,43 +54,25 @@ export const WORKOUT_ICON_OPTIONS: { key: WorkoutIcon; label: string; icon: Luci
   { key: 'mountain', label: 'Mountain', icon: Mountain },
 ]
 
-export function hexToRgba(hex: string, alpha: number): string {
-  const red = Number.parseInt(hex.slice(1, 3), 16)
-  const green = Number.parseInt(hex.slice(3, 5), 16)
-  const blue = Number.parseInt(hex.slice(5, 7), 16)
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+export function workoutColorValue(key: WorkoutColor | null | undefined): string | null {
+  return key ? WORKOUT_COLOR_VALUES[key] : null
 }
 
-export function workoutColorHex(key: WorkoutColor | null | undefined): string | null {
-  return key ? WORKOUT_COLOR_HEX[key] : null
-}
-
-/**
- * Template card wash: the workout colour laid over the standard card
- * gradient (subtle — the card surface stays recognisable in both themes).
- */
+/** Template card: the darker facet of the card wears the workout colour. */
 export function workoutCardStyle(key: WorkoutColor | null | undefined): CSSProperties | undefined {
-  const hex = workoutColorHex(key)
-  if (!hex) return undefined
-  return {
-    backgroundImage: `linear-gradient(155deg, ${hexToRgba(hex, 0.18)}, ${hexToRgba(hex, 0.05)}), var(--surface-card)`,
-  }
+  return facetCardStyle(workoutColorValue(key))
 }
 
-/** History cell wash for the Workout column (e.g. blue at ~15% → 4%). */
+/** History cell for the Workout column: a hard left edge in the colour. */
 export function workoutCellStyle(key: WorkoutColor | null | undefined): CSSProperties | undefined {
-  const hex = workoutColorHex(key)
-  if (!hex) return undefined
-  return {
-    backgroundImage: `linear-gradient(90deg, ${hexToRgba(hex, 0.15)}, ${hexToRgba(hex, 0.04)})`,
-  }
+  const value = workoutColorValue(key)
+  return value ? { backgroundImage: edgeBackground(value) } : undefined
 }
 
 /**
- * The numeric-column wash: a light pass of the theme's primary (gold),
+ * The numeric-column tint: one flat pass of the theme's primary (gold),
  * so day and night each tint with their own --gold.
  */
 export const NUMERIC_CELL_STYLE: CSSProperties = {
-  backgroundImage:
-    'linear-gradient(90deg, color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--gold) 6%, transparent))',
+  backgroundImage: flatTint('var(--gold)', 12),
 }

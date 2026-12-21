@@ -276,7 +276,7 @@ describe('ChatOverlay', () => {
     expect(screen.getByText('Waiting for Kinetix…')).toBeInTheDocument()
     expect(screen.queryByText('Neuro is thinking')).not.toBeInTheDocument()
     const dot = [...container.querySelectorAll('span[style]')].find(
-      (el) => el.getAttribute('style') === 'background-color: var(--chart-2);',
+      (el) => el.getAttribute('style') === 'background-color: var(--tag-teal);',
     )
     expect(dot).toBeTruthy()
   })

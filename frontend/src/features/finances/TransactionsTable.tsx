@@ -4,6 +4,7 @@ import { createDataTableColumnHelper, DataTable } from '@/components/data/DataTa
 import { Dot } from '@/components/charts/SliceList'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
+import { flatTint } from '@/components/widgets/facet'
 import { NUMERIC_CELL_STYLE } from '@/features/body/workoutAppearance'
 import { formatDayMonth } from '@/lib/format'
 import { KIND_LABEL, money, TYPE_COLOR, TYPE_LABEL } from './display'
@@ -21,13 +22,9 @@ interface TransactionsTableProps {
   onDelete: (id: string) => void
 }
 
-/** The type's colour as a wash, halved while the row is only expected. */
+/** The type's colour as one flat tint, halved while the row is only expected. */
 function typeWash(row: Transaction) {
-  const strength = row.status === 'completed' ? 24 : 12
-  const color = TYPE_COLOR[row.type]
-  return {
-    backgroundImage: `linear-gradient(90deg, color-mix(in srgb, ${color} ${strength}%, transparent), color-mix(in srgb, ${color} ${strength / 3}%, transparent))`,
-  }
+  return { backgroundImage: flatTint(TYPE_COLOR[row.type], row.status === 'completed' ? 18 : 9) }
 }
 
 const SOURCE_LABELS: Record<Transaction['source'], string> = {

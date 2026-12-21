@@ -18,6 +18,7 @@ from app.services.schedule.schedule import (
     create_note,
     delete_event,
     delete_note,
+    get_event,
     list_events,
     list_notes,
     set_note_done,
@@ -35,6 +36,29 @@ def _raise_service_error(exc: Exception) -> None:
     )
 
 
+def _queue_ondemand(background_tasks: BackgroundTasks, event: object) -> None:
+    """Other domains an event touches analyse it now (background), on
+    every write path — create, update and delete alike. Amount-carrying
+    and occasion events always reach finances."""
+    targets = {
+        getattr(event, "domain", None),
+        *(getattr(event, "extra_domains", None) or []),
+    }
+    if getattr(event, "amount_bam", None) is not None or getattr(event, "kind", None) in (
+        "birthday",
+        "deadline",
+    ):
+        targets.add("finances")
+    targets.discard(None)
+    targets.discard("schedule")
+    if not targets:
+        return
+    from app.services.jobs import run_ondemand_background
+
+    for domain in sorted(targets):
+        background_tasks.add_task(run_ondemand_background, domain)
+
+
 @router.get("/events", response_model=list[ScheduleEventOut])
 async def get_events(session: AsyncSession = Depends(get_db)) -> list:
     return await list_events(session)
@@ -47,17 +71,7 @@ async def post_event(
     session: AsyncSession = Depends(get_db),
 ) -> object:
     event = await create_event(session, payload)
-    # Occasions/deadlines and tagged events trigger the affected
-    # domain's on-demand analysis now (e.g. finances for a birthday).
-    targets = {payload.domain} if payload.domain else set()
-    if payload.amount_bam is not None or payload.kind in ("birthday", "deadline"):
-        targets.add("finances")
-    targets.discard("schedule")
-    if targets:
-        from app.services.jobs import run_ondemand_background
-
-        for domain in sorted(targets)[:2]:
-            background_tasks.add_task(run_ondemand_background, domain)
+    _queue_ondemand(background_tasks, event)
     from app.services.agent_engine import find_domain_agent
     from app.services.clarifications import maybe_clarification
 
@@ -75,23 +89,31 @@ async def post_event(
 
 @router.patch("/events/{event_id}", response_model=ScheduleEventOut)
 async def patch_event(
-    event_id: UUID, payload: ScheduleEventUpdate, session: AsyncSession = Depends(get_db)
+    event_id: UUID,
+    payload: ScheduleEventUpdate,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> object:
     try:
-        return await update_event(session, event_id, payload)
+        event = await update_event(session, event_id, payload)
     except ScheduleNotFoundError as exc:
         _raise_service_error(exc)
         raise  # pragma: no cover
+    _queue_ondemand(background_tasks, event)
+    return event
 
 
 @router.delete("/events/{event_id}", status_code=204)
 async def remove_event(
-    event_id: UUID, session: AsyncSession = Depends(get_db)
+    event_id: UUID, background_tasks: BackgroundTasks, session: AsyncSession = Depends(get_db)
 ) -> Response:
     try:
+        event = await get_event(session, event_id)
         await delete_event(session, event_id)
     except ScheduleNotFoundError as exc:
         _raise_service_error(exc)
+        raise  # pragma: no cover
+    _queue_ondemand(background_tasks, event)
     return Response(status_code=204)
 
 

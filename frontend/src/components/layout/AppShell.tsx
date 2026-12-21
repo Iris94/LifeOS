@@ -295,6 +295,7 @@ export function AppShell() {
           slug: agent.slug,
           name: agent.name,
           color_key: agent.color_key ?? null,
+          domain: 'domain' in agent ? (agent.domain ?? null) : null,
         }))}
       />
 

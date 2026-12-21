@@ -31,10 +31,11 @@ export function NavItem({
       aria-current={isActive ? 'page' : undefined}
       className={cn(
         'relative flex min-h-11 items-center gap-3 px-3 text-sm transition-colors duration-150',
-        // Solid gold active state (never a translucent wash); inactive hover
+        // Solid active state (gold at night, graphite with gold text by day;
+        // never a translucent wash); inactive hover
         // is the anchor rule: text darkens + solid gold underline.
         isActive
-          ? 'cut-sm bg-gold text-on-gold shadow-highlight font-semibold'
+          ? 'cut-sm bg-selected text-on-selected shadow-highlight font-semibold'
           : 'rounded-chip text-text-muted hover:text-text hover:decoration-underline hover:underline hover:decoration-2 hover:underline-offset-[5px]',
       )}
     >
@@ -45,14 +46,14 @@ export function NavItem({
               aria-label={`${badge} unseen events`}
               className={cn(
                 'ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold',
-                isActive ? 'bg-on-gold text-gold' : 'bg-gold text-on-gold',
+                isActive ? 'bg-on-selected text-selected' : 'bg-gold text-on-gold',
               )}
             >
               {badge > 99 ? '99+' : badge}
             </span>
           ) : (
             isActive && (
-              <TriangleMark direction="left" size={8} className="text-on-gold ml-auto shrink-0" />
+              <TriangleMark direction="left" size={8} className="text-on-selected ml-auto shrink-0" />
             )
           )}
     </NavLink>

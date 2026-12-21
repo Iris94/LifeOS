@@ -39,6 +39,19 @@
   }
 }
 
+/* AgentActivity: a short bar sweeps along the strip's foot while it works. */
+.activity-sweep {
+  animation: activity-sweep 1.6s ease-in-out infinite;
+}
+@keyframes activity-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 /* CoreLoader: a signal runs around the hexagon, nodes light as it passes. */
 .core-loader-signal {
   stroke-dasharray: 34 110;
@@ -66,6 +79,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .activity-sweep,
   .core-loader-signal,
   .core-loader-node {
     animation: none;

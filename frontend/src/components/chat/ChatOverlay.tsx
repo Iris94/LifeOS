@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { AgentAvatar } from '@/components/agent/AgentAvatar'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
-import { AgentThinkingCard } from './AgentThinkingCard'
+import { DomainAvatar } from '@/components/agent/DomainAvatar'
+import { identityText } from '@/components/widgets/facet'
+import { AgentActivity } from './AgentActivity'
 import { agentColorValue, type AgentColor } from '@/components/agent/agentAppearance'
 import { InlineError } from '@/components/feedback/InlineError'
 import { useChatActionMutation } from '@/features/dashboard/api'
@@ -15,6 +17,7 @@ export interface ChatAgentOption {
   slug: string
   name: string
   color_key?: AgentColor | null
+  domain?: string | null
 }
 
 export interface ChatHistoryOption {
@@ -263,7 +266,7 @@ export function ChatOverlay({
   const phaseAgent = agents.find((agent) => agent.slug === phaseSlug) ?? activeAgent
   const phaseName =
     phaseAgent?.name ?? (phaseSlug === 'neuro' ? 'Neuro' : phaseSlug)
-  const phaseColorKey = phaseAgent?.color_key ?? null
+  const phaseColor = agentColorValue(phaseAgent?.color_key)
   // The thread card speaks for the chat agent (Neuro) only: while a
   // worker runs it says Neuro is waiting, then answering — what the
   // worker itself does and says lives in the panel card, never
@@ -356,10 +359,13 @@ export function ChatOverlay({
           </Button>
         </div>
 
-        <div className="laptop:grid-cols-[16rem_minmax(0,1fr)_16rem] laptop:gap-5 desktop:grid-cols-[18rem_minmax(0,1fr)_18rem] laptop:grid flex min-h-0 flex-1 flex-col gap-3">
+        {/* The chat column is the widest but capped, so lines stay readable on
+            big screens; the two side columns share what is left equally,
+            which keeps the chat (and the composer under it) centred. */}
+        <div className="laptop:grid-cols-[minmax(14rem,1fr)_minmax(0,56rem)_minmax(14rem,1fr)] laptop:gap-6 desktop:grid-cols-[minmax(16rem,1fr)_minmax(0,64rem)_minmax(16rem,1fr)] laptop:grid flex min-h-0 flex-1 flex-col gap-3">
           <aside
             aria-label="Chat history"
-            className="laptop:order-1 laptop:flex hidden flex-col gap-1 pt-5"
+            className="laptop:order-1 laptop:flex laptop:w-full laptop:max-w-80 hidden min-h-0 flex-col gap-1 pt-5"
           >
             <Button
               type="button"
@@ -405,7 +411,7 @@ export function ChatOverlay({
 
           <aside
             aria-label="Agents"
-            className="laptop:order-3 laptop:flex-col laptop:items-center laptop:gap-1 laptop:overflow-x-visible laptop:pt-5 order-first flex min-w-0 shrink-0 gap-1 overflow-x-auto pt-3"
+            className="laptop:order-3 laptop:flex-col laptop:items-center laptop:gap-1 laptop:overflow-x-visible laptop:pt-5 laptop:w-full laptop:max-w-80 laptop:justify-self-end laptop:min-h-0 laptop:pb-2 order-first flex min-w-0 shrink-0 gap-1 overflow-x-auto pt-3"
           >
             {/* Neuro's avatar heads the panel on desktop (the shell avatar
                 column hides while the chat is open; this is the same
@@ -435,38 +441,32 @@ export function ChatOverlay({
                   className={cn(
                     'rounded-chat laptop:w-full laptop:flex-row laptop:justify-start laptop:gap-2.5 laptop:px-3 flex shrink-0 flex-col items-center gap-1 px-2 py-2 transition-colors',
                     isNeuro && 'laptop:hidden',
-                    working ? 'bg-secondary-hover text-text' : 'text-text-muted',
+                    'text-text',
+                    working && 'bg-secondary-hover',
                   )}
                 >
-                  <span
-                    className="rounded-full p-0.5"
-                    style={
-                      color
-                        ? { backgroundColor: `color-mix(in srgb, ${color} 28%, transparent)` }
-                        : undefined
-                    }
-                  >
-                    <AgentAvatar size={44} state="idle" />
-                  </span>
-                  <span
-                    className="size-2 rounded-full"
-                    style={{ backgroundColor: color ?? 'var(--gold)' }}
-                  />
-                  <span className="laptop:max-w-none max-w-20 truncate text-[11px] font-medium">
+                  {isNeuro ? (
+                    <AgentAvatar size={40} state="idle" />
+                  ) : (
+                    <DomainAvatar domain={agent.domain} color={color} />
+                  )}
+                  <span className="laptop:max-w-none max-w-20 truncate text-xs font-medium">
                     {agent.name}
                   </span>
                 </div>
               )
             })}
+            {/* The working agent's strip sits at the foot of the panel,
+                away from the list, so the list never jumps. */}
             {chatPhase && (
-              <div className="laptop:block mt-3 hidden w-full">
-                <AgentThinkingCard
+              <div className="laptop:block mt-auto hidden w-full pt-4">
+                <AgentActivity
                   agentName={phaseName}
-                  colorKey={phaseColorKey}
+                  color={phaseColor}
+                  domain={phaseAgent?.domain}
                   isNeuro={phaseSlug === 'neuro'}
                   label={chatPhase.label}
                   summary={chatPhase.summary}
-                  active
                   className="w-full"
                 />
               </div>
@@ -475,7 +475,7 @@ export function ChatOverlay({
 
           <div
             ref={scrollRef}
-            className="order-2 flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col gap-4 overflow-y-auto px-3 py-5 pr-4"
+            className="order-2 flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col gap-6 overflow-y-auto px-3 py-5 pr-4"
             aria-live="polite"
           >
             {clarifying && (
@@ -535,11 +535,19 @@ export function ChatOverlay({
                   key={message.id}
                   id={`chat-message-${message.id}`}
                   className={cn(
-                    'rounded-chat laptop:max-w-[75%] max-w-[88%] px-4 py-3 text-sm leading-snug whitespace-pre-line',
+                    'laptop:max-w-[75%] max-w-[88%] px-4 py-3 text-sm leading-relaxed whitespace-pre-line',
                     message.role === 'agent'
-                      ? 'border-edge bg-surface-card text-text shadow-highlight self-start border'
-                      : 'bg-gold text-on-gold self-end font-medium',
+                      ? 'bg-bubble text-text rounded-r-chat self-start border-l-[3px]'
+                      : 'bg-bubble-user text-on-bubble-user rounded-chat self-end',
                   )}
+                  style={
+                    message.role === 'agent'
+                      ? {
+                          borderLeftColor:
+                            speakerSlug === 'neuro' ? 'var(--gold)' : (speakerColor ?? 'var(--btn-2)'),
+                        }
+                      : undefined
+                  }
                 >
                   {message.role === 'agent' && (
                     <span
@@ -551,7 +559,7 @@ export function ChatOverlay({
                         speakerSlug === 'neuro'
                           ? undefined
                           : speakerColor
-                            ? { color: speakerColor }
+                            ? { color: identityText(speakerColor) }
                             : undefined
                       }
                     >
@@ -566,13 +574,13 @@ export function ChatOverlay({
               <ChatActionCard key={action.id} action={action} />
             ))}
             {pending && (
-              <AgentThinkingCard
+              <AgentActivity
                 agentName={activeName}
-                colorKey={activeAgent?.color_key ?? null}
+                color={activeColor}
+                domain={activeAgent?.domain}
                 isNeuro={chatAgent === 'neuro'}
                 label={pendingLabel}
-                active
-                className="laptop:max-w-[75%] max-w-[88%] self-start"
+                className="laptop:max-w-[75%] w-full self-start"
               />
             )}
           </div>

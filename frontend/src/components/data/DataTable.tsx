@@ -29,7 +29,7 @@ export interface DataTableColumnMeta {
   align?: 'left' | 'right' | 'center'
   className?: string
   /**
-   * Per-row cell wash (e.g. a workout's colour gradient, the primary tint
+   * Per-row cell style (e.g. a workout's colour edge, the primary tint
    * of a numeric column). Applied to the <td> on desktop and to the
    * title/value block of the mobile card.
    */
@@ -322,7 +322,7 @@ export function DataTable<TData extends RowData>({
                         sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'
                       }
                       className={cn(
-                        'font-heading border-table-line text-text-muted border-b px-4 py-3 text-xs font-semibold tracking-[0.14em] uppercase',
+                        'font-heading border-table-line text-on-table-head border-b px-4 py-3 text-xs font-semibold tracking-[0.14em] uppercase',
                         alignClass(meta?.align),
                         // CRUD actions column hugs its buttons instead of
                         // absorbing leftover table width.

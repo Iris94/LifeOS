@@ -32,7 +32,7 @@ export function Tabs<T extends string>({
           aria-selected={value === option.value}
           size="chip"
           className="max-laptop:px-2"
-          variant={value === option.value ? 'primary' : 'ghost'}
+          variant={value === option.value ? 'selected' : 'ghost'}
           onClick={() => onChange(option.value)}
         >
           {option.label}

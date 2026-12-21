@@ -126,7 +126,7 @@ describe('HistoryPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'Summary' })).toBeInTheDocument()
     // The workout cell carries its colour wash.
     expect(screen.getByText('Workout 1').closest('td')?.getAttribute('style')).toContain(
-      'rgba(78, 127, 184, 0.15)',
+      'var(--tag-blue) 0 3px',
     )
   })
 

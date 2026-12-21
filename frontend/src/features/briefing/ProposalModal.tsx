@@ -98,6 +98,16 @@ export function ProposalModal({
               {String(proposal.payload.amendment ?? '')}
             </p>
           </div>
+        ) : proposal.kind === 'goal_extend' ? (
+          <div className="rounded-chat border-edge text-text border p-3">
+            <p className="text-sm">
+              Accepting extends this goal's deadline through the goals service.
+            </p>
+            <p className="mt-2 text-base">
+              {String(proposal.payload.old_target_date ?? '—')} →{' '}
+              {String(proposal.payload.new_target_date ?? '—')}
+            </p>
+          </div>
         ) : proposal.kind === 'goal_create' || proposal.kind === 'schedule_event_create' ? (
           <div className="rounded-chat border-edge text-text border p-3">
             <p className="text-sm">

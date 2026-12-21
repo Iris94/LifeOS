@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
+import { openClarification } from '@/features/dashboard/clarification'
 import { DOMAIN_LABELS } from '@/features/finances/display'
 import { useCreateEventMutation, useDeleteEventMutation, useUpdateEventMutation } from './api'
 import type { ScheduleEvent, ScheduleEventKind } from './schemas'
@@ -28,6 +29,7 @@ function initialForm(event: ScheduleEvent | undefined, initialDate: string) {
     remind_before_days: event ? String(event.remind_before_days) : '7',
     notes: event?.notes ?? '',
     domain: event?.domain ?? '',
+    extra_domains: event?.extra_domains ?? [],
     amount_bam: event?.amount_bam != null ? String(event.amount_bam) : '',
   }
 }
@@ -72,13 +74,15 @@ export function ScheduleEventModal({
       remind_before_days: remind,
       notes: form.notes.trim(),
       domain: form.domain || null,
+      extra_domains: form.extra_domains.filter((value) => value !== form.domain),
       amount_bam: amount,
     }
     try {
       if (event) {
         await update.mutateAsync({ id: event.id, body })
       } else {
-        await create.mutateAsync(body)
+        const created = await create.mutateAsync(body)
+        if (created.clarification) openClarification(created.clarification)
       }
       onClose()
     } catch {
@@ -197,6 +201,29 @@ export function ScheduleEventModal({
               ))}
             </Select>
           </label>
+          <fieldset className="field-label">
+            <span>Also visible in (optional)</span>
+            <span className="flex flex-wrap gap-2">
+              {Object.entries(DOMAIN_LABELS)
+                .filter(([value]) => value !== form.domain)
+                .map(([value, label]) => (
+                  <label key={value} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={form.extra_domains.includes(value)}
+                      onChange={(toEvent) =>
+                        set({
+                          extra_domains: toEvent.target.checked
+                            ? [...form.extra_domains, value]
+                            : form.extra_domains.filter((item) => item !== value),
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+            </span>
+          </fieldset>
           <label className="field-label">
             Amount (KM, optional)
             <Input

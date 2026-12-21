@@ -22,51 +22,58 @@ export const TYPE_COLOR: Record<TransactionType, string> = {
   savings: 'var(--flow-savings)',
 }
 
-/** Colour belongs to the category, not to its rank, and the order is the
- * validated slot order. A category without a colour stays grey; its name
- * and amount are in the list. */
-const EXPENSE_COLORS: Record<string, string> = {
-  'Home & Bills': 'var(--chart-1)',
-  Groceries: 'var(--chart-2)',
-  'Food & Drinks': 'var(--chart-3)',
-  Fuel: 'var(--chart-4)',
+/** Slices are painted per group where they are drawn (`paintGroups`), so
+ * the donut and its lists agree; this is only the colour before that. */
+const UNRANKED = 'var(--data-other)'
+
+/** One hue per list (DESIGN_SPEC 5.1). Domain lists take their agent's
+ * colour when it has one (see `domainHue`), else these. */
+const GROUP_HUES = {
+  categories: 'var(--gold)',
+  subscriptions: 'var(--tag-blue)',
+  recurring: 'var(--tag-violet)',
+  monthlyIncome: 'var(--flow-income)',
+  otherIncome: 'var(--gold)',
 }
-const INCOME_COLORS: Record<string, string> = {
-  Salary: 'var(--flow-income)',
-  'Side hustle': 'var(--chart-3)',
-  Loan: 'var(--chart-4)',
+const DOMAIN_HUES: Record<string, string> = {
+  body: 'var(--tag-amber)',
+  car: 'var(--tag-orange)',
+  goals: 'var(--tag-rose)',
+  schedule: 'var(--tag-teal)',
 }
-const OTHER_COLOR = 'var(--chart-other)'
+
+/** The hue of a domain's list: its agent's colour, if the agent has one. */
+export type DomainHue = (domain: string) => string | null
 
 /** One list next to a chart. */
 export interface SliceGroup {
   title: string
+  hue: string
   slices: Slice[]
   emptyText: string
 }
 
-function categorySlices(totals: CategoryTotal[], colors: Record<string, string>): Slice[] {
-  const order = Object.keys(colors)
-  const rank = (name: string) => (name in colors ? order.indexOf(name) : order.length)
+/** Biggest first. */
+function categorySlices(totals: CategoryTotal[]): Slice[] {
   return totals
     .map(({ category, amount }) => ({
       key: category,
       label: category,
       value: amount,
-      color: colors[category] ?? OTHER_COLOR,
+      color: UNRANKED,
       tag: category === UNSORTED ? 'not sorted yet' : undefined,
     }))
-    .sort((a, b) => rank(a.label) - rank(b.label))
+    .sort((a, b) => b.value - a.value)
 }
 
 /** What is already paid first, then the biggest. */
-function rowSlices(rows: Transaction[], color: (row: Transaction) => string): Slice[] {
+function rowSlices(rows: Transaction[]): Slice[] {
   return rows
     .map((row) => ({
       key: row.id,
       label: row.title,
       value: row.amount,
-      color: color(row),
+      color: UNRANKED,
       expected: row.status === 'expected',
       tag: row.status === 'expected' ? 'expected' : undefined,
     }))
@@ -80,16 +87,13 @@ export const DOMAIN_LABELS: Record<string, string> = {
   schedule: 'Schedule',
 }
 
-const DOMAIN_COLORS: Record<string, string> = {
-  body: 'var(--chart-3)',
-  goals: 'var(--chart-4)',
-  car: 'var(--chart-1)',
-  schedule: 'var(--chart-6)',
-}
-
 /** Rows tagged with an origin domain, grouped per domain. They are kept
  * out of the category/monthly groups so every amount counts once. */
-function domainGroups(overview: FinanceOverview, type: TransactionType): SliceGroup[] {
+function domainGroups(
+  overview: FinanceOverview,
+  type: TransactionType,
+  domainHue: DomainHue,
+): SliceGroup[] {
   const byDomain = new Map<string, Transaction[]>()
   for (const row of overview.domain_rows ?? []) {
     // Primary domain owns the chart group; extra-only rows (visible in
@@ -103,12 +107,13 @@ function domainGroups(overview: FinanceOverview, type: TransactionType): SliceGr
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([domain, rows]) => ({
       title: DOMAIN_LABELS[domain] ?? domain,
-      slices: rowSlices(rows, () => DOMAIN_COLORS[domain] ?? OTHER_COLOR),
+      hue: domainHue(domain) ?? DOMAIN_HUES[domain] ?? 'var(--data-2)',
+      slices: rowSlices(rows),
       emptyText: 'Nothing here yet.',
     }))
 }
 
-export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
+export function incomeGroups(overview: FinanceOverview, domainHue: DomainHue): SliceGroup[] {
   const monthly = overview.monthly.filter(
     (row) =>
       row.type === 'income' &&
@@ -119,21 +124,23 @@ export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
   return [
     {
       title: 'Monthly income',
-      slices: rowSlices(monthly, (row) => INCOME_COLORS[row.category] ?? OTHER_COLOR),
+      hue: GROUP_HUES.monthlyIncome,
+      slices: rowSlices(monthly),
       emptyText: 'No income repeats yet.',
     },
     {
       title: 'Other income',
-      slices: categorySlices(overview.income, INCOME_COLORS),
+      hue: GROUP_HUES.otherIncome,
+      slices: categorySlices(overview.income),
       emptyText: 'Nothing else this month.',
     },
-    ...domainGroups(overview, 'income'),
+    ...domainGroups(overview, 'income', domainHue),
   ]
 }
 
 /** Every expense of the month exactly once: one-off ones by category, the
  * monthly ones by name. A linked domain becomes one more group here. */
-export function expenseGroups(overview: FinanceOverview): SliceGroup[] {
+export function expenseGroups(overview: FinanceOverview, domainHue: DomainHue): SliceGroup[] {
   const monthly = monthlyExpenses(overview).filter(
     (row) => !row.domain && !(row.extra_domains?.length ?? 0),
   )
@@ -141,20 +148,23 @@ export function expenseGroups(overview: FinanceOverview): SliceGroup[] {
   return [
     {
       title: 'Categories',
-      slices: categorySlices(overview.expenses, EXPENSE_COLORS),
+      hue: GROUP_HUES.categories,
+      slices: categorySlices(overview.expenses),
       emptyText: 'Nothing spent yet this month.',
     },
     {
       title: 'Subscriptions',
-      slices: rowSlices(ofKind('subscription'), () => 'var(--chart-5)'),
+      hue: GROUP_HUES.subscriptions,
+      slices: rowSlices(ofKind('subscription')),
       emptyText: 'No subscriptions this month.',
     },
     {
       title: 'Recurring',
-      slices: rowSlices(ofKind('recurring'), () => 'var(--chart-6)'),
+      hue: GROUP_HUES.recurring,
+      slices: rowSlices(ofKind('recurring')),
       emptyText: 'Nothing recurring this month.',
     },
-    ...domainGroups(overview, 'expense'),
+    ...domainGroups(overview, 'expense', domainHue),
   ]
 }
 
@@ -194,7 +204,7 @@ export function overviewSlices({ facts }: FinanceOverview): Slice[] {
 }
 
 export function savingsSlices(overview: FinanceOverview): Slice[] {
-  const colors = ['var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
+  const colors = ['var(--data-1)', 'var(--data-3)', 'var(--data-5)']
   return [
     {
       key: 'extra',

@@ -20,7 +20,7 @@
 @property --accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: #b8914a;
+  initial-value: #b38a3e;
 }
 @property --accent-fg {
   syntax: '<color>';
@@ -65,17 +65,17 @@
 @property --gold-text {
   syntax: '<color>';
   inherits: true;
-  initial-value: #c9a14a;
+  initial-value: #d2ad66;
 }
 @property --gold {
   syntax: '<color>';
   inherits: true;
-  initial-value: #b8914a;
+  initial-value: #b38a3e;
 }
 @property --gold-hover {
   syntax: '<color>';
   inherits: true;
-  initial-value: #c9a35c;
+  initial-value: #d2ad66;
 }
 @property --on-gold {
   syntax: '<color>';
@@ -95,12 +95,12 @@
 @property --underline {
   syntax: '<color>';
   inherits: true;
-  initial-value: #c9a14a;
+  initial-value: #d2ad66;
 }
 @property --focus {
   syntax: '<color>';
   inherits: true;
-  initial-value: #c9a14a;
+  initial-value: #d2ad66;
 }
 @property --track {
   syntax: '<color>';
@@ -263,6 +263,25 @@
   --color-secondary-hover: var(--secondary-hover);
   --color-edge: var(--edge);
   --color-table-head: var(--table-head);
+  --color-on-table-head: var(--on-table-head);
+  --color-selected-hover: var(--selected-hover);
+  --color-tag-amber: var(--tag-amber);
+  --color-tag-orange: var(--tag-orange);
+  --color-tag-red: var(--tag-red);
+  --color-tag-rose: var(--tag-rose);
+  --color-tag-violet: var(--tag-violet);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-teal: var(--tag-teal);
+  --color-tag-green: var(--tag-green);
+  --color-tag-yellow: var(--tag-yellow);
+  --color-tag-slate: var(--tag-slate);
+  --color-selected: var(--selected);
+  --color-bubble: var(--bubble);
+  --color-bubble-user: var(--bubble-user);
+  --color-on-bubble-user: var(--on-bubble-user);
+  --color-on-tag: var(--on-tag);
+  --color-facet-base: var(--facet-base);
+  --color-on-selected: var(--on-selected);
   --color-table-line: var(--table-line);
   --color-underline: var(--underline);
   --color-overlay: var(--overlay);
@@ -330,7 +349,7 @@
 }
 
 /*
- * Night palette (dark) — "Graphite & Gold". Also the :root fallback before
+ * Night palette (dark) — "Obsidian & Bronze" (docs/DESIGN_SPEC.md). Also the :root fallback before
  * JS sets data-phase, so first paint at night never flashes the light theme.
  * Legacy aliases (--accent, --glass-*, --shadow-*) keep older components and
  * the (untouched) AgentAvatar strokes working on the new palette.
@@ -340,33 +359,48 @@
   color-scheme: dark;
 
   --bg:
-    radial-gradient(900px 520px at 88% -8%, rgba(201, 161, 74, 0.16), transparent 65%),
-    radial-gradient(800px 600px at 0% 110%, rgba(70, 76, 88, 0.22), transparent 60%),
-    linear-gradient(165deg, #0b0c0e 0%, #131518 55%, #0e0f11 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(34, 36, 40, 0.7), rgba(15, 16, 18, 0.6));
-  --surface-side: linear-gradient(180deg, rgba(32, 34, 38, 0.7), rgba(17, 18, 20, 0.6));
-  --surface-card: linear-gradient(155deg, rgba(44, 46, 51, 0.92), rgba(26, 27, 30, 0.94));
-  --surface-pop: linear-gradient(160deg, #26282d, #18191c);
-  /* Add buttons (AddCardButton): the card gradient spilling into a light
-     gold, so the button reads as an action before it is read. */
-  --surface-add: linear-gradient(
-    155deg,
-    rgba(184, 145, 74, 0.22),
-    rgba(44, 46, 51, 0.92) 48%,
-    rgba(26, 27, 30, 0.94)
+    radial-gradient(640px 400px at 96% -6%, rgba(201, 161, 74, 0.1), transparent 65%),
+    radial-gradient(800px 600px at 0% 110%, rgba(60, 64, 72, 0.2), transparent 60%),
+    linear-gradient(165deg, #0c0d0f 0%, #141518 55%, #0e0f11 100%);
+  /* Facets: hard-stop gradients, 2-4 % lightness apart (DESIGN_SPEC 4.2). */
+  --surface-wrap: linear-gradient(
+    135deg,
+    rgba(30, 31, 35, 0.72) 0 58%,
+    rgba(24, 25, 28, 0.66) 58% 100%
   );
-  --surface-add-hover: linear-gradient(
-    155deg,
-    rgba(184, 145, 74, 0.34),
-    rgba(58, 60, 66, 0.94) 48%,
-    rgba(36, 37, 41, 0.96)
+  /* Sidebar: tall and narrow, so a hard facet reads as a seam; a soft fade. */
+  --surface-side: linear-gradient(180deg, rgba(30, 31, 35, 0.72), rgba(24, 25, 28, 0.66));
+  --surface-card: linear-gradient(
+    135deg,
+    rgba(34, 35, 39, 0.94) 0 60%,
+    rgba(29, 30, 34, 0.95) 60% 100%
   );
+  --surface-pop: linear-gradient(160deg, #222327, #1a1b1e);
+  /* Add buttons (AddCardButton): two hard gold facets in the top-left
+     third over the card surface, so the button reads as an action. */
+  --surface-add:
+    linear-gradient(
+      135deg,
+      rgba(179, 138, 62, 0.3) 0 22%,
+      rgba(179, 138, 62, 0.14) 22% 34%,
+      transparent 34%
+    ),
+    linear-gradient(135deg, rgba(34, 35, 39, 0.94) 0 60%, rgba(29, 30, 34, 0.95) 60% 100%);
+  --surface-add-hover:
+    linear-gradient(
+      135deg,
+      rgba(179, 138, 62, 0.42) 0 22%,
+      rgba(179, 138, 62, 0.22) 22% 34%,
+      transparent 34%
+    ),
+    linear-gradient(135deg, rgba(40, 41, 45, 0.95) 0 60%, rgba(34, 35, 39, 0.96) 60% 100%);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --edge: rgba(255, 255, 255, 0.06);
   --rule: rgba(255, 255, 255, 0.1);
   /* Tables: at night the same as a card, by day firmer (see day). */
   --surface-table: var(--surface-card);
   --table-head: transparent;
+  --on-table-head: var(--text-muted);
   --table-line: var(--edge);
   --shadow-card: 0 14px 34px rgba(0, 0, 0, 0.38);
   --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.45);
@@ -374,14 +408,25 @@
   --placeholder: #4c4f57;
   --overlay: rgba(0, 0, 0, 0.55);
 
-  --text: #eceae5;
-  --text-muted: #a3a09a;
+  --text: #ecebe6;
+  --text-muted: #a19f99;
   --text-faint: var(--text-muted);
-  --gold-text: #c9a14a;
+  --gold-text: #d2ad66;
 
-  --gold: #b8914a;
-  --gold-hover: #c9a35c;
+  /* Gold ramp: bronze to champagne. --gold is the 500 step. */
+  --gold-900: #5c4317;
+  --gold-700: #8a6526;
+  --gold-500: #b38a3e;
+  --gold-300: #d2ad66;
+  --gold-100: #e9d4a2;
+  --gold: var(--gold-500);
+  --gold-hover: var(--gold-300);
   --on-gold: #16171a;
+  /* Selected choice (sidebar item, pill segment, tab, picker): a state, so
+     gold at night (docs/DESIGN_PATTERNS.md). */
+  --selected: var(--gold);
+  --selected-hover: var(--gold-hover);
+  --on-selected: var(--on-gold);
   --secondary: #31343a;
   --secondary-hover: #3d4047;
   /* Secondary button: always the opposite of the theme. */
@@ -390,33 +435,59 @@
   --on-btn-2: #16171a;
   --btn-2-off: #55575c;
   --on-btn-2-off: #b9b7b2;
-  --underline: #c9a14a;
-  --focus: #c9a14a;
+  --underline: #d2ad66;
+  --focus: #d2ad66;
   --track: #35383e;
 
   --net-line: rgba(138, 143, 153, 0.26);
   --net-node: #c9a14a;
 
-  /* Money flows and chart slots. The slot order is the colour-blind-safe
-     order: use slots in sequence, never reshuffle them. */
-  --flow-income: #5e9c67;
-  --flow-expense: #c25b4e;
-  --flow-savings: #4e7fb8;
-  --chart-1: #e07a3f;
-  --chart-2: #00a888;
-  --chart-3: #bd8b12;
-  --chart-4: #9887ef;
-  --chart-5: #e0608f;
-  --chart-6: #338ced;
-  --chart-other: #7a828e;
+  /* Money flows: patina, oxide, steel. */
+  --flow-income: #7fa08e;
+  --flow-expense: #b0604a;
+  --flow-savings: #6f8a9c;
+
+  /* Data series: lightness alternates so neighbours always differ. */
+  --data-1: #c9a14a;
+  --data-2: #8b8d92;
+  --data-3: #e2c88e;
+  --data-4: #5a5c61;
+  --data-5: #8a6526;
+  --data-6: #b9bbbe;
+  --data-other: #3c3e43;
+
+  /* Identity palette: the only colours an agent or workout may wear
+     (DESIGN_SPEC 4.5). Keys are stored and never renamed. */
+  --tag-amber: #b8954a; /* brass */
+  --tag-orange: #c07440; /* rust */
+  --tag-red: #a5473b; /* oxide */
+  --tag-rose: #9a5f78; /* mauve */
+  --tag-violet: #7a7396; /* slate violet */
+  --tag-blue: #5f7d9c; /* steel */
+  --tag-teal: #4f8f86; /* patina */
+  --tag-green: #6f8a55; /* moss */
+  --tag-yellow: #a8a070; /* sand */
+  --tag-slate: #7c7e84; /* iron */
+  /* Coloured cards: the darker facet takes the tag mixed into this base;
+     muted text on those cards switches to the stronger tone. */
+  --facet-base: #1d1e22;
+  /* Chat (docs/DESIGN_PATTERNS.md §8): your messages in dark bronze, agent
+     messages flat, text on an identity fill, the avatar's quiet ring. */
+  --bubble: #232428;
+  --bubble-user: var(--gold-900);
+  --on-bubble-user: #f0e6d2;
+  --on-tag: #16171a;
+  --avatar-ring: #5a5c61;
+  --facet-mix: 55%;
+  --text-on-facet-muted: #cfcdc7;
 
   /* Agent avatar: outer ring and ticks (the rest is --gold). */
   --core-ring: #a3a09a;
 
   /* Legacy aliases */
-  --bg-1: #0b0c0e;
-  --bg-2: #131518;
-  --accent: #b8914a;
+  --bg-1: #0c0d0f;
+  --bg-2: #141518;
+  --accent: var(--gold);
   --accent-fg: #16171a;
   --glass-bg: #222429;
   --glass-bg-strong: #26282d;
@@ -426,97 +497,144 @@
   --shadow-raised: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
-/* Day palette (light). Not white: the background falls from warm platinum to
-   mid grey, and every surface layer runs light to grey as well, so panels
-   read as layers. Gold text darkens to #654a0e to keep >= 4.5:1 contrast;
-   one solid --gold for buttons, logo and avatar, deeper and more saturated
-   than at night so it neither fades nor turns to bronze on grey. */
+/* Day palette (light) — "Concrete". Never white: bone surfaces on a
+   concrete-grey background, with graphite anchors (table header band,
+   active nav). Gold text darkens to #5c4317 to keep >= 4.5:1 contrast; one
+   solid --gold for buttons, logo and avatar, deeper than at night. */
 :root[data-phase='day'] {
   color-scheme: light;
 
   --bg:
-    radial-gradient(1000px 560px at 88% -8%, rgba(206, 160, 62, 0.28), transparent 65%),
-    radial-gradient(1100px 760px at 0% 110%, rgba(44, 50, 62, 0.3), transparent 64%),
-    linear-gradient(165deg, #f0eeea 0%, #d2d4d7 46%, #adb2b8 100%);
-  --surface-wrap: linear-gradient(160deg, rgba(250, 250, 248, 0.66), rgba(214, 217, 221, 0.62));
-  --surface-side: linear-gradient(180deg, rgba(250, 250, 248, 0.7), rgba(212, 215, 219, 0.66));
-  --surface-card: linear-gradient(155deg, rgba(255, 255, 253, 0.97), rgba(227, 229, 231, 0.95));
-  --surface-pop: linear-gradient(160deg, #fcfcfa, #e2e4e6);
-  /* Add buttons: card gradient spilling into light gold (see night). */
-  --surface-add: linear-gradient(
-    155deg,
-    rgba(173, 123, 20, 0.2),
-    rgba(255, 255, 253, 0.97) 48%,
-    rgba(227, 229, 231, 0.95)
+    radial-gradient(640px 400px at 96% -6%, rgba(201, 161, 74, 0.18), transparent 65%),
+    radial-gradient(1100px 760px at 0% 110%, rgba(40, 42, 48, 0.22), transparent 64%),
+    linear-gradient(165deg, #cfcfcb 0%, #bdbdb9 50%, #a9aaa7 100%);
+  /* "Concrete": bone surfaces on concrete grey, never white. */
+  --surface-wrap: linear-gradient(
+    135deg,
+    rgba(226, 225, 220, 0.72) 0 58%,
+    rgba(214, 213, 208, 0.68) 58% 100%
   );
-  --surface-add-hover: linear-gradient(
-    155deg,
-    rgba(173, 123, 20, 0.3),
-    rgba(255, 255, 253, 0.98) 48%,
-    rgba(219, 222, 226, 0.96)
-  );
+  /* Sidebar: tall and narrow, so a hard facet reads as a seam; a soft fade. */
+  --surface-side: linear-gradient(180deg, rgba(226, 225, 220, 0.72), rgba(214, 213, 208, 0.68));
+  --surface-card: linear-gradient(135deg, #eeede8 0 60%, #e4e3dd 60% 100%);
+  --surface-pop: linear-gradient(160deg, #f0efea, #e2e1db);
+  /* Add buttons: two hard gold facets over the card surface (see night). */
+  --surface-add:
+    linear-gradient(
+      135deg,
+      rgba(168, 122, 34, 0.3) 0 22%,
+      rgba(168, 122, 34, 0.15) 22% 34%,
+      transparent 34%
+    ),
+    linear-gradient(135deg, #eeede8 0 60%, #e4e3dd 60% 100%);
+  --surface-add-hover:
+    linear-gradient(
+      135deg,
+      rgba(168, 122, 34, 0.4) 0 22%,
+      rgba(168, 122, 34, 0.22) 22% 34%,
+      transparent 34%
+    ),
+    linear-gradient(135deg, #f3f2ed 0 60%, #e9e8e2 60% 100%);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  --edge: rgba(20, 22, 26, 0.07);
-  --rule: rgba(20, 22, 26, 0.2);
+  --edge: rgba(20, 21, 24, 0.1);
+  --rule: rgba(20, 21, 24, 0.22);
   /* Tables are greyer than cards, with a solid header band and darker
      lines, so they do not read as a plain white page. No shadow. */
-  --surface-table: linear-gradient(155deg, #f1f2f2, #cdd1d7);
-  --table-head: #bfc4cb;
+  --surface-table: linear-gradient(#dddcd6, #dddcd6);
+  /* Graphite header band: the day theme's anchor (DESIGN_SPEC 5.3). */
+  --table-head: var(--btn-2);
+  --on-table-head: #d6d4ce;
   --table-line: rgba(20, 22, 26, 0.22);
   --shadow-card: 0 14px 34px rgba(30, 33, 40, 0.2);
   --shadow-pop: 0 24px 60px rgba(30, 33, 40, 0.3);
-  --field: #fafaf8;
+  --field: #f3f2ee;
   --placeholder: #b3b6bb;
   --overlay: rgba(27, 29, 33, 0.35);
 
-  --text: #17181b;
-  --text-muted: #3f4248;
+  --text: #141518;
+  --text-muted: #4a4b50;
   --text-faint: var(--text-muted);
-  --gold-text: #654a0e;
+  --gold-text: #5c4317;
 
-  --gold: #ad7b14;
-  --gold-hover: #c48f24;
+  /* Gold ramp: bronze to champagne. --gold is the 500 step. */
+  --gold-900: #4a3510;
+  --gold-700: #7a5a1c;
+  --gold-500: #a87a22;
+  --gold-300: #c9a14a;
+  --gold-100: #e2c88e;
+  --gold: var(--gold-500);
+  --gold-hover: var(--gold-300);
   --on-gold: #16171a;
-  --secondary: #d2d5d9;
-  --secondary-hover: #c1c5ca;
+  /* Selected choice by day: the anchor with gold text (state = gold). */
+  --selected: var(--btn-2);
+  --selected-hover: var(--btn-2-hover);
+  --on-selected: var(--gold-300);
+  --secondary: #d3d2cc;
+  --secondary-hover: #c4c3bd;
   /* Secondary button: always the opposite of the theme. */
-  --btn-2: #2b2e33;
-  --btn-2-hover: #3d4148;
+  /* The day anchor: the one dark neutral for secondary buttons, the
+     selected choice and the table header band. */
+  --btn-2: #1c1d20;
+  --btn-2-hover: #2c2d31;
   --on-btn-2: #f2f1ee;
   --btn-2-off: #7a7e85;
   --on-btn-2-off: #f2f1ee;
-  --underline: #654a0e;
-  --focus: #654a0e;
-  --track: #bfc2c6;
+  --underline: #5c4317;
+  --focus: #5c4317;
+  --track: #b9b8b3;
 
-  --net-line: rgba(70, 76, 88, 0.26);
-  --net-node: #ad7b14;
+  --net-line: rgba(40, 42, 48, 0.26);
+  --net-node: #a87a22;
 
-  /* Money flows and chart slots. The slot order is the colour-blind-safe
-     order: use slots in sequence, never reshuffle them. */
-  --flow-income: #3f8a4b;
-  --flow-expense: #b8483c;
-  --flow-savings: #3a6ea8;
-  --chart-1: #d9662b;
-  --chart-2: #00957a;
-  --chart-3: #b98000;
-  --chart-4: #6a4ce2;
-  --chart-5: #d4588c;
-  --chart-6: #257de0;
-  --chart-other: #757c87;
+  /* Money flows: patina, oxide, steel. */
+  --flow-income: #4f7562;
+  --flow-expense: #96452f;
+  --flow-savings: #4a6577;
+
+  /* Data series: lightness alternates so neighbours always differ. */
+  --data-1: #a87a22;
+  --data-2: #4a4c51;
+  --data-3: #5c4317;
+  --data-4: #8b8d92;
+  --data-5: #d2ad66;
+  --data-6: #2a2b2f;
+  --data-other: #b3b4b1;
+
+  /* Identity palette: the only colours an agent or workout may wear
+     (DESIGN_SPEC 4.5). Keys are stored and never renamed. */
+  --tag-amber: #8f6d24; /* brass */
+  --tag-orange: #9c5426; /* rust */
+  --tag-red: #8a3529; /* oxide */
+  --tag-rose: #7a4058; /* mauve */
+  --tag-violet: #574f75; /* slate violet */
+  --tag-blue: #3e5b79; /* steel */
+  --tag-teal: #2f6a62; /* patina */
+  --tag-green: #4b6136; /* moss */
+  --tag-yellow: #7f7843; /* sand */
+  --tag-slate: #55575d; /* iron */
+  /* Coloured cards: the darker facet takes the tag mixed into this base;
+     muted text on those cards switches to the stronger tone. */
+  --facet-base: #e4e3dd;
+  --bubble: #eeede8;
+  --bubble-user: var(--gold-900);
+  --on-bubble-user: #f0e6d2;
+  --on-tag: #f2f1ee;
+  --avatar-ring: #8b8d92;
+  --facet-mix: 45%;
+  --text-on-facet-muted: #2e2f33;
 
   /* Agent avatar: outer ring and ticks (the rest is --gold). */
   --core-ring: #17181b;
 
   /* Legacy aliases */
-  --bg-1: #f0eeea;
-  --bg-2: #d2d4d7;
-  --accent: #ad7b14;
+  --bg-1: #cfcfcb;
+  --bg-2: #bdbdb9;
+  --accent: var(--gold);
   --accent-fg: #16171a;
-  --glass-bg: #ededeb;
-  --glass-bg-strong: #f2f2f0;
-  --glass-border: rgba(20, 22, 26, 0.08);
-  --surface-firm: #f2f2f0;
+  --glass-bg: #e9e8e3;
+  --glass-bg-strong: #eeede8;
+  --glass-border: rgba(20, 21, 24, 0.1);
+  --surface-firm: #eeede8;
   --shadow-panel: 0 14px 34px rgba(30, 33, 40, 0.14);
   --shadow-raised: 0 24px 60px rgba(30, 33, 40, 0.22);
 }

@@ -122,9 +122,12 @@ async def tombstone(
     origin_domain: str | None,
     source_table: str,
     source_id: str,
+    payload: dict | None = None,
 ) -> None:
     """Emit a deleted-fact notice to domains that previously saw the
-    entity (untag/delete), so agents stop acting on the stale fact."""
+    entity (untag/delete), so agents stop acting on the stale fact.
+    ``payload`` carries the last-known snapshot (title/status/…) so the
+    receiving agent can tell *what* disappeared without re-querying."""
     await emit_many(
         session,
         domains,
@@ -132,7 +135,7 @@ async def tombstone(
         source_table=source_table,
         source_id=source_id,
         kind="deleted",
-        payload={},
+        payload=payload or {},
     )
 
 

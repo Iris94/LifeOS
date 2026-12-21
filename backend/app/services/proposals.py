@@ -23,6 +23,9 @@ from app.services.agent_engine import append_playbook_amendment
 from app.services.body import workouts as workouts_service
 from app.services.finances import questions as finance_questions
 from app.services.goals.goals import create_goal as create_goal_service
+from app.services.goals.goals import get_goal as get_goal_service
+from app.services.goals.goals import set_status as set_goal_status_service
+from app.services.goals.errors import GoalValidationError
 from app.services.schedule.schedule import create_event as create_event_service
 
 PLAYBOOK_AMENDMENT_KIND = "playbook_amendment"
@@ -38,6 +41,31 @@ class ProposalConflictError(Exception):
 
 class ProposalStateError(Exception):
     pass
+
+
+def _validated_goal_extend_payload(payload: dict) -> dict:
+    """Shape-check a goal_extend payload (producer and chat revisions
+    alike): a goal id plus the proposed new deadline after the old one."""
+    from datetime import date as _date
+
+    try:
+        goal_id = UUID(str(payload.get("goal_id") or ""))
+        new_target = _date.fromisoformat(str(payload.get("new_target_date") or ""))
+    except (ValueError, TypeError) as exc:
+        raise ProposalStateError("Goal extend needs goal_id and new_target_date") from exc
+    old_raw = payload.get("old_target_date")
+    if old_raw:
+        try:
+            if new_target <= _date.fromisoformat(str(old_raw)):
+                raise ProposalStateError("New target date must be after the current one")
+        except ValueError as exc:
+            raise ProposalStateError("Invalid old_target_date") from exc
+    return {
+        "goal_id": str(goal_id),
+        "title": str(payload.get("title") or ""),
+        "old_target_date": str(old_raw) if old_raw else None,
+        "new_target_date": new_target.isoformat(),
+    }
 
 
 def template_snapshot(template: WorkoutTemplate) -> dict:
@@ -132,6 +160,8 @@ async def revise_proposal(
         revised = {"amendment": amendment[:2000]}
     elif proposal.kind == "goal_create":
         revised = GoalCreate.model_validate(payload).model_dump(mode="json")
+    elif proposal.kind == "goal_extend":
+        revised = _validated_goal_extend_payload(payload)
     elif proposal.kind == "schedule_event_create":
         revised = ScheduleEventCreate.model_validate(payload).model_dump(mode="json")
     else:  # pragma: no cover - guarded by the CHECK constraint
@@ -179,6 +209,25 @@ async def accept_proposal(
         proposal.decided_at = now
     elif proposal.kind == "goal_create":
         goal = await create_goal_service(session, GoalCreate.model_validate(proposal.payload))
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(goal.id)
+        proposal.decided_at = now
+    elif proposal.kind == "goal_extend":
+        payload = _validated_goal_extend_payload(proposal.payload or {})
+        goal = await get_goal_service(session, UUID(payload["goal_id"]))
+        if goal.status not in ("active", "extended"):
+            raise ProposalConflictError("Goal is no longer open; regenerate the proposal")
+        from datetime import date as _date
+
+        try:
+            goal = await set_goal_status_service(
+                session,
+                goal.id,
+                status="extended",
+                target_date=_date.fromisoformat(payload["new_target_date"]),
+            )
+        except GoalValidationError as exc:
+            raise ProposalConflictError(str(exc)) from exc
         proposal.status = "applied"
         proposal.applied_resource_id = str(goal.id)
         proposal.decided_at = now

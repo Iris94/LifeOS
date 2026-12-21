@@ -80,8 +80,9 @@ export function NeuralBackground({ density = 1, paused = false }: NeuralBackgrou
     const height = window.innerHeight
     const isMobile = width < 768
     const lowCore = (navigator.hardwareConcurrency ?? 8) <= 4
-    let count = Math.round(clamp((width * height) / 10000, 50, 170) * density)
-    if (isMobile) count = Math.min(count, 80)
+    // 25 % fewer than the first network: same look, less work per frame.
+    let count = Math.round(clamp((width * height) / 13333, 38, 128) * density)
+    if (isMobile) count = Math.min(count, 60)
     if (lowCore) count = Math.round(count * 0.7)
     return { count, fpsLimit: isMobile || lowCore ? 30 : 60 }
     // Window size is sampled once at mount; resizing is handled by the engine.

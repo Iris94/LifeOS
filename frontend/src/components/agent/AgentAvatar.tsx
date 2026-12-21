@@ -60,10 +60,9 @@ export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvata
           cy={CENTER}
           r={37}
           fill="none"
-          stroke="var(--text-muted)"
+          stroke="var(--avatar-ring)"
           strokeWidth={1}
           strokeDasharray="3 5"
-          opacity={0.4}
         />
         {RING_TICKS.map((tick) => (
           <line
@@ -72,24 +71,22 @@ export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvata
             y1={tick.y1}
             x2={tick.x2}
             y2={tick.y2}
-            stroke="var(--text-muted)"
+            stroke="var(--gold-700)"
             strokeWidth={1.2}
-            opacity={0.4}
           />
         ))}
       </g>
 
-      {/* Middle ring: dashed gold arcs, counter-clockwise 16s */}
+      {/* Middle ring: dashed bronze (gold-700) arcs, counter-clockwise 16s */}
       <g className="ai-core-ring ai-core-ring-inner">
         <circle
           cx={CENTER}
           cy={CENTER}
           r={29}
           fill="none"
-          stroke="var(--accent)"
+          stroke="var(--gold-700)"
           strokeWidth={2}
           strokeDasharray="16 9"
-          opacity={0.85}
         />
       </g>
 
@@ -97,13 +94,13 @@ export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvata
       <polygon
         points={HEXAGON_POINTS}
         fill="none"
-        stroke="var(--accent)"
+        stroke="var(--gold)"
         strokeWidth={1.5}
         strokeLinejoin="miter"
       />
 
       {/* Centre equalizer: five bars anchored on a common baseline (y=56) */}
-      <line x1={28} y1={56} x2={64} y2={56} stroke="var(--accent)" strokeWidth={1} opacity={0.5} />
+      <line x1={28} y1={56} x2={64} y2={56} stroke="var(--gold-700)" strokeWidth={1} />
       {BARS.map((bar) => (
         <rect
           key={bar.x}
@@ -113,7 +110,7 @@ export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvata
           width={4}
           height={barsActive ? 20 : 6}
           rx={1}
-          fill="var(--accent)"
+          fill={bar.x === 44 ? 'var(--gold-100)' : 'var(--gold-300)'}
           style={{ animationDuration: `${bar.duration}s`, animationDelay: `${bar.delay}s` }}
         />
       ))}

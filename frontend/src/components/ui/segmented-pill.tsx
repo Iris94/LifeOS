@@ -19,8 +19,10 @@ interface SegmentedPillProps<T extends string> {
 
 /**
  * The one pill: a rounded-full surface with no shadow and NO inner padding.
- * Every segment melts into it and takes an equal share (flex-1 basis-0);
- * the active segment is flat gold (no radius and no chamfer of its own —
+ * Every segment melts into it and takes an equal share (flex-1 basis-0),
+ * never narrower than 20px; the active segment is the flat selected-choice
+ * colour (`--selected`: gold at night, graphite with gold text by day —
+ * no radius and no chamfer of its own —
  * the pill's overflow clips its corners). The focus outline is pulled
  * inside (offset -2px) so the pill edge does not clip it.
  */
@@ -52,8 +54,9 @@ export function SegmentedPill<T extends string>({
             aria-pressed={pressed}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex h-9 min-h-9 flex-1 basis-0 items-center justify-center gap-1.5 rounded-none px-0 text-[13px] font-medium whitespace-nowrap text-text transition-colors select-none hover:bg-secondary-hover focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0',
-              pressed && 'bg-gold font-semibold text-on-gold hover:bg-gold-hover',
+              'flex h-9 min-h-9 min-w-5 flex-1 basis-0 items-center justify-center gap-1.5 rounded-none px-0 text-[13px] font-medium whitespace-nowrap text-text transition-colors select-none hover:bg-secondary-hover focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0',
+              pressed &&
+                'bg-selected text-on-selected hover:bg-selected-hover font-semibold',
             )}
           >
             {Icon && <Icon aria-hidden="true" />}

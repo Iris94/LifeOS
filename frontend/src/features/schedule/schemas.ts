@@ -14,6 +14,11 @@ export const scheduleEventSchema = z.object({
   remind_before_days: z.number(),
   notes: z.string(),
   domain: z.string().nullable(),
+  extra_domains: z.array(z.string()).default([]),
+  clarification: z
+    .object({ agent_slug: z.string(), question: z.string(), title: z.string() })
+    .nullable()
+    .default(null),
   amount_bam: moneySchema,
   created_at: z.string(),
   updated_at: z.string(),
@@ -32,6 +37,7 @@ export interface ScheduleEventBody {
   remind_before_days: number
   notes: string
   domain: string | null
+  extra_domains: string[]
   amount_bam: number | null
 }
 

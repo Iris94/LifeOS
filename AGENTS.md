@@ -29,7 +29,11 @@
   `--surface-wrap` gradient, 14px radius, 1px `--edge` border, no shadow).
   Dashboard cards use the `card` variant (`--surface-card` gradient) so
   they stay readable over the background.
-- Visual design is "Graphite & Gold" (tokens in
+- **Colour roles, button variants, text on fills, action vs. state and
+  opacity are defined in [`docs/DESIGN_PATTERNS.md`](docs/DESIGN_PATTERNS.md)
+  — read it before styling anything; it wins over any older wording here.**
+- Visual design is "Obsidian & Bronze" (rationale and token tables in
+  [`docs/DESIGN_SPEC.md`](docs/DESIGN_SPEC.md); tokens in
   `frontend/src/styles/theme.css`; styling rules in
   [`docs/TAILWIND_V4.md`](docs/TAILWIND_V4.md) — canonical classes only,
   component looks in `@layer components` via `@apply`, one-off custom
@@ -42,23 +46,39 @@
   only for `DataTable` and is greyer by day, with a header band and darker
   lines, so tables stand out without a shadow); chamfered small
   elements use `.cut-sm`; the triangle motif is the single
-  `TriangleMark` component. `AgentAvatar` is never restyled — only its
-  container may change. One gold per theme: logo, avatar, primary buttons and
-  active states all use `--gold`; `--gold-text` is only for text. Buttons:
-  `primary` is gold, `secondary` (`--btn-2`) is always the opposite of the
-  theme (charcoal by day, platinum at night). CRUD icon buttons carry their
+  `TriangleMark` component. `AgentAvatar` is Neuro's alone: its shape never changes, its
+  colours are solid tokens, and only its container may change. Worker
+  agents use `DomainAvatar`. One neutral, one metal: graphite/concrete/bone for
+  structure and the gold ramp (`--gold-900…100`, `--gold` = 500,
+  `--gold-hover` = 300) for meaning; every other hue is a desaturated
+  industrial tone (patina, oxide, steel, rust…) and must mean something.
+  One gold per theme: logo, avatar and the primary button use `--gold`;
+  `--gold-text` is only for text. One anchor per theme (`--btn-2`, the
+  opposite neutral: graphite #1c1d20 by day, platinum at night) for
+  secondary buttons, the day table header band and the day selected
+  state. Selected choices (sidebar item, pill segment, tab, picker) use
+  `--selected`: gold at night, the anchor with gold text by day. Buttons:
+  `primary` is the one main action (gold), `secondary` every other action
+  (anchor), a chosen tab is `selected`. CRUD icon buttons carry their
   action colour by meaning (`action-edit` gold-text, `action-delete`
-  flow-expense brick, `action-repeat` flow-savings blue, `action-done`
-  flow-income green — all existing theme tokens, defined in
+  flow-expense oxide, `action-repeat` flow-savings steel, `action-done`
+  flow-income patina — all existing theme tokens, defined in
   `styles/components/button.css`), never one colour for every action.
   Surface tokens are gradients:
   always paint them with `bg-origin-border bg-(image:--surface-…)`, because
   `bg-(--surface-…)` compiles to `background-color` and paints nothing, and
   without `bg-origin-border` the gradient repeats under the border. `wrap` and
   `side` stay see-through with a 3px blur so the network behind them is just
-  visible. The light theme is grey, not white:
-  the background and every surface run from light to mid grey, with a more
-  saturated `--gold` and a darker `--gold-text`.
+  visible. Surfaces are facets: hard-stop gradients 2–4 % apart in
+  lightness, never soft fades. The light theme ("Concrete") is never white:
+  a concrete-grey background, bone surfaces (#eeede8), a graphite table
+  header band (`--table-head`/`--on-table-head`) and graphite active nav as
+  anchors, a darker `--gold` and `--gold-text`. Identity colour on a card
+  (agent or workout `color_key`, only from the 10-colour palette in
+  `components/widgets/palette.ts`) fills the card's darker facet
+  (`facetCardStyle` in `components/widgets/facet.ts`), in a table cell a
+  3px left edge (`edgeBackground`) — never a pastel wash. Table tints are
+  flat (`flatTint`), never fading.
 - **Three screen sizes, nothing else.** They are defined once, as
   `--breakpoint-*` in `frontend/src/styles/theme.css`, and Tailwind's own
   `sm`/`md`/`lg`/`xl` are removed (those prefixes do nothing):
@@ -129,11 +149,12 @@
   `form="<id>"`; forms never render their own full-width button row.
   `SegmentedPill` (`components/ui/segmented-pill.tsx`) is
   the one pill: no shadow, no inner padding at all, every segment flat with
-  no radius of its own and an equal share of the width — never rebuild a
+  no radius of its own, an equal share of the width and at least 20px, the
+  chosen one in `--selected` — never rebuild a
   pill by hand. `DataTable` (`components/data/DataTable.tsx`) renders a table
   from `laptop` up and one card per row below it from the same columns
   (column `meta.mobile` roles), with loading/error/empty states inside;
-  column `meta.style(row)` washes a cell (and the matching mobile title/
+  column `meta.style(row)` tints a cell (and the matching mobile title/
   value block) — that is how workout colours and numeric tints are done.
   Tables page on the server (`Pager`/`LoadMore` in
   `components/data/Paging.tsx`): 25 rows at a time on desktop (Previous/Next),
@@ -148,7 +169,14 @@
   there, never a chart inside a feature. Charts sit directly on the page in
   a plain `div`, never in a card or panel. `SliceList`
   (`components/charts/SliceList.tsx`) is the list of amounts next to a
-  donut; what has not happened yet is drawn at 50% opacity.
+  donut; what has not happened yet is drawn at 50% opacity. Data colours
+  are `--data-1…6`/`--data-other` (gold and graphite steps that alternate
+  in lightness), never identity tags. Breakdown donuts (finance income/
+  expenses) colour by group (`components/charts/groups.ts`): each list has
+  one hue (categories gold, subscriptions steel, recurring slate, a domain
+  list its agent's colour) and its entries step down in shade in list
+  order; past 5 entries a group shares one donut slice.
+  Hue appears in charts only as meaning (`--flow-*`).
 - **Shadows:** a drop shadow means "you can click this whole card", so only
   `CardButton`, `AddCardButton` and clickable mobile rows of `DataTable`
   have one. Tables, panels, `Card`, pills and plain buttons never do. Layers
@@ -180,8 +208,10 @@
   protected: no domain, no deactivating, no deleting (409). An agent's
   instructions live in `agents.instructions` (`AgentEngine._load_spec`
   prefers them over the spec file). An agent may carry an optional
-  `color_key` from the theme chart tokens (`orange`, `teal`, `amber`,
-  `violet`, `rose`, `blue` — never gold); null is the plain grey card.
+  `color_key` mapped to the theme identity tags `--tag-*` (`orange`,
+  `teal`, `amber`, `violet`, `rose`, `blue`, shown as Rust, Patina, Brass,
+  Slate, Oxblood, Steel — never gold); null is the plain card. Keys are
+  stored and never renamed; only token values and labels may change.
   Neuro's colour cannot be set (409) — his gold is the avatar's. Chat has no memory: each message goes
   to the model alone, although every run is logged with its input and
   output in `agent_runs`.
@@ -240,7 +270,10 @@
   (goal cards with Complete/Extend/Failed/Reopen only — goals are created
   in chat, never from a form on the route; the target date, domain and
   amount are all optional, and an untagged goal simply belongs to no
-  domain's facts) talks to `backend/app/api/goals.py` (`/api/goals`) and
+  domain's facts; a primary domain tag plus `extra_domains` visibility
+  tags work exactly like finance transactions, and every status change
+  emits inbox facts to the tagged domains; finished goals render in a
+  separate Finished section) talks to `backend/app/api/goals.py` (`/api/goals`) and
   `backend/app/services/goals/`. Money estimates are Python-only
   (`refresh_goal_estimates` in the finance daily job); an expense that might
   fulfil a money goal becomes a `goal_spend` finance question and never
@@ -252,7 +285,11 @@
   `frontend/src/features/schedule/` (month calendar directly on the
   `PageContainer`, day detail, agent-managed notes) talks to
   `backend/app/api/schedule.py` (`/api/schedule`) and
-  `backend/app/services/schedule/`. There are no personality/fashion
+  `backend/app/services/schedule/`. Events carry a primary domain tag
+  plus `extra_domains` visibility tags (checkboxes in the form, fan-out
+  into those domains' inbox and on-demand analysis); an amount-carrying
+  event's expected finance expense is reconciled immediately on
+  create/update/delete, not only by the finance daily job. There are no personality/fashion
   cards — preferences live in Neuro's memory, purchases in Finances.
   Herald edits only through `apply_actions` (chat `schedule_extract`
   intents validated by Python); its daily job is Python-gated and reports
@@ -339,7 +376,8 @@
   one more group in `expenseGroups`. Sample data:
   `python -m app.finance_test_scenario seed|cleanup --apply`. Days and months are
   Europe/Sarajevo (`dates.py`), never UTC. Colours and labels live in
-  `display.ts`; a chart colour belongs to a category, not to its rank.
+  `display.ts`; a chart colour belongs to its group (`paintGroups`), not
+  to the entry's rank across groups.
 - The finance agent may do exactly one write, and Python does it for the
   agent: the daily job sorts new titles into categories (at most one new
   category per run). When unsure it asks in Briefing (`finance_question`

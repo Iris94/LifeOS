@@ -310,7 +310,7 @@ Status: **urađeno**.
   (head = `0008_agent_color`); na drugom laptopu posle pull-a uraditi
   `alembic upgrade head`.
 - Paleta je jedan arrays na jednom mestu: `frontend/src/components/agent/
-  agentAppearance.ts`, ključevi mapirani na theme `--chart-1..6` tokene
+  agentAppearance.ts`, ključevi mapirani na theme `--tag-*` tokene
   (prate day/night palete). Zlatna namerno nije u paleti.
 - Backend: `AgentColor` Literal u schemas (create/update/response), Neuro
   patch sa `color_key` → 409, worker može postaviti ili obrisati (null).

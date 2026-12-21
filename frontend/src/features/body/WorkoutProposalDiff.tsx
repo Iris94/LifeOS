@@ -154,7 +154,7 @@ export function WorkoutProposalDiff({ proposal }: { proposal: AgentProposal }) {
                     key={index}
                     className={cn(
                       'rounded-chip text-text flex items-center justify-between gap-3 px-2 py-1.5 text-sm',
-                      changed && 'bg-gold/20 font-semibold',
+                      changed && 'bg-secondary-hover font-semibold',
                     )}
                   >
                     <span className="min-w-0 truncate">{resolveName(exercise, counterpart)}</span>

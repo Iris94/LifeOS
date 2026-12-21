@@ -19,6 +19,7 @@ export type ButtonVariant =
   | "icon"
   | "destructive"
   | "link"
+  | "selected"
 
 export type ButtonSize = "sm" | "md" | "default" | "lg" | "chip" | "icon" | "icon-sm"
 
@@ -34,6 +35,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   icon: "btn-icon",
   destructive: "btn-destructive",
   link: "btn-link",
+  selected: "btn-selected",
 }
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
