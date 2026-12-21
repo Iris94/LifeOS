@@ -27,6 +27,7 @@ import {
   useVehiclesQuery,
 } from './api'
 import type { CarEntry, Vehicle } from './schemas'
+import { CarSilhouette } from './CarSilhouette'
 import { VehicleModal } from './VehicleModal'
 
 const helper = createDataTableColumnHelper<CarEntry>()
@@ -465,6 +466,7 @@ export function CarPage() {
               </span>
             }
           >
+            <CarSilhouette bodyType={vehicle.body_type} className="mb-4" />
             <VehicleFacts
               vehicle={vehicle}
               currentKm={currentKm}
