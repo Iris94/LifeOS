@@ -26,6 +26,22 @@ TASK_CONTRACTS: dict[str, str] = {
         "Estimates are rough; keep them plausible. Write the summary and the "
         "observations in the language of the food text."
     ),
+    "analyze_food_batch": (
+        "TASK CONTRACT: Analyse every food entry in the `entries` list "
+        "({\"entry_id\": string, \"food_text\": string, \"period\": "
+        "object}). Reply with a single JSON object and nothing else, "
+        "shaped as: "
+        '{"analyses": [{"entry_id": string, "summary": string, '
+        '"estimate": {"kcal_min": number, "kcal_max": number, '
+        '"protein_g": number, "carbs_g": number, "fat_g": number, '
+        '"fiber_g": number|null, "sugar_g": number|null, '
+        '"sodium_mg": number|null}, "observations": [string], '
+        '"priority": integer 1-3}]}. '
+        "One analysis per entry, same order, entry_id copied exactly. "
+        "Estimates are rough; keep them plausible and per-entry (not "
+        "day totals). Micronutrients only when inferable, else null. "
+        "Write summaries/observations in the language of each entry."
+    ),
     "neuro_food_comment": (
         "TASK CONTRACT: You receive a food-analysis report in the input. "
         "Write a short comment on it: at most three sentences, in the same "
@@ -139,9 +155,12 @@ TASK_CONTRACTS: dict[str, str] = {
         '"exercises": [{"exercise_id": string, "mode": "reps" | "time", '
         '"sets": int | null, "reps": int | null, '
         '"duration_sec": int | null, "weight_kg": number | null}]}; '
-        "for question {\"question\": string}; for finance_question return "
-        "the original payload unchanged (the user answers it in the form, "
-        "you only revise wording). Use only exercise_ids already in the "
+        "for question {\"question\": string}; for finance_question keep "
+        "every context key unchanged, but you MAY revise `question` "
+        "wording and, when the user's message answers the question "
+        "(e.g. names a category), add `suggested_answer` with their "
+        "answer as a short string — the user still accepts in Briefing "
+        "where the answer becomes final. Use only exercise_ids already in the "
         "payload. You are only suggesting the revision — the user accepts "
         "or rejects it afterwards; never claim you applied it."
     ),
@@ -211,7 +230,8 @@ TASK_CONTRACTS: dict[str, str] = {
         "whether the message states a NEW goal worth saving. Reply with a "
         "single JSON object and nothing else, shaped as: "
         '{"is_goal": boolean, "requires_confirmation": boolean, "reply": string, '
-        '"goal": object | null}. '
+        '"goal": object | null, "action": string | null, '
+        '"new_target_date": string | null}. '
         "If it is a goal: `goal` is {\"title\": string, \"text\": string, "
         "\"domain\": \"body\" | \"goals\" | \"finances\" | \"car\" | null, "
         "\"target_date\": \"YYYY-MM-DD\" | null, "
@@ -227,11 +247,40 @@ TASK_CONTRACTS: dict[str, str] = {
         "`requires_confirmation` is true when the goal is merely implied "
         "by a mention, false when the user explicitly asked to save it; "
         "when true, `reply` proposes the goal as a question and must not "
-        "claim it was saved. Otherwise `reply` confirms what you saved, "
+        "claim it was saved. If the message refers to a goal already in "
+        "`open_goals` and states facts it is missing (confirming it, "
+        "setting money aside for it), still return that goal object — "
+        "Python merges it into the existing goal instead of duplicating "
+        "it. Otherwise `reply` confirms what you saved, "
         "in the language of the message. If it is not a goal "
         "(a question, a correction, small talk): `is_goal` is false, "
         "`goal` is null, and `reply` is your normal short answer. Never "
-        "invent a date or an amount the user did not imply."
+        "invent a date or an amount the user did not imply. "
+        "Lifecycle: when the user asks to complete, fail, extend or "
+        "delete an existing goal, set `action` to "
+        "\"complete\"|\"failed\"|\"extend\"|\"delete\", `goal` to an "
+        "object carrying that goal's exact title, `is_goal` false, and "
+        "`new_target_date` only for extend (rolled forward like other "
+        "dates). These actions always need confirmation unless the "
+        "user explicitly commanded them in this message."
+    ),
+    "schedule_review": (
+        "TASK CONTRACT: You receive computed schedule facts for a period "
+        "(upcoming/overdue events, open notes, memory dates, goal "
+        "deadlines, registrations due, unpaid monthly items), the "
+        "domain document so far (`previous_document`, may be empty) and "
+        "the `cadence`. Reply with a single JSON object and nothing "
+        "else, shaped as: "
+        '{"section_md": string, "summary": string, '
+        '"current_state": string | null, "priority": integer 1-3, '
+        '"title": string}. '
+        "`section_md` is a concise markdown section analysing only the "
+        "supplied facts (name missing data instead of inventing it); "
+        "`summary` is one or two sentences for a report; `current_state` "
+        "is a short replacement summary for weekly/monthly reviews. "
+        "Use only dates given — never compute new ones. Write in the "
+        "language of the supplied titles/notes, usually Bosnian or "
+        "English."
     ),
     "schedule_daily": (
         "TASK CONTRACT: You receive computed schedule facts for today: "
@@ -292,7 +341,11 @@ TASK_CONTRACTS: dict[str, str] = {
         '{"reply": string, "requires_confirmation": boolean, '
         '"actions": [action]}. '
         "Each action is {\"action\": \"update_vehicle\" | "
-        "\"create_mileage_entry\", \"vehicle_id\": string, "
+        "\"create_mileage_entry\" | \"create_vehicle\" | \"create_entry\" | "
+        "\"delete_entry\" | \"delete_vehicle\", \"vehicle_id\": string "
+        "any|null, \"entry_id\": string | null, \"kind\": "
+        "\"mileage\"|\"note\"|\"service\" | null, \"vehicle\": object | "
+        "null, "
         "\"fields\": object | null, \"mileage_km\": integer | null, "
         "\"occurred_on\": \"YYYY-MM-DD\" | null, \"text\": string}. "
         "`vehicle_id` must be copied exactly from the vehicles list in "
@@ -302,7 +355,13 @@ TASK_CONTRACTS: dict[str, str] = {
         "purchase_date, registration_expires, initial_mileage_km, "
         "next_service_km. create_mileage_entry needs mileage_km (the "
         "odometer reading the user stated) and occurred_on (default "
-        "the current date in the input). "
+        "the current date in the input). create_vehicle's `vehicle` "
+        "is a full vehicle object with ONLY the fields the user "
+        "stated (make/model required). create_entry generalises "
+        "create_mileage_entry with `kind` mileage|note|service. "
+        "delete_entry uses `entry_id`; delete_vehicle uses "
+        "`vehicle_id`. Deletes always need confirmation unless "
+        "explicitly commanded now. "
         "`requires_confirmation` is true when the change is merely "
         "implied by a mention, false when the user explicitly asked "
         "for it; when true, `reply` proposes and must not claim it was "
@@ -310,6 +369,157 @@ TASK_CONTRACTS: dict[str, str] = {
         "the message asks a question and changes nothing, `actions` "
         "is empty. Never invent a vehicle, a mileage or a date the "
         "user did not imply."
+    ),
+    "body_opinion": (
+        "TASK CONTRACT: You receive computed body facts, trend context "
+        "and the body document in the input. Reply with a single JSON "
+        "object and nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, "notify": boolean, '
+        '"observations": [string]}. '
+        "Give a short opinion on training/food state from the supplied "
+        "facts only. `notify` is true only when Neuro should surface "
+        "this (a notable warning or milestone). Observations only, no "
+        "actions, never invent workouts, meals or numbers."
+    ),
+    "schedule_opinion": (
+        "TASK CONTRACT: You receive computed schedule facts, trend "
+        "context and the schedule document in the input. Reply with a "
+        "single JSON object and nothing else, shaped as: "
+        '{"summary": string, "priority": integer 1-3, "notify": boolean, '
+        '"observations": [string]}. '
+        "Give a short opinion on what is coming from the supplied facts "
+        "only. `notify` is true only when Neuro should surface this "
+        "(a date or deadline inside its window). Observations only, no "
+        "actions, never invent dates."
+    ),
+    "finance_extract": (
+        "TASK CONTRACT: You are the finances agent in chat. Turn the "
+        "message into at most one transaction the user explicitly stated, "
+        "or none. Reply with a single JSON object and nothing else, "
+        "shaped as: "
+        '{"reply": string, "requires_confirmation": boolean, '
+        '"actions": [{"action": "create_transaction"|"update_transaction"'
+        '|"delete_transaction"|"set_transaction_status", '
+        '"transaction": object | null, "transaction_id": string | '
+        'null, "fields": object | null, "status": string | null, '
+        '"at": string | null}]}. '
+        "`transaction` is a full entry object {\"type\": "
+        "\"income\"|\"expense\", \"title\": string, "
+        "\"amount\": number, \"at\": \"YYYY-MM-DDTHH:mm\", \"notes\": "
+        "string, \"domain\": \"body\"|\"goals\"|\"car\"|\"schedule\"|null, "
+        "\"extra_domains\": [domain]}. Copy amount, title and date "
+        "exactly from the message; `at` defaults to today at noon when "
+        "only a day is stated. `requires_confirmation` is true when the "
+        "transaction is merely implied, the amount/purpose is guessed, "
+        "or it is savings; false only for an explicit record request "
+        "with complete parameters. Setting money aside is never its "
+        "own transaction: savings belong to the goal monthly-saving "
+        "machinery, so for a set-aside request return actions=[] and "
+        "say in `reply` that the goal's monthly saving covers it "
+        "with complete parameters. update_transaction carries "
+        "`transaction_id` copied from the transactions in input and "
+        "`fields` with ONLY the changed fields; delete_transaction "
+        "carries `transaction_id`; set_transaction_status carries "
+        "`transaction_id`, `status` (completed|skipped|expected) and "
+        "optional `at`. Updates, deletes and status changes always "
+        "require confirmation unless explicitly commanded now. "
+        "Questions and balances: actions=[]. "
+        "Never invent an amount, a category explanation or a recurring "
+        "nature the user did not state. `reply` confirms in the "
+        "language of the message and must not claim a save the output "
+        "does not carry."
+    ),
+    "body_extract": (
+        "TASK CONTRACT: You are the body agent in chat. Turn the message "
+        "into body actions or none. Reply with a single JSON object and "
+        "nothing else, shaped as: "
+        '{"reply": string, "requires_confirmation": boolean, '
+        '"actions": [action]}. '
+        "Each action is {\"action\": "
+        "\"create_food_entry\"|\"log_workout\"|\"create_template\"|\"analyze_food\""
+        "|\"update_template\"|\"delete_template\"|\"update_log\"|\"delete_log\""
+        "|\"update_food_entry\"|\"delete_food_entry\", "
+        "\"text\": string|null, \"template_id\": string|null, "
+        "\"performed_on\": \"YYYY-MM-DD\"|null, \"exercises\": "
+        "[{\"exercise_id\": string, \"sets\": [{\"reps\": int|null, "
+        "\"duration_sec\": int|null, \"weight_kg\": number|null}]}]|null, "
+        "\"duration_sec\": int|null, \"notes\": string|null, "
+        "\"template\": object|null}. create_food_entry uses `text` = "
+        "the user's food words verbatim (save happens even when the "
+        "meal is vague). log_workout uses a template_id copied exactly "
+        "from the templates list and exercises only when the user "
+        "stated sets; otherwise exercises=null and Python fills the "
+        "template plan. analyze_food (only when the user asks for an "
+        "analysis of a day's food) uses `performed_on` as the day; entry "
+        "creation alone never triggers analysis. create_template's "
+        "`template` is a full template "
+        "object using only exercise_ids already in the input templates. "
+        "update_template uses `template_id` + `fields` (only changed "
+        "fields, template-update shaped); delete_template uses "
+        "`template_id`; update_log uses `log_id` plus any of "
+        "`performed_on`/`exercises`/`duration_sec`/`notes` (omitted "
+        "fields keep current values); delete_log uses `log_id`; "
+        "update_food_entry uses `entry_id` + `fields` {text, "
+        "eaten_from, eaten_to}; delete_food_entry uses `entry_id`. "
+        "Updates and deletes always need confirmation unless "
+        "explicitly commanded now. "
+        "`requires_confirmation` is true when the action is implied, a "
+        "parameter (which template, which day, what food) is guessed, "
+        "or a template would be created/changed on a hint; false only "
+        "for explicit commands/records with complete parameters. "
+        "Questions about training/food: actions=[]. Never invent "
+        "calories, sets or a template the user did not state. `reply` "
+        "confirms in the language of the message."
+    ),
+    "council_opening": (
+        "TASK CONTRACT: You are opening a council of all the user's "
+        "agents. You receive your memory excerpt and every domain's "
+        "situation summary (document excerpt + freshest inbox facts). "
+        "Reply with a single JSON object and nothing else, shaped as: "
+        '{"opening": string, "questions": [string]}. '
+        "`opening` is at most 120 words: welcome the council, present "
+        "the user's overall situation across domains from the inputs "
+        "only (name missing data instead of inventing it), and set the "
+        "agenda. `questions` is 1-2 discussion questions the round "
+        "table should answer, each short and concrete. Dry wit is fine "
+        "for routine items only."
+    ),
+    "council_statement": (
+        "TASK CONTRACT: You are speaking in a council with the other "
+        "agents. Input carries the round, your role (statement / "
+        "response / interjection), the discussion so far, any council "
+        "questions, and YOUR domain's facts (document excerpt + inbox "
+        "facts). Reply with PLAIN TEXT only, no JSON: at most 120 "
+        "words (interjections at most 40). Speak only for your own "
+        "domain: facts first, then your opinion/recommendation. Use "
+        "only numbers and dates present in your facts; never invent "
+        "another domain's state. Address the chair (Neuro) or the "
+        "agent you disagree with by name when relevant. In a "
+        "response round, answer the council questions from your "
+        "domain's angle specifically."
+    ),
+    "council_closing": (
+        "TASK CONTRACT: You are closing a council of all the user's "
+        "agents. Input carries the full transcript. Reply with a "
+        "single JSON object and nothing else, shaped as: "
+        '{"title": string, "summary": string}. '
+        "`summary` is at most 150 words: the council's shared picture "
+        "of the user, the 2-3 most important conclusions, and any "
+        "concrete next step the council agreed on or left open. "
+        "`title` is a short session title. Plain, dry, no invented "
+        "facts beyond the transcript."
+    ),
+    "council_translate": (
+        "TASK CONTRACT: Translate a council session into natural "
+        "Bosnian for display. Input carries title, summary and "
+        "messages [{index, text}]. Reply with a single JSON object "
+        "and nothing else, shaped as: "
+        '{"title_bs": string, "summary_bs": string, '
+        '"messages_bs": [{"index": integer, "text_bs": string}]}. '
+        "Translate faithfully and idiomatically (Bosnian phrases and "
+        "natural word order welcome); keep agent names, numbers, "
+        "amounts (KM) and dates unchanged. The English originals stay "
+        "stored in the database — this translation is display-only."
     ),
     "chat_subagent": (
         "TASK CONTRACT: Neuro is delegating one question to you. You "
@@ -347,20 +557,31 @@ TASK_CONTRACTS: dict[str, str] = {
         "TASK CONTRACT: You asked the user a clarifying question about "
         "an entry (question + context in the input); `message` is their "
         "answer. Reply with a single JSON object and nothing else, "
-        "shaped as: {\"reply\": string, \"rule\": string | null}. "
+        "shaped as: {\"reply\": string, \"rule\": string | null, "
+        "\"playbook_amendment\": string | null}. "
         "`reply` is one plain sentence confirming what you will do, in "
         "the language of the answer. `rule` is the durable directive to "
         "remember for future similar entries (one sentence, no dates or "
         "amounts from this one entry), or null when the answer settles "
         "only this entry. If the answer is still unclear, rule is null "
-        "and reply asks the smallest follow-up needed."
+        "and reply asks the smallest follow-up needed. "
+        "`playbook_amendment` is different from `rule`: it is a general "
+        "behaviour lesson for future similar turns (how to read a "
+        "phrasing, date or intent), written as one short rule or example. "
+        "Set it only when the answer teaches something general; the user "
+        "approves it in Briefing before it joins the playbook, so never "
+        "claim it is active. Never propose weakening confirmation, money "
+        "or safety rules."
     ),
     "neuro_daily_briefing": (
         "TASK CONTRACT: You receive unread domain reports and pending "
-        "proposals in the input. Write today's briefing as plain text "
+        "proposals in the input, and sometimes a `council` summary. "
+        "If a council summary is present, it has priority: lead with "
+        "its main conclusion in the first sentence, then the rest. "
+        "Write today's briefing as plain text "
         "bullets (no JSON, no markdown headings): pending proposals first, "
-        "then the most important warnings or congratulations, at most ten "
-        "sentences in total, in English. Name the proposing agent and "
+        "then the most important warnings or congratulations, at most three "
+        "sentences in total (hard cap: three), in English. Name the proposing agent and "
         "domain for each item, and keep your personality (TARS-like dry "
         "wit is fine for routine items; drop all humour for urgent or "
         "serious ones). Do not invent anything that is not in the input."
@@ -382,6 +603,60 @@ TASK_CONTRACTS: dict[str, str] = {
         "never repeat notes already in the document."
     ),
 }
+
+
+PLAYBOOK_KEYS = ("neuro", "body", "finances", "car", "goals", "schedule")
+
+# Context keys in priority order (see run_agent): live computed facts
+# and just-emitted inbox rows first, then conversation history, then
+# durable notes, then synthesised documents. Unknown keys keep their
+# insertion order after these.
+_CONTEXT_PRIORITY_KEYS = (
+    "facts",
+    "vehicles",
+    "open_goals",
+    "events",
+    "notes",
+    "templates",
+    "inbox_facts",
+    "live_facts",
+    "recent_messages",
+    "memory_notes",
+    "memory",
+    "domain_document",
+    "domain_documents",
+    "previous_document",
+)
+
+
+def append_playbook_amendment(domain_key: str, amendment: str) -> str:
+    """Append one user-accepted playbook amendment (Briefing proposal).
+
+    Amendments live next to the base playbook in
+    ``agents_specs/playbooks/<key>.amendments.md`` and load right after
+    it on every run. Returns the file name (stored as the proposal's
+    applied resource). Raises ValueError for an unknown domain key so a
+    stray proposal can never write outside the playbook directory.
+    """
+    if domain_key not in PLAYBOOK_KEYS:
+        raise ValueError(f"No playbook for domain key '{domain_key}'")
+    text = amendment.strip()
+    if not text:
+        raise ValueError("Playbook amendment is empty")
+    path = (
+        get_settings().agents_specs_dir
+        / "playbooks"
+        / f"{domain_key}.amendments.md"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file() and text in path.read_text(encoding="utf-8"):
+        # File append is not transactional with the proposal commit;
+        # a retry after a failed commit must not duplicate the entry.
+        return path.name
+    stamp = datetime.now(timezone.utc).date().isoformat()
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(f"\n\n## Amendment — {stamp}\n\n{text}\n")
+    return path.name
 
 
 class AgentEngineError(RuntimeError):
@@ -457,6 +732,36 @@ class AgentEngine:
             f"Spec file for agent '{agent.slug}' not found (md_spec_path={agent.md_spec_path})"
         )
 
+    def _load_playbook(self, agent: Agent) -> str:
+        """Domain playbook from ``agents_specs/playbooks/<key>.md``.
+
+        The playbook is the agent's behaviour foundation (decision
+        levels, dates, examples), owned by code and loaded for every
+        run of that domain's agent — independent of the personality
+        spec, which may come from Settings/DB. Accepted amendments
+        (``<key>.amendments.md``, written only when the user accepts a
+        playbook_amendment proposal in Briefing) load right after the
+        base playbook. Missing file = no playbook (older agents keep
+        working unchanged).
+        """
+        key = "neuro" if agent.slug == "neuro" else (agent.domain or "")
+        if key not in PLAYBOOK_KEYS:
+            return ""
+        playbooks_dir = get_settings().agents_specs_dir / "playbooks"
+        parts: list[str] = []
+        base = playbooks_dir / f"{key}.md"
+        if base.is_file():
+            parts.append(base.read_text(encoding="utf-8").strip())
+        amendments = playbooks_dir / f"{key}.amendments.md"
+        if amendments.is_file():
+            text = amendments.read_text(encoding="utf-8").strip()
+            if text:
+                parts.append(
+                    "# Accepted playbook amendments (user-approved, Briefing)\n\n"
+                    + text
+                )
+        return "\n\n".join(part for part in parts if part)
+
     async def run_agent(
         self,
         slug: str,
@@ -491,17 +796,44 @@ class AgentEngine:
             await self._session.commit()
 
             spec = self._load_spec(agent)
+            playbook = self._load_playbook(agent)
+            if playbook:
+                spec = f"{spec}\n\n{playbook}"
             if task is not None:
                 spec = f"{spec}\n\n{TASK_CONTRACTS[task]}"
-            # Prompt-caching rule (spec 5.4): the static Markdown spec is the
-            # system prefix; volatile context (input, timestamps) goes last.
+            # Prompt-caching rule (spec 5.4): the static spec + domain
+            # playbook are the system prefix; volatile context (input,
+            # timestamps) goes last, so the stable prefix stays cacheable.
+            #
+            # Context priority switch (Python-enforced ordering): live
+            # facts first, then this conversation, then memory notes,
+            # then documents. The JSON object is rebuilt in this order
+            # for every call so the model always reads freshest-first,
+            # regardless of how each call site assembled its dict.
+            ordered_input: dict = {
+                "_context_priority": [
+                    "live_facts (current tables/inbox, just applied)",
+                    "recent_messages (this conversation)",
+                    "memory_notes (durable dated facts)",
+                    "memory/domain documents (last synthesis, may lag)",
+                    "everything else",
+                ]
+            }
+            if "message" in input_data:
+                ordered_input["message"] = input_data["message"]
+            for key in _CONTEXT_PRIORITY_KEYS:
+                if key in input_data:
+                    ordered_input[key] = input_data[key]
+            for key, value in input_data.items():
+                if key not in ordered_input:
+                    ordered_input[key] = value
             messages = [
                 {"role": "system", "content": spec},
                 {
                     "role": "user",
                     "content": json.dumps(
                         {
-                            "input": input_data,
+                            "input": ordered_input,
                             "now": datetime.now(timezone.utc).isoformat(),
                         },
                         ensure_ascii=False,

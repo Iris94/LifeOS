@@ -55,6 +55,7 @@ async def create_transaction(
     notes: str = "",
     source: str = "manual",
     domain: str | None = None,
+    extra_domains: list[str] | None = None,
     **bank_details: Any,
 ) -> FinanceTransaction:
     at = as_local(at)
@@ -71,11 +72,31 @@ async def create_transaction(
         category_locked=False,
         source=source,
         domain=domain,
+        extra_domains=list(extra_domains or []),
         **bank_details,
     )
     session.add(row)
     await _finish(session, month_of(at))
     await session.refresh(row)
+    from app.services import inbox
+
+    await inbox.emit_many(
+        session,
+        [row.domain, *(row.extra_domains or [])],
+        origin_domain="finances",
+        source_table="transactions",
+        source_id=str(row.id),
+        kind="transaction",
+        payload={
+            "title": row.title,
+            "type": row.type,
+            "amount_bam": float(row.amount_bam),
+            "status": row.status,
+            "at": str(row.occurred_at),
+            "domain": row.domain,
+            "extra_domains": list(row.extra_domains or []),
+        },
+    )
     return row
 
 
@@ -85,6 +106,7 @@ async def update_transaction(
     """``changes`` holds only the fields the user sent (type, title, amount,
     at, notes, category_id)."""
     row = await get_transaction(session, transaction_id)
+    before_domains = [row.domain, *(row.extra_domains or [])]
     before = month_of(row.occurred_at)
 
     new_type = changes.get("type", row.type)
@@ -121,11 +143,42 @@ async def update_transaction(
         row.notes = changes["notes"].strip()
     if "domain" in changes:
         row.domain = changes["domain"]
+    if "extra_domains" in changes:
+        row.extra_domains = list(changes["extra_domains"] or [])
 
     await _teach_item(session, row)
     row.updated_at = datetime.now(timezone.utc)
     await _finish(session, before, month_of(row.occurred_at))
     await session.refresh(row)
+    from app.services import inbox
+
+    current_domains = [row.domain, *(row.extra_domains or [])]
+    await inbox.emit_many(
+        session,
+        current_domains,
+        origin_domain="finances",
+        source_table="transactions",
+        source_id=str(row.id),
+        kind="transaction",
+        payload={
+            "title": row.title,
+            "type": row.type,
+            "amount_bam": float(row.amount_bam),
+            "status": row.status,
+            "at": str(row.occurred_at),
+            "domain": row.domain,
+            "extra_domains": list(row.extra_domains or []),
+        },
+    )
+    removed = [d for d in before_domains if d and d not in current_domains]
+    if removed:
+        await inbox.tombstone(
+            session,
+            removed,
+            origin_domain="finances",
+            source_table="transactions",
+            source_id=str(row.id),
+        )
     return row
 
 
@@ -148,8 +201,19 @@ async def delete_transaction(session: AsyncSession, transaction_id: UUID) -> Non
     if row.closes_month is not None:
         raise FinanceValidationError("This row closes a month. Correct its amount instead")
     month = month_of(row.occurred_at)
+    domains = [row.domain, *(row.extra_domains or [])]
+    source_id = str(row.id)
     await session.delete(row)
     await _finish(session, month)
+    from app.services import inbox
+
+    await inbox.tombstone(
+        session,
+        domains,
+        origin_domain="finances",
+        source_table="transactions",
+        source_id=source_id,
+    )
 
 
 async def set_status(
@@ -197,6 +261,8 @@ async def repeat_monthly(
         item.is_active = True
         if row.domain:
             item.domain = row.domain
+        if row.extra_domains:
+            item.extra_domains = list(row.extra_domains)
     else:
         item = FinanceMonthlyItem(
             type=row.type,
@@ -204,6 +270,7 @@ async def repeat_monthly(
             amount_bam=row.amount_bam,
             day=at.day,
             domain=row.domain,
+            extra_domains=list(row.extra_domains or []),
             is_active=True,
         )
     period = row.period_month or month_of(at)

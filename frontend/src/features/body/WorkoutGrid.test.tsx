@@ -32,14 +32,14 @@ function template(overrides: Partial<WorkoutTemplate>): WorkoutTemplate {
 }
 
 describe('WorkoutGrid', () => {
-  it('puts the add card last, also when there are no workouts', () => {
+  it('puts the add card first, also when there are no workouts', () => {
     const { rerender } = render(<WorkoutGrid templates={[]} onAdd={vi.fn()} onOpen={vi.fn()} />)
     let buttons = screen.getAllByRole('button')
-    expect(buttons[buttons.length - 1].getAttribute('aria-label')).toBe('Add workout')
+    expect(buttons[0].getAttribute('aria-label')).toBe('Add workout')
 
     rerender(<WorkoutGrid templates={[template({})]} onAdd={vi.fn()} onOpen={vi.fn()} />)
     buttons = screen.getAllByRole('button')
-    expect(buttons[buttons.length - 1].getAttribute('aria-label')).toBe('Add workout')
+    expect(buttons[0].getAttribute('aria-label')).toBe('Add workout')
   })
 
   it('shows the environment, first exercises and last-done state', () => {

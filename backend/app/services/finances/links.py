@@ -10,7 +10,7 @@ monthly machinery in months.py)."""
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.domains import Domain
@@ -31,6 +31,28 @@ async def _finish(session: AsyncSession, *months: str) -> None:
     await sync_closings(session, months)
     await close_settled(session)
     await session.commit()
+
+
+async def _emit_domain_entry_inbox(session: AsyncSession, row: FinanceTransaction) -> None:
+    from app.services import inbox
+
+    await inbox.emit_many(
+        session,
+        [row.domain, *(row.extra_domains or [])],
+        origin_domain=row.domain or "finances",
+        source_table="transactions",
+        source_id=str(row.id),
+        kind="transaction",
+        payload={
+            "title": row.title,
+            "type": row.type,
+            "amount_bam": float(row.amount_bam),
+            "status": row.status,
+            "at": str(row.occurred_at),
+            "domain": row.domain,
+            "extra_domains": list(row.extra_domains or []),
+        },
+    )
 
 
 async def create_domain_entry(
@@ -110,6 +132,7 @@ async def create_domain_entry(
         session.add(row)
         await _finish(session, month_of(at))
         await session.refresh(row)
+        await _emit_domain_entry_inbox(session, row)
         return row
 
     row = FinanceTransaction(
@@ -128,6 +151,7 @@ async def create_domain_entry(
     session.add(row)
     await _finish(session, month_of(at))
     await session.refresh(row)
+    await _emit_domain_entry_inbox(session, row)
     return row
 
 
@@ -147,7 +171,10 @@ async def list_domain_entries(
             await session.execute(
                 select(FinanceTransaction)
                 .where(
-                    FinanceTransaction.domain == domain,
+                    or_(
+                        FinanceTransaction.domain == domain,
+                        FinanceTransaction.extra_domains.any(domain),
+                    ),
                     FinanceTransaction.status != "skipped",
                     FinanceTransaction.occurred_at >= start,
                     FinanceTransaction.occurred_at < end,
@@ -186,6 +213,14 @@ async def create_due_schedule_expenses(session: AsyncSession, today: date) -> in
             )
         ).scalars().first()
         if existing is not None:
+            # Keep an expected counterpart in sync when the event's
+            # amount/title changed (completed history is never rewritten).
+            if existing.status == "expected":
+                new_amount = Decimal(str(event.amount_bam)).quantize(CENT)
+                if existing.amount_bam != new_amount or existing.title != event.title:
+                    existing.amount_bam = new_amount
+                    existing.title = event.title
+                    created += 1
             continue
         session.add(
             FinanceTransaction(
@@ -203,6 +238,23 @@ async def create_due_schedule_expenses(session: AsyncSession, today: date) -> in
             )
         )
         created += 1
+    # Orphan sweep: expected counterparts whose event was deleted or no
+    # longer carries an amount are removed; completed rows stay as
+    # payment history.
+    event_ids = {str(event.id) for event in events}
+    orphans = (
+        await session.execute(
+            select(FinanceTransaction).where(
+                FinanceTransaction.notes.contains("[schedule:"),
+                FinanceTransaction.status == "expected",
+            )
+        )
+    ).scalars().all()
+    for row in orphans:
+        marker_id = (row.notes or "").split("[schedule:", 1)[-1].split(":", 1)[0]
+        if marker_id and marker_id not in event_ids:
+            await session.delete(row)
+            created += 1
     if created:
         await _finish(session, month_of(today))
     return created

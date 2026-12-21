@@ -25,6 +25,8 @@ export const transactionSchema = z.object({
   period_month: z.string().nullable(),
   /** Originating domain for rows typed in another domain's finance form. */
   domain: z.string().nullable().default(null),
+  /** Additional visibility domains (multi-pick); primary above owns counting. */
+  extra_domains: z.array(z.string()).default([]),
   /** Set on the savings row that carries what was left of this month. */
   closes_month: z.string().nullable(),
   /** The monthly item behind it is still active. */
@@ -101,6 +103,7 @@ export interface TransactionBody {
   at: string
   notes: string
   domain?: LinkableDomain | null
+  extra_domains?: LinkableDomain[]
 }
 /** Only what changed; a null category means Other, a null domain clears the tag. */
 export type TransactionPatchBody = Partial<TransactionBody> & { category_id?: string | null }

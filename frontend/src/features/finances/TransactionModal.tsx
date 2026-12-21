@@ -51,6 +51,7 @@ export function TransactionModal({
     notes: transaction?.notes ?? '',
     category: transaction?.category_id ?? '',
     domain: transaction?.domain ?? '',
+    extra_domains: (transaction?.extra_domains ?? []) as LinkableDomain[],
   }))
   const [form, setForm] = useState(initial)
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
@@ -82,6 +83,7 @@ export function TransactionModal({
           at: form.at,
           notes,
           domain: (form.domain || null) as LinkableDomain | null,
+          extra_domains: form.extra_domains.filter((value) => value !== form.domain),
         },
         { onSuccess: onClose },
       )
@@ -95,6 +97,10 @@ export function TransactionModal({
     if (notes !== initial.notes) body.notes = notes
     if (form.category !== initial.category) body.category_id = form.category || null
     if (form.domain !== initial.domain) body.domain = (form.domain || null) as LinkableDomain | null
+    const extraDomains = form.extra_domains.filter((value) => value !== form.domain)
+    if (JSON.stringify(extraDomains) !== JSON.stringify(initial.extra_domains)) {
+      body.extra_domains = extraDomains
+    }
     update.mutate({ id: transaction.id, body }, { onSuccess: onClose })
   }
 
@@ -173,6 +179,29 @@ export function TransactionModal({
             ))}
           </Select>
         </label>
+        <fieldset className="field-label">
+          <span>Also visible in (optional)</span>
+          <span className="flex flex-wrap gap-2">
+            {Object.entries(DOMAIN_LABELS)
+              .filter(([value]) => value !== form.domain)
+              .map(([value, label]) => (
+                <label key={value} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={form.extra_domains.includes(value as LinkableDomain)}
+                    onChange={(event) =>
+                      set({
+                        extra_domains: event.target.checked
+                          ? [...form.extra_domains, value as LinkableDomain]
+                          : form.extra_domains.filter((item) => item !== value),
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+          </span>
+        </fieldset>
         {transaction && !isSavings && (
           <label className="field-label">
             Category

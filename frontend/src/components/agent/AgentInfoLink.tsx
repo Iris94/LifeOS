@@ -115,7 +115,7 @@ export function AgentInfoLink({
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          className="animate-in fade-in slide-in-from-right-2 absolute top-3 right-full mr-3 w-[30rem] px-4 py-3 duration-200 motion-reduce:animate-none"
+          className="animate-in fade-in slide-in-from-right-2 absolute top-3 right-full mr-3 w-[min(30rem,calc(100vw-2rem))] px-4 py-3 duration-200 motion-reduce:animate-none"
         >
           <div className="flex items-center gap-2.5">
             <span className="cut-sm bg-gold font-heading text-on-gold px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.22em]">

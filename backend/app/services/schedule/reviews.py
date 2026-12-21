@@ -12,16 +12,29 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
+from app.models.agent_proposal import AgentProposal
 from app.models.car_vehicle import CarVehicle
 from app.models.finance_transaction import FinanceTransaction
 from app.models.goal import Goal
 from app.models.memory_note import MemoryNote
 from app.models.schedule_event import ScheduleEvent
 from app.models.schedule_note import ScheduleNote
+from app.services import documents
 from app.services.agent_engine import AgentEngine, find_domain_agent
 from app.services.finances.dates import as_local
 from app.services.goals.goals import OPEN_STATUSES
 from app.services.reports import create_report
+
+
+SCHEDULE_DOCUMENT_TITLE = "Schedule review"
+
+
+class ScheduleReviewOut(BaseModel):
+    section_md: str = Field(min_length=1)
+    summary: str = Field(min_length=1)
+    current_state: str | None = None
+    priority: int = Field(default=3, ge=1, le=3)
+    title: str | None = None
 
 
 class ScheduleDailyOut(BaseModel):
@@ -220,6 +233,196 @@ async def run_schedule_daily(
             priority=out.priority,
             payload={
                 "kind": "schedule_daily",
+                "period_start": str(period_start),
+                "period_end": str(period_end),
+                "observations": out.observations,
+            },
+        )
+    # Deterministic producer: a goal deadline with no calendar entry
+    # becomes a schedule_event_create proposal (user accepts in
+    # Briefing; creation then goes through the schedule service).
+    # Existence over ALL events (not just the remind window): an event
+    # already sitting on the deadline date makes a proposal pointless.
+    all_events = list((await session.execute(select(ScheduleEvent))).scalars().all())
+    event_dates = {str(next_occurrence(e, period_start)) for e in all_events}
+    pending = (
+        await session.execute(
+            select(AgentProposal).where(
+                AgentProposal.domain == "schedule",
+                AgentProposal.kind == "schedule_event_create",
+                AgentProposal.status.in_(["pending", "rejected"]),
+            )
+        )
+    ).scalars().all()
+    pending_keys = {
+        ((p.payload or {}).get("event_date"), (p.payload or {}).get("title"))
+        for p in pending
+    }
+    for deadline in facts["goal_deadlines"]:
+        if deadline["target_date"] in event_dates:
+            continue
+        key = (deadline["target_date"], deadline["title"])
+        if key in pending_keys:
+            continue
+        session.add(
+            AgentProposal(
+                domain="schedule",
+                agent_id=agent.id,
+                run_id=run.id,
+                report_id=report.id if report else None,
+                kind="schedule_event_create",
+                title=f"Deadline: {deadline['title']}"[:300],
+                rationale=(
+                    f"Goal '{deadline['title']}' is due {deadline['target_date']} "
+                    "and has no calendar entry yet. Accept to add it."
+                ),
+                payload={
+                    "title": deadline["title"],
+                    "event_date": deadline["target_date"],
+                    "kind": "deadline",
+                    "yearly": False,
+                    "notes": "From goal deadline.",
+                    "domain": None,
+                    "amount_bam": None,
+                },
+            )
+        )
+        await session.commit()
+    return {
+        "outcome": "done",
+        "agent_run_id": str(run.id),
+        "report_id": str(report.id) if report else None,
+    }
+
+
+async def run_schedule_review(
+    session: AsyncSession,
+    *,
+    cadence: str,
+    period_start: date,
+    period_end: date,
+    job_run_id=None,
+) -> dict:
+    """Weekly/monthly schedule synthesis into the living document —
+    the same shape as every other domain's review (facts computed by
+    Python, agent interprets, section appended with current-state)."""
+    facts = await collect_schedule_facts(session, period_end)
+    if not _has_something(facts):
+        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
+
+    agent = await find_schedule_agent(session)
+    if agent is None:
+        return {"outcome": "no_agent"}
+
+    doc = await documents.get_document(session, "schedule")
+    run = await AgentEngine(session).run_agent(
+        agent.slug,
+        {
+            "cadence": cadence,
+            "period": {"start": str(period_start), "end": str(period_end)},
+            "facts": facts,
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
+        },
+        triggered_by="cron",
+        task="schedule_review",
+        json_mode=True,
+    )
+    try:
+        out = ScheduleReviewOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Invalid schedule review response: {exc}") from exc
+
+    heading = f"{cadence.title()} review — {period_start} to {period_end}"
+    doc, revision = await documents.append_document_section(
+        session,
+        domain="schedule",
+        title=SCHEDULE_DOCUMENT_TITLE,
+        heading=heading,
+        section_md=out.section_md,
+        cadence=cadence,
+        period_start=period_start,
+        period_end=period_end,
+        job_run_id=job_run_id,
+        agent_id=agent.id,
+        agent_run_id=run.id,
+        current_state_md=out.current_state,
+    )
+    report = await create_report(
+        session,
+        domain="schedule",
+        agent_id=agent.id,
+        run_id=run.id,
+        title=out.title or heading,
+        summary=out.summary,
+        priority=out.priority,
+        payload={"kind": "schedule_review", "cadence": cadence},
+    )
+    return {
+        "outcome": "done",
+        "agent_run_id": str(run.id),
+        "document_version": doc.version,
+        "report_id": str(report.id) if report else None,
+    }
+
+
+class ScheduleOpinionOut(BaseModel):
+    summary: str = Field(min_length=1)
+    priority: int = Field(default=3, ge=1, le=3)
+    notify: bool = False
+    observations: list[str] = Field(default_factory=list)
+
+
+async def run_schedule_opinion_review(
+    session: AsyncSession,
+    *,
+    period_start: date,
+    period_end: date,
+    job_run_id=None,
+) -> dict:
+    """Lightweight opinion pass: reads the same computed schedule facts
+    as the daily watch plus the domain document, and only speaks when
+    notify/observations warrant it."""
+    facts = await collect_schedule_facts(session, period_end)
+    if not _has_something(facts):
+        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
+
+    agent = await find_schedule_agent(session)
+    if agent is None:
+        return {"outcome": "no_agent"}
+
+    doc = await documents.get_document(session, "schedule")
+    run = await AgentEngine(session).run_agent(
+        agent.slug,
+        {
+            "period": {"start": str(period_start), "end": str(period_end)},
+            "facts": facts,
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
+        },
+        triggered_by="cron",
+        task="schedule_opinion",
+        json_mode=True,
+    )
+    try:
+        out = ScheduleOpinionOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Invalid schedule opinion response: {exc}") from exc
+
+    report = None
+    if out.notify or out.observations:
+        report = await create_report(
+            session,
+            domain="schedule",
+            agent_id=agent.id,
+            run_id=run.id,
+            title="Schedule opinion",
+            summary=out.summary,
+            priority=out.priority,
+            payload={
+                "kind": "schedule_opinion",
                 "period_start": str(period_start),
                 "period_end": str(period_end),
                 "observations": out.observations,

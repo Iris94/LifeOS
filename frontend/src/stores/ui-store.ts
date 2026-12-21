@@ -81,8 +81,9 @@ interface UiState {
   chatAgent: string
   /**
    * Active Neuro conversation (chat session) id, generated client-side;
-   * null until the first message of a new chat. Persisted, so closing
-   * the browser resumes the same conversation.
+   * null until the first message of a new chat. Lives in sessionStorage:
+   * the same browser session resumes it, a new browser session starts a
+   * fresh conversation (old ones stay reachable via chat history).
    */
   activeConversationId: string | null
   /** Proposal being revised through chat (session only), if the user came
@@ -137,6 +138,25 @@ interface UiState {
   setWatchedFoodId: (id: string | null, generation?: number) => void
 }
 
+const CONVERSATION_SESSION_KEY = 'lifeos-conversation-id'
+
+function readSessionConversationId(): string | null {
+  try {
+    return window.sessionStorage.getItem(CONVERSATION_SESSION_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeSessionConversationId(id: string | null) {
+  try {
+    if (id) window.sessionStorage.setItem(CONVERSATION_SESSION_KEY, id)
+    else window.sessionStorage.removeItem(CONVERSATION_SESSION_KEY)
+  } catch {
+    // Ignore storage failures; the conversation still works in-memory.
+  }
+}
+
 export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
@@ -145,7 +165,7 @@ export const useUiStore = create<UiState>()(
       chatOpen: false,
       chatMessages: [],
       chatAgent: 'neuro',
-      activeConversationId: null,
+      activeConversationId: readSessionConversationId(),
       chatModify: null,
       chatClarify: null,
       chatPending: false,
@@ -163,7 +183,10 @@ export const useUiStore = create<UiState>()(
       setChatPending: (pending) => set({ chatPending: pending }),
       setChatPhase: (phase) => set({ chatPhase: phase }),
       setChatAgent: (slug) => set({ chatAgent: slug }),
-      setActiveConversationId: (id) => set({ activeConversationId: id }),
+      setActiveConversationId: (id) => {
+        writeSessionConversationId(id)
+        set({ activeConversationId: id })
+      },
       clearChatMessages: () => set({ chatMessages: [] }),
       setChatModify: (modify) => set({ chatModify: modify }),
       setChatClarify: (clarify) => set({ chatClarify: clarify }),
@@ -216,8 +239,14 @@ export const useUiStore = create<UiState>()(
       partialize: (state) => ({
         phaseOverride: state.phaseOverride,
         mobileNavOpen: state.mobileNavOpen,
-        activeConversationId: state.activeConversationId,
+        // activeConversationId deliberately NOT persisted: it lives in
+        // sessionStorage so a new browser session starts a new chat.
       }),
+      onRehydrateStorage: () => (state) => {
+        // Older persisted blobs still carry a conversation id; the
+        // session-storage value (or null for a new session) always wins.
+        state?.setActiveConversationId(readSessionConversationId())
+      },
     },
   ),
 )

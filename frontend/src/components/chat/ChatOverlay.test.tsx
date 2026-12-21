@@ -179,10 +179,11 @@ describe('ChatOverlay', () => {
       />,
     )
 
-    // User: DB bubble only. Final: DB bubble only.
+    // User: DB bubble only. Final: DB bubble only. The stored worker
+    // summary is not repeated inside Neuro's bubble any more.
     expect(screen.getAllByText('mami rođendan?')).toHaveLength(1)
     expect(screen.getAllByText('Stored final reply.')).toHaveLength(1)
-    expect(screen.getByText('Goal saved.')).toBeInTheDocument()
+    expect(screen.queryByText('Goal saved.')).not.toBeInTheDocument()
     expect(screen.queryByText('Let me check with Summit.')).not.toBeInTheDocument()
     const userEl = document.getElementById('chat-message-db-1')
     const finalEl = document.getElementById('chat-message-db-2')
@@ -269,8 +270,10 @@ describe('ChatOverlay', () => {
       />,
     )
 
-    // Pending bubble + status line at the bottom of the agents panel.
-    expect(screen.getAllByText('Contacting Kinetix')).toHaveLength(2)
+    // The worker's phase shows once, in the agents panel; the thread
+    // only says Neuro is waiting for it.
+    expect(screen.getAllByText('Contacting Kinetix')).toHaveLength(1)
+    expect(screen.getByText('Waiting for Kinetix…')).toBeInTheDocument()
     expect(screen.queryByText('Neuro is thinking')).not.toBeInTheDocument()
     const dot = [...container.querySelectorAll('span[style]')].find(
       (el) => el.getAttribute('style') === 'background-color: var(--chart-2);',
@@ -298,11 +301,28 @@ describe('ChatOverlay', () => {
       />,
     )
 
-    // Summary shows in the thread card and mirrored in the agents panel.
+    // The summary and phase label live only in the agents panel card;
+    // the thread card just says Neuro is answering.
     expect(
       screen.getAllByText('Herald je upisao 8. mart u kalendar kao godišnji događaj.'),
-    ).toHaveLength(2)
-    expect(screen.getAllByText('Herald summarised — Neuro is answering')).toHaveLength(2)
+    ).toHaveLength(1)
+    expect(screen.getAllByText('Herald summarised — Neuro is answering')).toHaveLength(1)
+    expect(screen.getByText('Neuro is answering')).toBeInTheDocument()
+  })
+
+  it('shows no idle card in the agents panel when nobody is working', () => {
+    render(
+      <ChatOverlay
+        open
+        onClose={vi.fn()}
+        agents={[
+          { slug: 'neuro', name: 'Neuro' },
+          { slug: 'kinetix', name: 'Kinetix', color_key: 'teal' },
+        ]}
+      />,
+    )
+
+    expect(screen.queryByText('Idle')).not.toBeInTheDocument()
   })
 
   it('lists past chats in history and starts a new one', async () => {

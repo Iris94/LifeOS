@@ -257,23 +257,41 @@ export function ChatOverlay({
       (chatAgent === 'neuro' && message.role === 'agent'),
   )
   const pending = chatPending || agentPendingAt !== null
-  const pendingLabel = chatPhase
-    ? chatPhase.label
-    : chatPending
-      ? `${activeName} is thinking`
-      : (agentPendingLabel ?? `${activeName} is thinking`)
-  // The thinking card speaks for the phase agent while a turn runs and
-  // rests on the active (chat) agent when idle.
+  // The panel card speaks for the phase agent while a turn runs — and
+  // is absent entirely when nobody is working (no idle card).
   const phaseSlug = chatPhase?.agent ?? chatAgent
   const phaseAgent = agents.find((agent) => agent.slug === phaseSlug) ?? activeAgent
   const phaseName =
     phaseAgent?.name ?? (phaseSlug === 'neuro' ? 'Neuro' : phaseSlug)
   const phaseColorKey = phaseAgent?.color_key ?? null
+  // The thread card speaks for the chat agent (Neuro) only: while a
+  // worker runs it says Neuro is waiting, then answering — what the
+  // worker itself does and says lives in the panel card, never
+  // duplicated in the thread.
+  const pendingLabel = !chatPhase
+    ? (agentPendingLabel ?? `${activeName} is thinking`)
+    : phaseSlug === 'neuro'
+      ? chatPhase.label
+      : chatPhase.summary
+        ? 'Neuro is answering'
+        : `Waiting for ${phaseName}…`
 
   useEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [displayed.length, pending, open])
+    // Scroll after layout settles (history fetch + fonts can still grow
+    // the thread after the first paint), so opening a long earlier
+    // conversation lands at the bottom, not the top.
+    let inner = 0
+    const outer = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => {
+        const el = scrollRef.current
+        if (el) el.scrollTop = el.scrollHeight
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(outer)
+      window.cancelAnimationFrame(inner)
+    }
+  }, [displayed.length, pending, open, mounted])
 
   if (!mounted) return null
 
@@ -294,7 +312,7 @@ export function ChatOverlay({
         className={cn(
           // Full-width three-column layout at laptop+: equal side panels
           // (history / avatar+agents) around a centred, wider chat column.
-          'laptop:max-w-none laptop:px-8 mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none',
+          'laptop:max-w-none laptop:px-8 mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none laptop:pb-40',
           open ? 'translate-y-0' : 'translate-y-2',
         )}
         onClick={(event) => event.stopPropagation()}
@@ -387,7 +405,7 @@ export function ChatOverlay({
 
           <aside
             aria-label="Agents"
-            className="laptop:order-3 laptop:flex-col laptop:items-center laptop:gap-1 laptop:overflow-x-visible laptop:pt-5 order-first flex shrink-0 gap-1 overflow-x-auto pt-3"
+            className="laptop:order-3 laptop:flex-col laptop:items-center laptop:gap-1 laptop:overflow-x-visible laptop:pt-5 order-first flex min-w-0 shrink-0 gap-1 overflow-x-auto pt-3"
           >
             {/* Neuro's avatar heads the panel on desktop (the shell avatar
                 column hides while the chat is open; this is the same
@@ -440,17 +458,19 @@ export function ChatOverlay({
                 </div>
               )
             })}
-            <div className="laptop:block mt-auto hidden w-full pt-4">
-              <AgentThinkingCard
-                agentName={phaseName}
-                colorKey={phaseColorKey}
-                isNeuro={phaseSlug === 'neuro'}
-                label={chatPhase ? chatPhase.label : 'Idle'}
-                summary={chatPhase?.summary}
-                active={chatPhase !== null}
-                className="w-full"
-              />
-            </div>
+            {chatPhase && (
+              <div className="laptop:block mt-3 hidden w-full">
+                <AgentThinkingCard
+                  agentName={phaseName}
+                  colorKey={phaseColorKey}
+                  isNeuro={phaseSlug === 'neuro'}
+                  label={chatPhase.label}
+                  summary={chatPhase.summary}
+                  active
+                  className="w-full"
+                />
+              </div>
+            )}
           </aside>
 
           <div
@@ -538,16 +558,6 @@ export function ChatOverlay({
                       {speakerName}
                     </span>
                   )}
-                  {message.summary && (
-                    <div className="border-gold mb-2 border-l-2 pl-2">
-                      <span className="text-gold-text block text-[11px] font-semibold">
-                        Domain summary
-                      </span>
-                      <span className="text-text-muted text-xs whitespace-pre-line">
-                        {message.summary}
-                      </span>
-                    </div>
-                  )}
                   {message.text}
                 </div>
               )
@@ -557,11 +567,10 @@ export function ChatOverlay({
             ))}
             {pending && (
               <AgentThinkingCard
-                agentName={phaseName}
-                colorKey={phaseColorKey}
-                isNeuro={phaseSlug === 'neuro'}
+                agentName={activeName}
+                colorKey={activeAgent?.color_key ?? null}
+                isNeuro={chatAgent === 'neuro'}
                 label={pendingLabel}
-                summary={chatPhase?.summary}
                 active
                 className="laptop:max-w-[75%] max-w-[88%] self-start"
               />

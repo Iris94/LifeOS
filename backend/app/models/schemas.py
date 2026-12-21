@@ -526,6 +526,11 @@ class FoodAnalysisEstimate(BaseModel):
     protein_g: float = Field(ge=0)
     carbs_g: float = Field(ge=0)
     fat_g: float = Field(ge=0)
+    # Optional micronutrients when inferable from the text; absent
+    # (None) means "not estimated", never zero.
+    fiber_g: float | None = Field(default=None, ge=0)
+    sugar_g: float | None = Field(default=None, ge=0)
+    sodium_mg: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _range(self):
@@ -721,12 +726,33 @@ class CarLocationPingRequest(BaseModel):
     """One GPS sample from the phone (MacroDroid) during a possible trip."""
 
     vehicle_id: UUID | None = None
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    # MacroDroid's "Last known location" magic text is one "lat,lon"
+    # string; accepted as an alternative to separate lat/lon fields.
+    location: str | None = Field(default=None, max_length=100)
     accuracy_m: float | None = Field(default=None, ge=0, le=10000)
     speed_mps: float | None = Field(default=None, ge=0, le=200)
-    recorded_at: datetime
+    # Optional: MacroDroid sends no formatted timestamp reliably across
+    # versions; server receipt time is close enough for trip maths.
+    recorded_at: datetime | None = None
     activity: str = Field(default="", max_length=40)
+
+    @model_validator(mode="after")
+    def _coords(self) -> "CarLocationPingRequest":
+        if self.lat is None or self.lon is None:
+            raw = (self.location or "").strip()
+            parts = [p.strip() for p in raw.replace(";", ",").split(",") if p.strip()]
+            if len(parts) != 2:
+                raise ValueError("lat/lon or location 'lat,lon' is required")
+            try:
+                lat, lon = float(parts[0]), float(parts[1])
+            except ValueError as exc:
+                raise ValueError("location must be 'lat,lon' numbers") from exc
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError("location coordinates out of range")
+            self.lat, self.lon = lat, lon
+        return self
 
 
 class VinDecodeOut(BaseModel):
@@ -811,6 +837,7 @@ class GoalOut(BaseModel):
     saved_this_month_bam: Decimal = Decimal("0")
     finance_note: str
     status: str
+    clarification: ClarificationOut | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -883,6 +910,7 @@ class ScheduleEventOut(BaseModel):
     notes: str
     domain: str | None
     amount_bam: Decimal | None
+    clarification: ClarificationOut | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -931,8 +959,18 @@ class ScheduleExtractOut(BaseModel):
 
 
 class CarActionInput(BaseModel):
-    action: Literal["update_vehicle", "create_mileage_entry"]
+    action: Literal[
+        "update_vehicle",
+        "create_mileage_entry",
+        "create_vehicle",
+        "create_entry",
+        "delete_entry",
+        "delete_vehicle",
+    ]
     vehicle_id: UUID | None = None
+    entry_id: UUID | None = None
+    kind: Literal["mileage", "note", "service"] | None = None
+    vehicle: VehicleCreate | None = None
     # VehicleUpdate-shaped fields for update_vehicle (only what the user stated).
     fields: dict = Field(default_factory=dict)
     mileage_km: int | None = Field(default=None, ge=0)
@@ -1024,6 +1062,40 @@ class AgentProposalOut(BaseModel):
     updated_at: datetime
 
 
+class CouncilMessageOut(BaseModel):
+    round: int
+    kind: str
+    agent_slug: str
+    agent_name: str
+    domain: str | None = None
+    text: str
+    text_bs: str | None = None
+
+
+class CouncilOut(BaseModel):
+    id: UUID
+    title: str
+    summary: str
+    title_bs: str = ""
+    summary_bs: str = ""
+    created_at: datetime
+    viewed_at: datetime | None = None
+    messages: list[CouncilMessageOut] = Field(default_factory=list)
+
+    @classmethod
+    def from_row(cls, row) -> "CouncilOut":
+        return cls(
+            id=row.id,
+            title=row.title,
+            summary=row.summary,
+            title_bs=getattr(row, "title_bs", "") or "",
+            summary_bs=getattr(row, "summary_bs", "") or "",
+            created_at=row.created_at,
+            viewed_at=row.viewed_at,
+            messages=list(row.transcript or []),
+        )
+
+
 class AgentProposalDecision(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
     # What a finance question asks for (services/finances/questions.py).
@@ -1078,6 +1150,9 @@ class TransactionCreate(BaseModel):
     # Optional origin-domain tag: the row then also shows in that
     # domain's Connected services section and job facts.
     domain: Literal["body", "goals", "car", "schedule"] | None = None
+    # Additional visibility domains (multi-pick); primary domain above
+    # still owns counting/grouping so the row is counted once.
+    extra_domains: list[Literal["body", "goals", "car", "schedule"]] = Field(default_factory=list)
 
 
 class TransactionPatch(BaseModel):
@@ -1091,6 +1166,7 @@ class TransactionPatch(BaseModel):
     notes: FinanceNotes | None = None
     category_id: UUID | None = None
     domain: Literal["body", "goals", "car", "schedule"] | None = None
+    extra_domains: list[Literal["body", "goals", "car", "schedule"]] | None = None
 
 
 class TransactionStatusRequest(BaseModel):
@@ -1131,6 +1207,7 @@ class TransactionOut(BaseModel):
     monthly_id: UUID | None
     period_month: str | None
     domain: str | None = None
+    extra_domains: list[str] = Field(default_factory=list)
     closes_month: str | None
     repeats: bool  # the monthly item is still active
     source: Literal["manual", "sms", "system"]

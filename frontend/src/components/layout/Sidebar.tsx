@@ -10,10 +10,12 @@ interface SidebarProps {
   groups: NavGroup[]
   /** Unseen Briefing events, shown as a badge on the Briefing item. */
   briefingBadge?: number
+  /** Unseen council session, shown as a badge on the Council item. */
+  councilBadge?: number
   className?: string
 }
 
-export function Sidebar({ groups, briefingBadge, className }: SidebarProps) {
+export function Sidebar({ groups, briefingBadge, councilBadge, className }: SidebarProps) {
   return (
     <GlassPanel
       as="nav"
@@ -34,7 +36,13 @@ export function Sidebar({ groups, briefingBadge, className }: SidebarProps) {
                 <NavItem
                   key={item.to}
                   {...item}
-                  badge={item.to === '/briefing' ? briefingBadge : undefined}
+                  badge={
+                    item.to === '/briefing'
+                      ? briefingBadge
+                      : item.to === '/council'
+                        ? councilBadge
+                        : undefined
+                  }
                 />
               ))}
             </div>

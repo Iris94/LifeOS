@@ -40,7 +40,10 @@ export function MobileNav({ groups }: MobileNavProps) {
               Life OS
             </SheetTitle>
           </SheetHeader>
-          <nav aria-label="Main" className="flex flex-col gap-4 px-4 pb-6">
+          <nav
+            aria-label="Main"
+            className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
+          >
             {groups.map((group) => (
               <div key={group.title}>
                 <div className="flex flex-col gap-1">
@@ -51,7 +54,7 @@ export function MobileNav({ groups }: MobileNavProps) {
               </div>
             ))}
 
-            <div>
+            <div className="mt-auto pt-4">
               <Separator className="mx-1 mb-3 bg-edge" />
               <div className="flex items-center justify-between gap-2 px-1">
                 <SettingsLink onClick={close} />

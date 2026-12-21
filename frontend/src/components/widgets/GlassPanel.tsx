@@ -31,10 +31,12 @@ const PADDING = {
  * border and its dark end shows as a line along the top edge.
  */
 const VARIANTS: Record<GlassPanelVariant, string> = {
-  wrap: 'rounded-panel border border-edge bg-origin-border bg-surface-wrap shadow-highlight backdrop-blur-[3px]',
+  // Blurs are desktop-only: below laptop the translucent surfaces keep
+  // their gradients but drop backdrop-filter (major mobile GPU cost).
+  wrap: 'rounded-panel border border-edge bg-origin-border bg-surface-wrap shadow-highlight backdrop-blur-[3px] max-laptop:backdrop-blur-none',
   card: 'rounded-chat border border-edge bg-origin-border bg-surface-card shadow-highlight',
   table: 'rounded-chat border border-table-line bg-origin-border bg-surface-table shadow-highlight',
-  side: 'rounded-nav border border-edge bg-origin-border bg-surface-side shadow-highlight backdrop-blur-[3px]',
+  side: 'rounded-nav border border-edge bg-origin-border bg-surface-side shadow-highlight backdrop-blur-[3px] max-laptop:backdrop-blur-none',
   pop: 'rounded-nav border border-edge bg-origin-border bg-surface-pop shadow-raised-pop',
 }
 

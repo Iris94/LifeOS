@@ -12,6 +12,7 @@ from starlette.responses import StreamingResponse
 
 from app.core.database import get_db
 from app.models.agent import Agent
+from app.models.agent_proposal import AgentProposal
 from app.models.chat_pending_action import ChatPendingAction
 from app.models.schemas import (
     CarExtractOut,
@@ -22,7 +23,10 @@ from app.models.schemas import (
     ChatResponse,
     ChatSegment,
     GoalCreate,
+    GoalUpdate,
     ScheduleExtractOut,
+    TemplateCreate,
+    TransactionCreate,
 )
 from app.services import chat_history, documents, neuro
 from app.services.agent_engine import (
@@ -32,10 +36,13 @@ from app.services.agent_engine import (
     AgentNotFoundError,
     find_domain_agent,
 )
+from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.car.errors import CarNotFoundError, CarValidationError
+from app.services.finances.errors import FinanceValidationError
 from app.services.car.vehicles import list_entries, list_vehicles
-from app.services.chat_routing import actionable_tied_domains, route_domain
-from app.services.goals.goals import create_goal, list_goals
+from app.services.chat_routing import actionable_tied_domains, route_domain, tied_domains
+from app.services.finances.dates import local_today
+from app.services.goals.goals import create_goal, delete_goal, list_goals, set_status, update_goal
 from app.services.llm_router import LLMRouterError
 from app.services.orchestrator import actions as orchestrator_actions
 from app.services.proposals import (
@@ -65,11 +72,52 @@ class GoalExtractOut(BaseModel):
     requires_confirmation: bool = False
     reply: str = Field(min_length=1)
     goal: GoalCreate | None = None
+    # Lifecycle action on an existing goal (chat parity with the Goals
+    # page buttons): complete | failed | extend | delete | null.
+    action: str | None = None
+    new_target_date: date | None = None
+    goal_id: str | None = None
 
 
 class ClarifyAnswerOut(BaseModel):
     reply: str = Field(min_length=1)
     rule: str | None = None
+    playbook_amendment: str | None = None
+
+
+class FinanceActionIn(BaseModel):
+    action: str = "create_transaction"
+    transaction: "TransactionCreate | None" = None
+    transaction_id: str | None = None
+    fields: dict | None = None
+    status: str | None = None
+    at: str | None = None
+
+
+class FinanceExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    requires_confirmation: bool = False
+    actions: list[FinanceActionIn] = Field(default_factory=list)
+
+
+class BodyActionIn(BaseModel):
+    action: str = ""
+    text: str | None = None
+    template_id: str | None = None
+    log_id: str | None = None
+    entry_id: str | None = None
+    fields: dict | None = None
+    performed_on: str | None = None
+    exercises: list | None = None
+    duration_sec: int | None = None
+    notes: str | None = None
+    template: "TemplateCreate | None" = None
+
+
+class BodyExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    requires_confirmation: bool = False
+    actions: list[BodyActionIn] = Field(default_factory=list)
 
 
 class ProposalModifyOut(BaseModel):
@@ -126,6 +174,34 @@ def _cap_words(text: str, limit: int = SUBAGENT_SUMMARY_MAX_WORDS) -> str:
     return " ".join(words[:limit]).rstrip() + "…"
 
 
+def _roll_forward(day: date, today: date) -> date:
+    """Next occurrence of month/day on or after today. The extract
+    contracts already tell the model never to return a past date for a
+    new goal/event, but Python enforces it: a stated "20 February"
+    without a usable year must land on the next 20 February, not in a
+    past February nobody will ever open again."""
+    while day < today:
+        try:
+            day = day.replace(year=day.year + 1)
+        except ValueError:  # 29 February in a non-leap year
+            day = day.replace(year=day.year + 1, day=28)
+    return day
+
+
+async def _ensure_goal_savings(session: AsyncSession) -> None:
+    """Refresh money-goal estimates and create this month's planned
+    savings row right away. The same helpers run in the finance daily
+    job; calling them on apply keeps the row from depending on the
+    scheduler having run (it is off by default locally). Idempotent:
+    the [goal:<id>:<period>] marker prevents duplicates."""
+    from app.services.finances.links import create_monthly_goal_savings
+    from app.services.goals.goals import refresh_goal_estimates
+
+    today = local_today()
+    await refresh_goal_estimates(session, today)
+    await create_monthly_goal_savings(session, today)
+
+
 async def _domain_input(
     session: AsyncSession, agent: Agent, message: str, *, recent_limit: int = 20
 ) -> tuple[dict, dict, int | None]:
@@ -147,7 +223,104 @@ async def _domain_input(
     input_data["recent_messages"] = await _recent(session, agent.slug, limit=recent_limit)
     slim["recent_messages"] = len(input_data["recent_messages"])
     slim["domain_doc_version"] = doc_version
+    live = await _live_facts(session, agent.domain or "")
+    if live:
+        input_data["live_facts"] = live
+    if agent.domain:
+        from app.services import inbox as inbox_service
+
+        facts = await inbox_service.unread(session, agent.domain)
+        if facts:
+            input_data["inbox_facts"] = facts
     return input_data, slim, doc_version
+
+
+async def _live_facts(session: AsyncSession, domain: str) -> dict:
+    """Fresh computed facts for summarising domains (body/finances),
+    whose chat turns otherwise read only the last job's MD excerpt.
+    Extract domains (goals/schedule/car) already receive live entity
+    lists in their turn builders. Fail-soft: any error returns {} so a
+    fact lookup can never break the chat turn. Phase 2 stopgap; the
+    agent_inbox table (AGENT_UNIFORMITY phase 3) generalises this."""
+    try:
+        if domain == "body":
+            from app.services.finances.links import list_domain_entries
+
+            rows = await list_domain_entries(session, "body")
+            tagged = [
+                {
+                    "title": row.get("title"),
+                    # transactions_out emits amount/at (not amount_bam/occurred_at)
+                    "amount_bam": (
+                        float(row["amount"])
+                        if row.get("amount") is not None
+                        else None
+                    ),
+                    "type": row.get("type"),
+                    "status": row.get("status"),
+                    "occurred_at": str(row.get("at")),
+                }
+                for row in rows[:10]
+                if isinstance(row, dict)
+            ]
+            today = local_today()
+            events = sorted(
+                (
+                    event
+                    for event in await list_events(session)
+                    if event.domain == "body" and event.event_date >= today
+                ),
+                key=lambda event: event.event_date,
+            )[:5]
+            return {
+                "tagged_finances_this_month": tagged,
+                "upcoming_tagged_events": [
+                    {"title": event.title, "date": str(event.event_date)}
+                    for event in events
+                ],
+            }
+        if domain == "finances":
+            from app.services.finances.stats import get_overview
+
+            overview = await get_overview(session, local_today())
+            facts = json.loads(
+                json.dumps(overview.get("facts") or {}, default=str)
+            )
+            today = local_today()
+            events = sorted(
+                (
+                    event
+                    for event in await list_events(session)
+                    if event.amount_bam is not None and event.event_date >= today
+                ),
+                key=lambda event: event.event_date,
+            )[:10]
+            return {
+                "month_facts": facts,
+                "planned_savings": [
+                    {
+                        "title": row.get("title"),
+                        "amount_bam": (
+                            float(row["amount"])
+                            if isinstance(row, dict) and row.get("amount") is not None
+                            else None
+                        ),
+                    }
+                    for row in overview.get("savings_planned", [])[:5]
+                    if isinstance(row, dict)
+                ],
+                "upcoming_amount_events": [
+                    {
+                        "title": event.title,
+                        "date": str(event.event_date),
+                        "amount_bam": float(event.amount_bam),
+                    }
+                    for event in events
+                ],
+            }
+    except Exception:
+        logger.warning("Live facts for %s failed", domain, exc_info=True)
+    return {}
 
 
 async def _goal_extract_turn(
@@ -158,15 +331,25 @@ async def _goal_extract_turn(
     *,
     triggered_by: str,
     apply: bool = True,
+    recent_override: list[dict] | None = None,
 ) -> tuple[GoalExtractOut, object, bool]:
     """One goal_extract turn; saves a stated new goal through create_goal.
     Returns (parsed output, run, whether a goal was created)."""
     input_data, slim, _doc_version = await _domain_input(session, agent, message)
-    input_data["open_goals"] = [
-        goal.title
+    if recent_override is not None:
+        # Delegated turns see the Neuro conversation, not only the
+        # worker's own one-sided thread: a confirmation ("potvrđujem")
+        # or a follow-up ("odvoji 50") carries none of the facts the
+        # first message stated, and they must not be lost.
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    input_data["current_date"] = local_today().isoformat()
+    open_goal_rows = [
+        goal
         for goal in await list_goals(session)
         if goal.status in ("active", "extended")
     ]
+    input_data["open_goals"] = [goal.title for goal in open_goal_rows]
     slim["task"] = "goal_extract"
     slim["open_goals"] = len(input_data["open_goals"])
     run = await engine.run_agent(
@@ -184,9 +367,78 @@ async def _goal_extract_turn(
     except (ValueError, ValidationError) as exc:
         raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
     created = False
-    if apply and out.is_goal and out.goal is not None:
-        await create_goal(session, out.goal)
-        created = True
+    if out.goal is not None and out.goal.target_date is not None:
+        out.goal.target_date = _roll_forward(out.goal.target_date, local_today())
+    if out.action in ("complete", "failed", "extend", "delete"):
+        # Lifecycle parity with the Goals page buttons, via the same
+        # set_status/delete services. Resolve by id or stated title.
+        existing = next(
+            (
+                goal
+                for goal in open_goal_rows
+                if (out.goal_id and str(goal.id) == out.goal_id)
+                or (
+                    out.goal is not None
+                    and goal.title.strip().lower() == out.goal.title.strip().lower()
+                )
+            ),
+            None,
+        )
+        if existing is not None:
+            out.goal_id = str(existing.id)
+            if apply:
+                if out.action == "delete":
+                    await delete_goal(session, existing.id)
+                elif out.action == "extend":
+                    new_date = (
+                        _roll_forward(out.new_target_date, local_today())
+                        if out.new_target_date is not None
+                        else None
+                    )
+                    await set_status(
+                        session, existing.id, status="extended", target_date=new_date
+                    )
+                else:
+                    await set_status(
+                        session,
+                        existing.id,
+                        status="completed" if out.action == "complete" else "failed",
+                    )
+            out.is_goal = False
+            out.goal = None
+    if out.is_goal and out.goal is not None:
+        existing = next(
+            (
+                goal
+                for goal in open_goal_rows
+                if goal.title.strip().lower() == out.goal.title.strip().lower()
+            ),
+            None,
+        )
+        if existing is not None:
+            # Confirmation/follow-up turn for a goal that already exists
+            # (often created bare, without amount/date): never duplicate
+            # it — fill only the fields it is still missing, under the
+            # same confirmation policy as a direct apply, and plan the
+            # savings row once an amount is known.
+            updates: dict = {}
+            if existing.target_amount_bam is None and out.goal.target_amount_bam is not None:
+                updates["target_amount_bam"] = out.goal.target_amount_bam
+            if existing.target_date is None and out.goal.target_date is not None:
+                updates["target_date"] = out.goal.target_date
+            if existing.domain is None and out.goal.domain is not None:
+                updates["domain"] = out.goal.domain
+            if updates and (apply or not out.requires_confirmation):
+                await update_goal(session, existing.id, GoalUpdate(**updates))
+                if existing.target_amount_bam is not None or "target_amount_bam" in updates:
+                    await _ensure_goal_savings(session)
+            out.is_goal = False
+            out.goal = None
+        elif apply:
+            await create_goal(session, out.goal)
+            created = True
+            if out.goal.target_amount_bam is not None:
+                await _ensure_goal_savings(session)
     return out, run, created
 
 
@@ -198,10 +450,15 @@ async def _schedule_extract_turn(
     *,
     triggered_by: str,
     apply: bool = True,
+    recent_override: list[dict] | None = None,
 ) -> tuple[ScheduleExtractOut, object, int]:
     """One schedule_extract turn; Herald's intents are validated and
     applied through apply_actions. Returns (output, run, applied count)."""
     input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    input_data["current_date"] = local_today().isoformat()
     input_data["events"] = [
         {"id": str(e.id), "title": e.title, "date": str(e.event_date), "yearly": e.yearly}
         for e in await list_events(session)
@@ -226,6 +483,18 @@ async def _schedule_extract_turn(
         )
     except (ValueError, ValidationError) as exc:
         raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
+    # A one-off event dated in the past (the stated year already went
+    # by) would silently land in a month nobody opens: roll it to its
+    # next occurrence. Yearly occasions keep their month/day and roll
+    # on the calendar by themselves.
+    today = local_today()
+    for action in out.actions:
+        if (
+            action.action == "create_event"
+            and action.event is not None
+            and not action.event.yearly
+        ):
+            action.event.event_date = _roll_forward(action.event.event_date, today)
     applied = 0
     if apply:
         applied = await apply_actions(
@@ -254,6 +523,52 @@ def _car_action_items(agent: Agent, out: CarExtractOut, vehicles_by_id: dict) ->
                     },
                 }
             )
+        elif action.action == "create_vehicle" and action.vehicle is not None:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "car",
+                    "kind": "create_vehicle",
+                    "title": f"Add vehicle: {action.vehicle.make} {action.vehicle.model}",
+                    "payload": {"vehicle": action.vehicle.model_dump(mode="json")},
+                }
+            )
+        elif action.action == "delete_vehicle" and action.vehicle_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "car",
+                    "kind": "delete_vehicle",
+                    "title": f"Delete vehicle: {label}",
+                    "payload": {"vehicle_id": str(action.vehicle_id)},
+                }
+            )
+        elif action.action == "create_entry" and action.vehicle_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "car",
+                    "kind": "create_entry",
+                    "title": f"Car entry: {label}",
+                    "payload": {
+                        "vehicle_id": str(action.vehicle_id),
+                        "kind": action.kind or "note",
+                        "mileage_km": action.mileage_km,
+                        "occurred_on": str(action.occurred_on) if action.occurred_on else None,
+                        "text": action.text or "",
+                    },
+                }
+            )
+        elif action.action == "delete_entry" and action.entry_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "car",
+                    "kind": "delete_entry",
+                    "title": f"Delete car entry: {label}",
+                    "payload": {"entry_id": str(action.entry_id)},
+                }
+            )
         else:
             items.append(
                 {
@@ -280,9 +595,13 @@ async def _car_extract_turn(
     *,
     triggered_by: str,
     apply: bool = True,
+    recent_override: list[dict] | None = None,
 ) -> tuple[CarExtractOut, object, int, list[dict]]:
     """One car_extract turn (returns parsed output plus normalized items)."""
     input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
     vehicles_by_id: dict[str, dict] = {}
     vehicles = []
     for vehicle in await list_vehicles(session):
@@ -331,6 +650,322 @@ async def _car_extract_turn(
     return out, run, applied, items
 
 
+_ACTION_VERBS = (
+    "dodaj", "upiši", "upisi", "zabilježi", "zabiljezi", "napravi",
+    "kreiraj", "platio", "plati", "odradio", "pojeo", "popio",
+    "odvoji", "sačuvaj", "sacuvaj", "loguj", "evidentiraj",
+)
+_QUESTION_STARTERS = (
+    "kako", "šta", "sta", "koliko", "kada", "zašto", "zasto", "je li",
+    "da li", "možeš li", "mozes li", "smiješ li", "have", "how", "what",
+    "when", "why", "can you", "should i",
+)
+
+
+def _looks_like_question(message: str) -> bool:
+    """Pure information request (no action verb): extract attempts on
+    these only burn a second LLM call on the summary fallback when the
+    model answers prose. Imperative-flavoured questions still extract."""
+    text = message.strip().lower()
+    if any(verb in text for verb in _ACTION_VERBS):
+        return False
+    return text.endswith("?") or text.startswith(_QUESTION_STARTERS)
+
+
+async def _finance_extract_turn(
+    session: AsyncSession,
+    engine: AgentEngine,
+    agent: Agent,
+    message: str,
+    *,
+    triggered_by: str,
+    apply: bool = True,
+    recent_override: list[dict] | None = None,
+) -> tuple[FinanceExtractOut, object, int, list[dict]]:
+    """One finance_extract turn; validated intents only ever reach
+    apply_items (money policy lives in orchestrator/actions.decide)."""
+    input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    input_data["current_date"] = local_today().isoformat()
+    slim["task"] = "finance_extract"
+    run = await engine.run_agent(
+        agent.slug,
+        input_data,
+        triggered_by=triggered_by,
+        task="finance_extract",
+        json_mode=True,
+        persist_input=slim,
+    )
+    try:
+        out = FinanceExtractOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
+    items: list[dict] = []
+    for action in out.actions:
+        if action.action not in (
+            "create_transaction",
+            "update_transaction",
+            "delete_transaction",
+            "set_transaction_status",
+            "",
+        ):
+            raise ValueError(f"Unknown finance action '{action.action}'")
+        if action.action == "create_transaction" and action.transaction is not None:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "finances",
+                    "kind": "create_transaction",
+                    "payload": action.transaction.model_dump(mode="json"),
+                }
+            )
+        elif action.action == "update_transaction" and action.transaction_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "finances",
+                    "kind": "update_transaction",
+                    "payload": {
+                        "transaction_id": action.transaction_id,
+                        "fields": action.fields or {},
+                    },
+                }
+            )
+        elif action.action == "delete_transaction" and action.transaction_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "finances",
+                    "kind": "delete_transaction",
+                    "payload": {"transaction_id": action.transaction_id},
+                }
+            )
+        elif action.action == "set_transaction_status" and action.transaction_id and action.status:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "finances",
+                    "kind": "set_transaction_status",
+                    "payload": {
+                        "transaction_id": action.transaction_id,
+                        "status": action.status,
+                        "at": action.at,
+                    },
+                }
+            )
+    applied = 0
+    if apply and items:
+        applied, _ids = await orchestrator_actions.apply_items(session, items)
+    return out, run, applied, items
+
+
+async def _body_extract_turn(
+    session: AsyncSession,
+    engine: AgentEngine,
+    agent: Agent,
+    message: str,
+    *,
+    triggered_by: str,
+    apply: bool = True,
+    recent_override: list[dict] | None = None,
+) -> tuple[BodyExtractOut, object, int, list[dict]]:
+    """One body_extract turn (food entry / workout log / new template),
+    applied through orchestrator apply_items like every other domain."""
+    from app.services.body.workouts import list_templates
+
+    input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    input_data["current_date"] = local_today().isoformat()
+    template_models = await list_templates(session)
+    valid_template_ids = {str(t.id) for t in template_models}
+    valid_exercise_ids = {
+        ex.get("exercise_id")
+        for t in template_models
+        for ex in (t.exercises or [])
+        if isinstance(ex, dict) and ex.get("exercise_id")
+    }
+    input_data["templates"] = [
+        {
+            "id": str(t.id),
+            "name": t.name,
+            "exercises": [
+                {
+                    "exercise_id": ex.get("exercise_id"),
+                    "name": ex.get("name"),
+                }
+                for ex in (t.exercises or [])
+                if isinstance(ex, dict)
+            ],
+        }
+        for t in template_models
+    ]
+    slim["task"] = "body_extract"
+    run = await engine.run_agent(
+        agent.slug,
+        input_data,
+        triggered_by=triggered_by,
+        task="body_extract",
+        json_mode=True,
+        persist_input=slim,
+    )
+    try:
+        out = BodyExtractOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
+    today = local_today().isoformat()
+    items: list[dict] = []
+    for action in out.actions:
+        if action.action == "create_food_entry" and (action.text or "").strip():
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "create_food_entry",
+                    "payload": {
+                        "text": action.text.strip(),
+                        "eaten_on": action.performed_on or today,
+                    },
+                }
+            )
+        elif action.action == "log_workout" and action.template_id and action.template_id in valid_template_ids:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "log_workout",
+                    "payload": {
+                        "template_id": action.template_id,
+                        "performed_on": action.performed_on or today,
+                        "exercises": action.exercises,
+                        "duration_sec": action.duration_sec,
+                        "notes": action.notes,
+                    },
+                }
+            )
+        elif action.action == "analyze_food":
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "analyze_food_entries",
+                    "payload": {"date": action.performed_on or today},
+                }
+            )
+        elif action.action == "update_template" and action.template_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "update_template",
+                    "payload": {
+                        "template_id": action.template_id,
+                        "fields": action.fields or {},
+                    },
+                }
+            )
+        elif action.action == "delete_template" and action.template_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "delete_template",
+                    "payload": {"template_id": action.template_id},
+                }
+            )
+        elif action.action == "update_log" and action.log_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "update_log",
+                    "payload": {
+                        "log_id": action.log_id,
+                        "performed_on": action.performed_on,
+                        "exercises": action.exercises,
+                        "duration_sec": action.duration_sec,
+                        "notes": action.notes,
+                    },
+                }
+            )
+        elif action.action == "delete_log" and action.log_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "delete_log",
+                    "payload": {"log_id": action.log_id},
+                }
+            )
+        elif action.action == "update_food_entry" and action.entry_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "update_food_entry",
+                    "payload": {
+                        "entry_id": action.entry_id,
+                        "fields": action.fields or {},
+                    },
+                }
+            )
+        elif action.action == "delete_food_entry" and action.entry_id:
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "delete_food_entry",
+                    "payload": {"entry_id": action.entry_id},
+                }
+            )
+        elif (
+            action.action == "create_template"
+            and action.template is not None
+            and (
+                not valid_exercise_ids
+                or all(
+                    ex.exercise_id in valid_exercise_ids
+                    for ex in action.template.exercises
+                )
+            )
+        ):
+            items.append(
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "body",
+                    "kind": "create_template",
+                    "payload": action.template.model_dump(mode="json"),
+                }
+            )
+        elif action.action and action.action not in (
+            "create_food_entry",
+            "log_workout",
+            "create_template",
+            "analyze_food",
+            "update_template",
+            "delete_template",
+            "update_log",
+            "delete_log",
+            "update_food_entry",
+            "delete_food_entry",
+        ):
+            raise ValueError(f"Unknown body action '{action.action}'")
+        # Known action with invalid parameters (unknown template or
+        # exercise ids): dropped here so apply never burns a second
+        # LLM call on the summary fallback; the reply already says so.
+    applied = 0
+    if apply and items:
+        applied, _ids = await orchestrator_actions.apply_items(session, items)
+    return out, run, applied, items
+
+
 async def _clarify_turn(
     session: AsyncSession, engine: AgentEngine, agent: Agent, message: str, clarification, *, triggered_by: str
 ) -> tuple[ClarifyAnswerOut, object]:
@@ -371,6 +1006,27 @@ async def _clarify_turn(
             agent_id=agent.id,
             agent_run_id=run.id,
         )
+    amendment = (out.playbook_amendment or "").strip()
+    if amendment and agent.domain:
+        # General behaviour lessons do not enter the playbook directly:
+        # they become a Briefing proposal and apply only on acceptance
+        # (services/proposals.py appends to <domain>.amendments.md).
+        session.add(
+            AgentProposal(
+                domain=agent.domain,
+                agent_id=agent.id,
+                run_id=run.id,
+                kind="playbook_amendment",
+                title=f"Playbook amendment: {amendment[:72]}",
+                rationale=(
+                    "Proposed by the agent during a clarification. It "
+                    "joins the playbook only after you accept it here; "
+                    "it never overrides confirmation or safety rules."
+                ),
+                payload={"amendment": amendment[:2000]},
+            )
+        )
+        await session.commit()
     return out, run
 
 
@@ -476,6 +1132,53 @@ async def _worker_chat(
                 user_message_id=user_id,
                 assistant_message_id=assistant_id,
             )
+        if agent.domain in ("finances", "body") and not _looks_like_question(payload.message):
+            # Extract-first direct chat; a non-JSON reply (questions,
+            # weak models) falls through to the plain summary turn below
+            # instead of failing the conversation.
+            try:
+                if agent.domain == "finances":
+                    out, run, _applied, items = await _finance_extract_turn(
+                        session, engine, agent, payload.message, triggered_by="user", apply=False
+                    )
+                else:
+                    out, run, _applied, items = await _body_extract_turn(
+                        session, engine, agent, payload.message, triggered_by="user", apply=False
+                    )
+                # Same deterministic confirmation policy as delegated
+                # turns: inferred money/updates wait as a pending card,
+                # explicit imperatives apply now.
+                if items:
+                    if orchestrator_actions.decide(items, out.requires_confirmation) == "confirm":
+                        await orchestrator_actions.create_pending(
+                            session,
+                            conversation_id=payload.conversation_id,
+                            agent_slug=agent.slug,
+                            domain=agent.domain,
+                            title=orchestrator_actions.action_title(items),
+                            payload={"items": items, "worker_reply": out.reply.strip()},
+                            run_id=run.id,
+                            rationale=out.reply.strip(),
+                        )
+                    else:
+                        await orchestrator_actions.apply_items(session, items)
+                user_id, assistant_id = await _record_turn(
+                    session, agent.slug, payload.message, out.reply.strip(), run.id, conversation_id=payload.conversation_id
+                )
+                return ChatResponse(
+                    reply=out.reply.strip(),
+                    agent=agent.slug,
+                    user_message_id=user_id,
+                    assistant_message_id=assistant_id,
+                )
+            except (
+                ValidationError,
+                ValueError,
+                BodyValidationError,
+                BodyNotFoundError,
+                FinanceValidationError,
+            ):
+                pass
         input_data, slim, _doc_version = await _domain_input(
             session, agent, payload.message
         )
@@ -617,6 +1320,17 @@ async def _delegate_one(
     if agent is None:
         return None
 
+    # The worker's own thread holds only past summaries, never the
+    # user's words — follow-up turns ("potvrđujem", "odvoji 50") would
+    # lose every fact stated earlier. Within one conversation the
+    # delegated turn therefore reads the Neuro thread as its recent
+    # messages (the current message is already in the input).
+    conversation_recent = None
+    if payload.conversation_id is not None:
+        conversation_recent = await _recent(
+            session, NEURO_SLUG, limit=10, conversation_id=payload.conversation_id
+        )
+
     async def _finish_items(
         items: list[dict], *, model_requires: bool, summary: str, run, task: str
     ) -> dict:
@@ -691,7 +1405,8 @@ async def _delegate_one(
 
     if domain == "goals":
         out, run, _created = await _goal_extract_turn(
-            session, engine, agent, payload.message, triggered_by="neuro", apply=False
+            session, engine, agent, payload.message, triggered_by="neuro", apply=False,
+            recent_override=conversation_recent,
         )
         summary = _cap_words(out.reply.strip())
         if not summary:
@@ -706,6 +1421,34 @@ async def _delegate_one(
                     "payload": out.goal.model_dump(mode="json"),
                 }
             ]
+        elif out.action in ("complete", "failed", "extend") and out.goal_id:
+            items = [
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "goals",
+                    "kind": "set_goal_status",
+                    "payload": {
+                        "goal_id": out.goal_id,
+                        "status": {
+                            "complete": "completed",
+                            "failed": "failed",
+                            "extend": "extended",
+                        }[out.action],
+                        "target_date": (
+                            str(out.new_target_date) if out.new_target_date else None
+                        ),
+                    },
+                }
+            ]
+        elif out.action == "delete" and out.goal_id:
+            items = [
+                {
+                    "agent_slug": agent.slug,
+                    "domain": "goals",
+                    "kind": "delete_goal",
+                    "payload": {"goal_id": out.goal_id},
+                }
+            ]
         result = await _finish_items(
             items, model_requires=out.requires_confirmation, summary=summary, run=run,
             task="goal_extract",
@@ -713,7 +1456,8 @@ async def _delegate_one(
         return result
     if domain == "schedule":
         out, run, _applied = await _schedule_extract_turn(
-            session, engine, agent, payload.message, triggered_by="neuro", apply=False
+            session, engine, agent, payload.message, triggered_by="neuro", apply=False,
+            recent_override=conversation_recent,
         )
         summary = _cap_words(out.reply.strip())
         if not summary:
@@ -734,7 +1478,8 @@ async def _delegate_one(
         return result
     if domain == "car":
         out, run, _applied, items = await _car_extract_turn(
-            session, engine, agent, payload.message, triggered_by="neuro", apply=False
+            session, engine, agent, payload.message, triggered_by="neuro", apply=False,
+            recent_override=conversation_recent,
         )
         summary = _cap_words(out.reply.strip())
         if not summary:
@@ -744,13 +1489,59 @@ async def _delegate_one(
             task="car_extract",
         )
         return result
+    if domain in ("finances", "body") and not _looks_like_question(payload.message):
+        # Extract-first delegation with summary fallback: a weak model
+        # that answers prose instead of action JSON still contributes
+        # its ≤120-word summary below instead of dropping the domain.
+        try:
+            if domain == "finances":
+                out, run, _applied, items = await _finance_extract_turn(
+                    session, engine, agent, payload.message, triggered_by="neuro", apply=False,
+                    recent_override=conversation_recent,
+                )
+                task_name = "finance_extract"
+            else:
+                out, run, _applied, items = await _body_extract_turn(
+                    session, engine, agent, payload.message, triggered_by="neuro", apply=False,
+                    recent_override=conversation_recent,
+                )
+                task_name = "body_extract"
+            summary = _cap_words(out.reply.strip())
+            if summary:
+                return await _finish_items(
+                    items, model_requires=out.requires_confirmation, summary=summary, run=run,
+                    task=task_name,
+                )
+        except (
+            ValueError,
+            ValidationError,
+            BodyValidationError,
+            BodyNotFoundError,
+            FinanceValidationError,
+        ) as exc:
+            logger.warning(
+                "Extract delegation to %s failed (%s); falling back to summary",
+                domain, exc,
+            )
     doc = await documents.get_document(session, domain) if domain else None
     input_data: dict = {
         "message": payload.message,
-        "recent_messages": await _recent(session, agent.slug, limit=DELEGATED_RECENT_LIMIT),
+        "recent_messages": (
+            conversation_recent
+            if conversation_recent is not None
+            else await _recent(session, agent.slug, limit=DELEGATED_RECENT_LIMIT)
+        ),
     }
     if doc is not None and doc.content_md.strip():
         input_data["domain_document"] = documents.document_excerpt(doc.content_md)
+    live = await _live_facts(session, domain)
+    if live:
+        input_data["live_facts"] = live
+    from app.services import inbox as inbox_service
+
+    inbox_facts = await inbox_service.unread(session, domain)
+    if inbox_facts:
+        input_data["inbox_facts"] = inbox_facts
     slim = {
         "message": payload.message,
         "agent": agent.slug,
@@ -853,6 +1644,67 @@ async def get_chat_history(
     )
 
 
+async def _run_one_delegation(
+    session: AsyncSession,
+    engine: AgentEngine,
+    payload: ChatRequest,
+    domain: str,
+    on_event: Callable[[dict], Awaitable[None]] | None,
+) -> dict | None:
+    """One delegation with its streaming events, awaited to completion
+    before returning (callers run delegations strictly sequentially:
+    wave 2 must not start until wave 1's actions are committed).
+    Returns the delegation result with ``domain`` set, or None on any
+    agent/validation failure (caller falls back to a direct answer)."""
+    try:
+        resolved_agent = None
+        if on_event is not None:
+            resolved_agent = await find_domain_agent(session, domain)
+            if resolved_agent is not None:
+                await on_event(
+                    {
+                        "type": "routed",
+                        "domain": domain,
+                        "agent": resolved_agent.slug,
+                        "agent_name": resolved_agent.name,
+                    }
+                )
+        result = await _delegate_one(
+            session, engine, payload, domain, agent=resolved_agent, on_event=on_event
+        )
+    except (
+        LLMRouterError,
+        AgentEngineError,
+        ValueError,
+        ScheduleValidationError,
+        CarValidationError,
+        CarNotFoundError,
+        BodyValidationError,
+        BodyNotFoundError,
+        FinanceValidationError,
+    ) as exc:
+        logger.warning("Delegation to %s failed, answering directly: %s", domain, exc)
+        if on_event is not None:
+            await on_event({"type": "delegation_failed", "domain": domain})
+        return None
+    if result is not None:
+        result["domain"] = domain
+        if on_event is not None:
+            await on_event(
+                {
+                    "type": "subagent_summary",
+                    "domain": domain,
+                    "agent": result["agent"].slug,
+                    "agent_name": result["agent"].name,
+                    "text": result["summary"],
+                    "task": result["task"],
+                    "action_applied": result["action_applied"],
+                    "actions_applied": result["actions_applied"],
+                }
+            )
+    return result
+
+
 async def _neuro_turn(
     session: AsyncSession,
     engine: AgentEngine,
@@ -940,53 +1792,48 @@ async def _neuro_turn(
                     }
                 )
     else:
-        routed = route_domain(payload.message)
-        routed_domains = [routed] if routed else actionable_tied_domains(payload.message)
+        # A goals-led multi-domain message delegates every mentioned
+        # domain (goals first); only otherwise does the single winner
+        # route. Checking the winner first would silently drop e.g.
+        # Herald/Ledger whenever goals merely scored higher.
+        multi = actionable_tied_domains(payload.message)
+        if multi:
+            routed_domains = multi
+        else:
+            routed = route_domain(payload.message)
+            routed_domains = [routed] if routed else tied_domains(payload.message)
+    # Wave-2 snapshot: inbox facts created by this turn's applied
+    # actions (below) chain-react into untouched domains.
+    from app.services import inbox as _inbox
+
+    _inbox_before = {
+        d: await _inbox.unread_ids(session, d)
+        for d in ("body", "finances", "car", "goals", "schedule")
+    }
     for domain in routed_domains:
-        try:
-            resolved_agent = None
-            if on_event is not None:
-                resolved_agent = await find_domain_agent(session, domain)
-                if resolved_agent is not None:
-                    await on_event(
-                        {
-                            "type": "routed",
-                            "domain": domain,
-                            "agent": resolved_agent.slug,
-                            "agent_name": resolved_agent.name,
-                        }
-                    )
-            result = await _delegate_one(
-                session, engine, payload, domain, agent=resolved_agent, on_event=on_event
-            )
-        except (
-            LLMRouterError,
-            AgentEngineError,
-            ValueError,
-            ScheduleValidationError,
-            CarValidationError,
-            CarNotFoundError,
-        ) as exc:
-            logger.warning("Delegation to %s failed, answering directly: %s", domain, exc)
-            if on_event is not None:
-                await on_event({"type": "delegation_failed", "domain": domain})
-            continue
+        result = await _run_one_delegation(session, engine, payload, domain, on_event)
         if result is not None:
-            result["domain"] = domain
             delegations.append(result)
-            if on_event is not None:
-                await on_event(
-                    {
-                        "type": "subagent_summary",
-                        "domain": domain,
-                        "agent": result["agent"].slug,
-                        "agent_name": result["agent"].name,
-                        "text": result["summary"],
-                        "task": result["task"],
-                        "action_applied": result["action_applied"],
-                        "actions_applied": result["actions_applied"],
-                    }
-                )
+    # Wave 2 (chaining): if wave-1 actions emitted fresh inbox facts
+    # for a domain that has not run yet in this turn, delegate that
+    # domain now (max two), sequentially, with the same streaming
+    # events as wave 1 — e.g. a birthday event chains into Ledger's
+    # financial assessment within the same answer.
+    if delegations and any(item.get("action_applied") for item in delegations):
+        _already = {item["domain"] for item in delegations}
+        _chained = 0
+        for domain in ("body", "finances", "car", "goals", "schedule"):
+            if _chained >= 2:
+                break
+            if domain in _already:
+                continue
+            _new_ids = await _inbox.unread_ids(session, domain) - _inbox_before.get(domain, set())
+            if not _new_ids:
+                continue
+            _chained += 1
+            result = await _run_one_delegation(session, engine, payload, domain, on_event)
+            if result is not None:
+                delegations.append(result)
     delegated_domains = {item["domain"] for item in delegations}
     _memory_limit = (
         DELEGATED_MEMORY_CONTEXT_MAX_CHARS if delegations else MEMORY_CONTEXT_MAX_CHARS

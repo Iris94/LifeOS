@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import raise_service_error
@@ -42,9 +42,35 @@ async def get_events(session: AsyncSession = Depends(get_db)) -> list:
 
 @router.post("/events", response_model=ScheduleEventOut, status_code=201)
 async def post_event(
-    payload: ScheduleEventCreate, session: AsyncSession = Depends(get_db)
+    payload: ScheduleEventCreate,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> object:
-    return await create_event(session, payload)
+    event = await create_event(session, payload)
+    # Occasions/deadlines and tagged events trigger the affected
+    # domain's on-demand analysis now (e.g. finances for a birthday).
+    targets = {payload.domain} if payload.domain else set()
+    if payload.amount_bam is not None or payload.kind in ("birthday", "deadline"):
+        targets.add("finances")
+    targets.discard("schedule")
+    if targets:
+        from app.services.jobs import run_ondemand_background
+
+        for domain in sorted(targets)[:2]:
+            background_tasks.add_task(run_ondemand_background, domain)
+    from app.services.agent_engine import find_domain_agent
+    from app.services.clarifications import maybe_clarification
+
+    agent = await find_domain_agent(session, "schedule")
+    event.clarification = await maybe_clarification(
+        session,
+        agent,
+        domain="schedule",
+        title="Calendar event",
+        context={"kind": "event", "event_date": str(payload.event_date)},
+        user_text=f"{payload.title}\n{payload.notes}",
+    )
+    return event
 
 
 @router.patch("/events/{event_id}", response_model=ScheduleEventOut)

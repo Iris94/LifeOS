@@ -28,7 +28,7 @@ from app.services.finances.stats import collect_finance_facts
 from app.services.reports import create_report
 
 # Switch on once there are about three months of real transactions.
-OPINION_JOB_ENABLED = False
+OPINION_JOB_ENABLED = True
 
 FINANCE_DOCUMENT_TITLE = "Finances review"
 

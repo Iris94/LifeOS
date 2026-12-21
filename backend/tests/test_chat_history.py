@@ -146,13 +146,20 @@ def test_route_domain_clear_winner_and_tie():
 def test_actionable_tied_domains_only_for_goals_schedule_tie():
     message = "mami rođendan 20. februara, odvoji 100 KM kao goal poklon"
     assert route_domain(message) is None
-    assert actionable_tied_domains(message) == ["goals", "schedule"]
-    # Ordinary ties stay unrouted, and a single winner is not a tie.
+    # Goals leads; every other mentioned domain (finances: odvoji/poklon,
+    # schedule: rođendan) gets its own delegated turn instead of being
+    # dropped by the single-winner route.
+    assert actionable_tied_domains(message) == ["goals", "finances", "schedule"]
+    # Ordinary ties without goals stay unrouted, and goals alone is not
+    # multi-domain.
     assert actionable_tied_domains("trening i novac") == []
     assert actionable_tied_domains("želim kupiti cilj") == []
     assert actionable_tied_domains("zdravo") == []
-    # A goals tie with another domain delegates both, goals first.
+    # A goals message delegates the other domain even when goals scores
+    # higher (no exact tie needed), goals first.
     assert actionable_tied_domains("imam goal da dobijem 5 kila misica") == ["goals", "body"]
+    # A bare savings imperative reaches both the goals and finances agents.
+    assert actionable_tied_domains("odvoji 50") == ["goals", "finances"]
 
 
 def test_neuro_delegates_and_caps_summary(client, fake_session, monkeypatch):
@@ -177,10 +184,12 @@ def test_neuro_delegates_and_caps_summary(client, fake_session, monkeypatch):
     summary_words = body["subagent_summary"].split()
     assert len(summary_words) == 120
 
-    # Sub-agent called first with the subagent task, then Neuro final
-    # with a slim persisted input (no memory/documents copies).
+    # Pure question: extract is skipped entirely (one summary call, no
+    # wasted extract attempt), then Neuro final with a slim persisted
+    # input (no memory/documents copies).
     assert CALLS[0]["slug"] == "kinetix"
     assert CALLS[0]["kwargs"]["task"] == "chat_subagent"
+    assert all(c["kwargs"].get("task") != "body_extract" for c in CALLS)
     neuro_call = CALLS[-1]
     assert neuro_call["slug"] == "neuro"
     assert neuro_call["input"]["delegated"]["domain"] == "body"
@@ -219,7 +228,11 @@ def test_neuro_delegation_to_goals_creates_goal(client, fake_session, monkeypatc
 
     assert response.status_code == 200
     body = response.json()
-    assert [s["kind"] for s in body["segments"]] == ["question", "summary", "answer"]
+    # The explicit date also delegates schedule (date signal), so both
+    # agents contribute segments before Neuro's answer.
+    assert [s["kind"] for s in body["segments"]] == [
+        "question", "summary", "question", "summary", "answer",
+    ]
     assert body["segments"][1]["agent"] == "summit"
     goals = fake_session.store[Goal]
     assert len(goals) == 1
@@ -227,8 +240,8 @@ def test_neuro_delegation_to_goals_creates_goal(client, fake_session, monkeypatc
     assert CALLS[0]["kwargs"]["task"] == "goal_extract"
     assert CALLS[0]["triggered_by"] == "neuro"
     delegated = CALLS[-1]["input"]["delegated"]
-    assert delegated["task"] == "goal_extract"
-    assert delegated["action_applied"] is True
+    assert delegated[0]["task"] == "goal_extract"
+    assert delegated[0]["action_applied"] is True
     worker_rows = [m for m in fake_session.store[ChatMessage] if m.agent_slug == "summit"]
     assert len(worker_rows) == 1
     assert worker_rows[0].role == "assistant"
@@ -256,6 +269,134 @@ def test_neuro_delegation_to_schedule_creates_event_once(client, fake_session, m
     assert delegated["actions_applied"] >= 1
 
 
+def test_roll_forward_never_lands_in_the_past():
+    from app.api.chat import _roll_forward
+
+    today = date(2026, 12, 20)
+    assert _roll_forward(date(2026, 2, 20), today) == date(2027, 2, 20)
+    assert _roll_forward(date(2027, 2, 20), today) == date(2027, 2, 20)
+    assert _roll_forward(date(2026, 12, 20), today) == date(2026, 12, 20)
+    assert _roll_forward(date(2024, 2, 29), date(2025, 3, 1)) == date(2026, 2, 28)
+
+
+def test_goal_extract_fills_bare_existing_goal_and_plans_savings(client, fake_session, monkeypatch):
+    from app.models.finance_transaction import FinanceTransaction
+    from app.services.finances.dates import local_today
+
+    monkeypatch.setattr(chat_module, "AgentEngine", DelegatingEngine)
+    _noop_background_setup(monkeypatch)
+    _seed_agents(fake_session)
+    CALLS.clear()
+    # A goal created bare by an earlier confirmation turn: no amount,
+    # no date, so the finance daily job could never plan savings for it.
+    bare = Goal(
+        id=uuid4(), title="Mum gift", text="Birthday present.", domain="goals",
+        target_date=None, target_amount_bam=None, status="active", finance_note="",
+    )
+    fake_session.add(bare)
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "odvoji novac za poklon za mamu do 20. februara",
+            "agent": "summit",
+        },
+    )
+
+    assert response.status_code == 200
+    goals = fake_session.store[Goal]
+    assert len(goals) == 1  # merged, not duplicated
+    assert goals[0].target_amount_bam is not None
+    assert goals[0].target_date == date(2027, 2, 20)
+    # The extract turn knows today (the contracts resolve dates against it).
+    assert CALLS[0]["input"]["current_date"] == local_today().isoformat()
+    # This month's planned savings row exists immediately, marker and all.
+    rows = [r for r in fake_session.store[FinanceTransaction] if r.domain == "goals"]
+    assert len(rows) == 1
+    assert rows[0].type == "savings"
+    assert rows[0].kind == "planned"
+    assert f"[goal:{bare.id}:" in (rows[0].notes or "")
+
+
+def test_schedule_extract_rolls_past_one_off_event_to_next_occurrence(client, fake_session, monkeypatch):
+    from app.services.finances.dates import local_today
+
+    class PastEventEngine(DelegatingEngine):
+        async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+            if kwargs.get("task") == "schedule_extract":
+                CALLS.append({"slug": slug, "input": input_data, "kwargs": kwargs})
+                result = {
+                    "reply": "Saved — deadline 20 February.",
+                    "requires_confirmation": False,
+                    "actions": [
+                        {
+                            "action": "create_event",
+                            "event": {
+                                "title": "Gift deadline",
+                                "event_date": "2026-02-20",
+                                "kind": "deadline",
+                                "yearly": False,
+                                "remind_before_days": 7,
+                                "notes": "",
+                                "domain": None,
+                                "amount_bam": None,
+                            },
+                            "note": None,
+                            "event_id": None,
+                            "note_id": None,
+                        }
+                    ],
+                }
+                return SimpleNamespace(id=uuid4(), output_data={"result": json.dumps(result)})
+            return await super().run_agent(slug, input_data, triggered_by, **kwargs)
+
+    monkeypatch.setattr(chat_module, "AgentEngine", PastEventEngine)
+    _noop_background_setup(monkeypatch)
+    _seed_agents(fake_session)
+    CALLS.clear()
+
+    response = client.post(
+        "/api/chat",
+        json={"message": "rok za poklon je 20. februar", "agent": "herald"},
+    )
+
+    assert response.status_code == 200
+    events = fake_session.store[ScheduleEvent]
+    assert len(events) == 1
+    assert events[0].event_date >= local_today()
+    assert (events[0].event_date.month, events[0].event_date.day) == (2, 20)
+    assert CALLS[0]["input"]["current_date"] == local_today().isoformat()
+
+
+def test_delegated_turn_reads_neuro_conversation_recent(client, fake_session, monkeypatch):
+    monkeypatch.setattr(chat_module, "AgentEngine", DelegatingEngine)
+    _noop_background_setup(monkeypatch)
+    _seed_agents(fake_session)
+    CALLS.clear()
+    conversation_id = uuid4()
+    fake_session.add(
+        ChatMessage(
+            id=uuid4(), agent_slug="neuro", role="user",
+            text="mami rođendan 20. februara, poklon 100 KM",
+            conversation_id=conversation_id,
+        )
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "želim kupiti poklon za mamu, cilj je 100 KM do 20. februara",
+            "conversation_id": str(conversation_id),
+        },
+    )
+
+    assert response.status_code == 200
+    worker_call = CALLS[0]
+    assert worker_call["slug"] == "summit"
+    recent_texts = [m["text"] for m in worker_call["input"]["recent_messages"]]
+    assert "mami rođendan 20. februara, poklon 100 KM" in recent_texts
+
+
 def test_delegated_invalid_extract_falls_back_to_direct_neuro(client, fake_session, monkeypatch):
     class InvalidEngine(DelegatingEngine):
         async def run_agent(self, slug, input_data, triggered_by, **kwargs):
@@ -277,9 +418,12 @@ def test_delegated_invalid_extract_falls_back_to_direct_neuro(client, fake_sessi
     assert response.status_code == 200
     body = response.json()
     assert body["reply"] == "Here is the plan."
-    assert body["segments"] == []
+    # Goals delegation failed and fell back, but the date signal also
+    # delegated schedule, whose summary still reaches Neuro.
+    assert [s["kind"] for s in body["segments"]] == ["question", "summary", "answer"]
+    assert body["segments"][1]["agent"] != "summit"
     assert fake_session.store[Goal] == []
-    assert "delegated" not in CALLS[-1]["input"]
+    assert CALLS[-1]["input"]["delegated"]["domain"] == "schedule"
 
 
 def test_delegated_turn_prunes_neuro_context(client, fake_session, monkeypatch):
@@ -390,8 +534,13 @@ def test_chat_stream_delegation_failure_falls_back_to_final(client, fake_session
     )
 
     events = _ndjson(response)
-    assert [e["type"] for e in events] == ["routed", "delegation_failed", "final"]
-    assert events[2]["response"]["reply"] == "Here is the plan."
+    types = [e["type"] for e in events]
+    # Goals delegation fails, schedule (date signal) still succeeds,
+    # and the stream ends in a normal final answer.
+    assert types[0] == "routed"
+    assert "delegation_failed" in types
+    assert types[-1] == "final"
+    assert events[-1]["response"]["reply"] == "Here is the plan."
     assert fake_session.store[Goal] == []
 
 

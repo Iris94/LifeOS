@@ -20,6 +20,15 @@ machine over accepted points:
 
 Raw pings at or before a closed trip's end are pruned once the trip is
 recorded/discarded; the trip summary is the durable record.
+
+Preferred trigger (simpler, replaces Android activity detection):
+MacroDroid sends a ``bt_start`` activity ping when the car Bluetooth
+FM receiver connects, periodic location pings while connected, and a
+``bt_end`` ping on disconnect. Explicit BT sessions
+(``detect_bt_sessions``) then define trips directly — distance is the
+sum of consecutive ping segments >= 300 m writes a mileage entry.
+Streams without BT markers keep the legacy detection above unchanged,
+so the phone setup can migrate by changing MacroDroid triggers only.
 """
 
 import math
@@ -73,9 +82,17 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(a))
 
 
-def _accepted_points(pings: Sequence[CarLocationPing]) -> list[CarLocationPing]:
+def _accepted_points(
+    pings: Sequence[CarLocationPing], *, keep_markers: bool = False
+) -> list[CarLocationPing]:
     points: list[CarLocationPing] = []
     for ping in sorted(pings, key=lambda p: p.recorded_at):
+        # BT markers describe moments, not movement: the connect event
+        # happens while stationary (the common case!), so markers bypass
+        # accuracy/movement filters and always enter the stream.
+        if keep_markers and ping.activity in (BT_START_ACTIVITY, BT_END_ACTIVITY):
+            points.append(ping)
+            continue
         if ping.accuracy_m is not None and ping.accuracy_m > MAX_ACCURACY_M:
             continue
         if points:
@@ -179,12 +196,152 @@ async def _resolve_vehicle(session: AsyncSession, vehicle_id: UUID | None) -> Ca
     return vehicles[0]
 
 
+BT_START_ACTIVITY = "bt_start"
+BT_END_ACTIVITY = "bt_end"
+BT_MIN_TRIP_M = 300.0
+BT_ORPHAN_AFTER = timedelta(hours=12)
+
+
+def detect_bt_sessions(
+    pings: Sequence[CarLocationPing], now: datetime
+) -> list[DetectedTrip]:
+    """Explicit Bluetooth sessions: connect marker → disconnect marker.
+
+    MacroDroid sends a ping with activity ``bt_start`` when the car FM
+    receiver connects and ``bt_end`` when it disconnects, plus periodic
+    location pings in between. Distance is the sum of consecutive
+    haversine segments (road-ish distance, not straight-line start→end).
+    An orphaned start (end event lost) closes at the last ping once it
+    is 12 h old. No speed/activity heuristics: the BT connection to the
+    car IS the vehicle signal."""
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    points = _accepted_points(pings, keep_markers=True)
+    sessions: list[DetectedTrip] = []
+    start_idx: int | None = None
+
+    def close(end_idx: int) -> None:
+        nonlocal start_idx
+        if start_idx is None:
+            return
+        segment = points[start_idx : end_idx + 1]
+        if len(segment) >= 2:
+            distance = sum(
+                haversine_m(a.lat, a.lon, b.lat, b.lon)
+                for a, b in zip(segment, segment[1:])
+            )
+            max_speed = 0.0
+            for a, b in zip(segment, segment[1:]):
+                dt = (b.recorded_at - a.recorded_at).total_seconds()
+                if dt > 0:
+                    max_speed = max(
+                        max_speed, haversine_m(a.lat, a.lon, b.lat, b.lon) / dt
+                    )
+            sessions.append(
+                DetectedTrip(
+                    started_at=segment[0].recorded_at,
+                    ended_at=segment[-1].recorded_at,
+                    distance_m=distance,
+                    start_lat=segment[0].lat,
+                    start_lon=segment[0].lon,
+                    end_lat=segment[-1].lat,
+                    end_lon=segment[-1].lon,
+                    ping_count=len(segment),
+                    vehicle_like=True,
+                    max_speed_mps=max_speed,
+                )
+            )
+        start_idx = None
+
+    for idx, ping in enumerate(points):
+        if ping.activity == BT_START_ACTIVITY:
+            if start_idx is not None:
+                close(idx - 1 if idx > 0 else idx)
+            start_idx = idx
+        elif ping.activity == BT_END_ACTIVITY and start_idx is not None:
+            close(idx)
+    if start_idx is not None and points:
+        if now - points[-1].recorded_at > BT_ORPHAN_AFTER:
+            close(len(points) - 1)
+    return sessions
+
+
+async def _record_detected(
+    session: AsyncSession,
+    vehicle: CarVehicle,
+    detected: DetectedTrip,
+    *,
+    recorded: bool,
+    note: str,
+) -> CarTrip | None:
+    """Persist one detected trip and, when recorded, its mileage entry
+    (latest odometer + trip distance). None when already stored."""
+    dup_result = await session.execute(
+        select(CarTrip).where(
+            CarTrip.vehicle_id == vehicle.id,
+            CarTrip.started_at == detected.started_at,
+            CarTrip.ended_at == detected.ended_at,
+        )
+    )
+    if dup_result.scalars().first() is not None:
+        return None
+    entry_id: UUID | None = None
+    if recorded:
+        latest_result = await session.execute(
+            select(CarEntry)
+            .where(CarEntry.vehicle_id == vehicle.id, CarEntry.kind == "mileage")
+            .order_by(CarEntry.occurred_on.desc(), CarEntry.created_at.desc())
+            .limit(1)
+        )
+        latest = latest_result.scalars().first()
+        if latest is not None and latest.mileage_km is not None:
+            base_km = latest.mileage_km
+        else:
+            base_km = vehicle.initial_mileage_km or 0
+        add_km = int(math.floor(detected.distance_m / 1000 + 0.5))
+        start_local = as_local(detected.started_at)
+        end_local = as_local(detected.ended_at)
+        entry = CarEntry(
+            vehicle_id=vehicle.id,
+            kind="mileage",
+            mileage_km=base_km + add_km,
+            text=(
+                f"GPS trip {detected.distance_m / 1000:.1f} km "
+                f"({start_local:%H:%M}–{end_local:%H:%M})"
+            ),
+            occurred_on=end_local.date(),
+        )
+        session.add(entry)
+        await session.flush()
+        entry_id = entry.id
+    trip = CarTrip(
+        vehicle_id=vehicle.id,
+        status="recorded" if recorded else "discarded",
+        started_at=detected.started_at,
+        ended_at=detected.ended_at,
+        distance_m=detected.distance_m,
+        start_lat=detected.start_lat,
+        start_lon=detected.start_lon,
+        end_lat=detected.end_lat,
+        end_lon=detected.end_lon,
+        ping_count=detected.ping_count,
+        entry_id=entry_id,
+        note=note,
+    )
+    session.add(trip)
+    return trip
+
+
 async def ingest_ping(
     session: AsyncSession, payload: CarLocationPingRequest
 ) -> tuple[CarLocationPing, list[CarTrip]]:
     """Store one GPS sample (idempotent) and finalise any trips it closes."""
     vehicle = await _resolve_vehicle(session, payload.vehicle_id)
-    recorded_at = as_local(payload.recorded_at)
+    recorded_at = (
+        as_local(payload.recorded_at)
+        if payload.recorded_at is not None
+        else datetime.now(timezone.utc)
+    )
     activity = (payload.activity or "").strip().lower()[:40]
 
     result = await session.execute(
@@ -271,65 +428,40 @@ async def finalize_vehicle_trips(
         return []
 
     created: list[CarTrip] = []
-    for detected in detect_trips(pings, now):
-        dup_result = await session.execute(
-            select(CarTrip).where(
-                CarTrip.vehicle_id == vehicle.id,
-                CarTrip.started_at == detected.started_at,
-                CarTrip.ended_at == detected.ended_at,
+    # Bluetooth sessions take precedence: when the stream carries BT
+    # markers, those sessions are the trips (the legacy activity/speed
+    # state machine would double-count the same movement). Streams
+    # without markers keep the legacy detection unchanged.
+    has_bt_markers = any(
+        ping.activity in (BT_START_ACTIVITY, BT_END_ACTIVITY) for ping in pings
+    )
+    candidates: list[tuple[DetectedTrip, bool, str]] = []
+    if has_bt_markers:
+        for detected in detect_bt_sessions(pings, now):
+            candidates.append(
+                (
+                    detected,
+                    detected.distance_m >= BT_MIN_TRIP_M,
+                    f"BT trip {detected.distance_m / 1000:.1f} km, "
+                    f"max {detected.max_speed_mps * 3.6:.0f} km/h",
+                )
             )
+    else:
+        for detected in detect_trips(pings, now):
+            candidates.append(
+                (
+                    detected,
+                    detected.vehicle_like and detected.distance_m >= MIN_TRIP_M,
+                    f"{detected.distance_m / 1000:.1f} km, "
+                    f"max {detected.max_speed_mps * 3.6:.0f} km/h",
+                )
+            )
+    for detected, recorded, note in candidates:
+        trip = await _record_detected(
+            session, vehicle, detected, recorded=recorded, note=note
         )
-        if dup_result.scalars().first() is not None:
-            continue
-
-        recorded = detected.vehicle_like and detected.distance_m >= MIN_TRIP_M
-        entry_id: UUID | None = None
-        note = f"{detected.distance_m / 1000:.1f} km, max {detected.max_speed_mps * 3.6:.0f} km/h"
-        if recorded:
-            latest_result = await session.execute(
-                select(CarEntry)
-                .where(CarEntry.vehicle_id == vehicle.id, CarEntry.kind == "mileage")
-                .order_by(CarEntry.occurred_on.desc(), CarEntry.created_at.desc())
-                .limit(1)
-            )
-            latest = latest_result.scalars().first()
-            if latest is not None and latest.mileage_km is not None:
-                base_km = latest.mileage_km
-            else:
-                base_km = vehicle.initial_mileage_km or 0
-            add_km = int(math.floor(detected.distance_m / 1000 + 0.5))
-            start_local = as_local(detected.started_at)
-            end_local = as_local(detected.ended_at)
-            entry = CarEntry(
-                vehicle_id=vehicle.id,
-                kind="mileage",
-                mileage_km=base_km + add_km,
-                text=(
-                    f"GPS trip {detected.distance_m / 1000:.1f} km "
-                    f"({start_local:%H:%M}–{end_local:%H:%M})"
-                ),
-                occurred_on=end_local.date(),
-            )
-            session.add(entry)
-            await session.flush()
-            entry_id = entry.id
-
-        trip = CarTrip(
-            vehicle_id=vehicle.id,
-            status="recorded" if recorded else "discarded",
-            started_at=detected.started_at,
-            ended_at=detected.ended_at,
-            distance_m=detected.distance_m,
-            start_lat=detected.start_lat,
-            start_lon=detected.start_lon,
-            end_lat=detected.end_lat,
-            end_lon=detected.end_lon,
-            ping_count=detected.ping_count,
-            entry_id=entry_id,
-            note=note,
-        )
-        session.add(trip)
-        created.append(trip)
+        if trip is not None:
+            created.append(trip)
 
     if created:
         cutoff = max(trip.ended_at for trip in created)

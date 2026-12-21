@@ -88,6 +88,27 @@ export function ProposalModal({
           <p className="rounded-chat border-edge text-text border p-3 text-base">
             {String(proposal.payload.question ?? '')}
           </p>
+        ) : proposal.kind === 'playbook_amendment' ? (
+          <div className="rounded-chat border-edge text-text border p-3">
+            <p className="text-sm">
+              Accepting appends this to the {proposal.domain} agent's playbook
+              amendments. It takes effect from the next agent run.
+            </p>
+            <p className="mt-2 text-base whitespace-pre-wrap">
+              {String(proposal.payload.amendment ?? '')}
+            </p>
+          </div>
+        ) : proposal.kind === 'goal_create' || proposal.kind === 'schedule_event_create' ? (
+          <div className="rounded-chat border-edge text-text border p-3">
+            <p className="text-sm">
+              Accepting creates this{' '}
+              {proposal.kind === 'goal_create' ? 'goal' : 'calendar event'} through the
+              owning domain's service.
+            </p>
+            <p className="mt-2 text-base whitespace-pre-wrap">
+              {JSON.stringify(proposal.payload, null, 2)}
+            </p>
+          </div>
         ) : (
           <WorkoutProposalDiff proposal={proposal} />
         )}

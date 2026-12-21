@@ -88,6 +88,7 @@ def _expected_row(
         monthly_id=item.id,
         period_month=period,
         domain=item.domain,
+        extra_domains=list(item.extra_domains or []),
         source="system",
     )
 

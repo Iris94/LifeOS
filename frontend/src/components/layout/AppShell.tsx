@@ -23,6 +23,7 @@ import {
   useEventsCountQuery,
 } from '@/features/dashboard/api'
 import { useAgentsQuery } from '@/features/settings/api'
+import { useCouncilQuery } from '@/features/council/api'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
@@ -71,6 +72,7 @@ export function AppShell() {
     chatAgents.find((agent) => agent.slug === chatAgent)?.name ??
     (chatAgent === 'neuro' ? 'Neuro' : chatAgent)
   const eventsCountQuery = useEventsCountQuery()
+  const councilQuery = useCouncilQuery()
   useFoodAnalysisWatcher()
 
   const footerRef = useRef<HTMLElement>(null)
@@ -141,6 +143,21 @@ export function AppShell() {
     }
     appendChatMessage('user', text, targetSlug, { turnId: localTurnId })
     setChatPending(true)
+    // One immediate acknowledgement per delegated turn: Neuro says it
+    // forwarded the work, agents run in the right panel, and the final
+    // answer lands here when they finish. Presentation-only (dropped
+    // from the thread once stored history for the turn arrives).
+    let ackSent = false
+    const maybeAck = () => {
+      if (ackSent) return
+      ackSent = true
+      appendChatMessage(
+        'agent',
+        'Forwarded to the agents — they are working in the panel on the right. I will confirm here when they finish.',
+        'neuro',
+        { turnId: localTurnId },
+      )
+    }
     try {
       const response = await sendChatStream(
         {
@@ -151,6 +168,7 @@ export function AppShell() {
           clarification,
         },
         (event) => {
+          if (event.type === 'routed' || event.type === 'progress') maybeAck()
           // Visible phases while the turn runs: who is being contacted,
           // then that they are done and Neuro is answering.
           if (event.type === 'routed' && event.agent_name) {
@@ -172,21 +190,23 @@ export function AppShell() {
         },
       )
       const storedTurnId = response.assistant_message_id ?? localTurnId
-      if (response.segments && response.segments.length > 0) {
-        // Delegated turn: show the dialogue beats as they were assembled.
-        // The stored thread keeps only the final reply + summary field,
-        // so these segments vanish from the merge once history arrives.
-        for (const segment of response.segments) {
+      // Only Neuro's answer segment joins the thread. The question and
+      // worker-summary segments are presentation for the agents panel
+      // (already shown live via chatPhase) — repeating the worker's
+      // words as a bubble here would duplicate them in the main chat.
+      const answerSegments = (response.segments ?? []).filter(
+        (segment) => segment.kind === 'answer',
+      )
+      if (answerSegments.length > 0) {
+        for (const segment of answerSegments) {
           appendChatMessage('agent', segment.text, segment.agent, {
-            id:
-              segment.kind === 'answer' ? (response.assistant_message_id ?? undefined) : undefined,
+            id: response.assistant_message_id ?? undefined,
             turnId: storedTurnId,
           })
         }
       } else {
         appendChatMessage('agent', response.reply || 'I have no answer for that.', response.agent, {
           id: response.assistant_message_id ?? undefined,
-          summary: response.subagent_summary ?? undefined,
           turnId: storedTurnId,
         })
       }
@@ -199,11 +219,13 @@ export function AppShell() {
       if (proposalId) setChatModify(null)
       if (clarification) setChatClarify(null)
     } catch (error) {
-      appendChatMessage(
-        'agent',
-        'I could not answer. Your message is still in the chat box, try again.',
-        targetSlug,
-      )
+      // No error-bubble stacking on retries: one notice per failure
+      // streak (the composer restores the text either way).
+      const errorText = 'I could not answer. Your message is back in the chat box, try again.'
+      const last = useUiStore.getState().chatMessages.at(-1)
+      if (last?.text !== errorText) {
+        appendChatMessage('agent', errorText, targetSlug)
+      }
       throw error // ChatComposer keeps the typed text.
     } finally {
       setChatPending(false)
@@ -221,9 +243,14 @@ export function AppShell() {
   return (
     <div className="text-text laptop:px-8 relative flex h-dvh gap-4 overflow-hidden px-4 font-sans">
       <DayGradient />
-      <Suspense fallback={null}>
-        <NeuralBackground />
-      </Suspense>
+      {/* Mobile performance: the animated particle canvas is the single
+          biggest frame cost on phones — below laptop the static
+          gradient alone carries the background. */}
+      {!isBelowLaptop && (
+        <Suspense fallback={null}>
+          <NeuralBackground />
+        </Suspense>
+      )}
 
       {/* Main column: takes everything next to the fixed-width agent column. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -236,6 +263,7 @@ export function AppShell() {
             <Sidebar
               groups={NAV_GROUPS}
               briefingBadge={eventsCountQuery.data?.count ?? 0}
+              councilBadge={councilQuery.data && !councilQuery.data.viewed_at ? 1 : 0}
               className="w-[clamp(10.5rem,9.1vw,14.5rem)]"
             />
           </div>

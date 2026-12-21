@@ -1,4 +1,6 @@
 from app.models.agent import Agent
+from app.models.agent_inbox import AgentInbox
+from app.models.council_session import CouncilSession
 from app.models.car_entry import CarEntry
 from app.models.chat_message import ChatMessage
 from app.models.chat_pending_action import ChatPendingAction
@@ -24,6 +26,8 @@ from app.models.workout_template import WorkoutTemplate
 
 __all__ = [
     "Agent",
+    "AgentInbox",
+    "CouncilSession",
     "AgentProposal",
     "AgentReport",
     "AgentRun",

@@ -94,6 +94,22 @@ async def create_entry(
     session.add(entry)
     await session.commit()
     await session.refresh(entry)
+    from app.services import inbox
+
+    await inbox.emit(
+        session,
+        domain="car",
+        origin_domain="car",
+        source_table="car_entries",
+        source_id=str(entry.id),
+        kind="car_entry",
+        payload={
+            "kind": entry.kind,
+            "mileage_km": entry.mileage_km,
+            "occurred_on": str(entry.occurred_on),
+            "text": (entry.text or "")[:300],
+        },
+    )
     return entry
 
 

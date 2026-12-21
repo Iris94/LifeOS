@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GROUPS, SETTINGS_NAV_ITEM } from './nav-config'
 
 describe('navigation config', () => {
-  it('exposes Overview, Body, Finances, Car and Briefing (always last) in the main sidebar groups', () => {
+  it('exposes Overview, Body, Finances, Car, Council and Briefing (always last) in the main sidebar groups', () => {
     const routes = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.to))
 
-    expect(routes).toEqual(['/', '/body', '/finances', '/car', '/goals', '/schedule', '/briefing'])
+    expect(routes).toEqual(['/', '/body', '/finances', '/car', '/goals', '/schedule', '/council', '/briefing'])
   })
 
   it('keeps Settings outside the main groups as a footer item', () => {

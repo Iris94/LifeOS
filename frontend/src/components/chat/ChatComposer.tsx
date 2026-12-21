@@ -44,20 +44,25 @@ export function ChatComposer({
     const textarea = textareaRef.current
     if (!textarea) return
     textarea.style.height = 'auto'
-    // Cap at five lines (~120px).
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`
+    // Cap at four lines (~96px) so the dock stays a slim bar over the
+    // content — the chat layer below reserves space for exactly this.
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 96)}px`
   }, [])
 
   const send = useCallback(
     async (raw: string) => {
       const trimmed = raw.trim()
       if (!trimmed || disabled || isSending) return
+      // Clear immediately: the message is already visible as a bubble
+      // in the thread, and a long sub-agent chain must not leave the
+      // sent text sitting in the box looking unsent. Restored on error.
+      setText('')
+      requestAnimationFrame(autoResize)
       try {
         await onSend(trimmed)
-        setText('')
-        requestAnimationFrame(autoResize)
       } catch {
-        // Keep the text so the user can retry.
+        setText(trimmed)
+        requestAnimationFrame(autoResize)
       }
     },
     [autoResize, disabled, isSending, onSend],
@@ -89,7 +94,7 @@ export function ChatComposer({
           variant="card"
           padding="sm"
           className={cn(
-            'flex items-center gap-2 p-2 pl-[18px] backdrop-blur-md',
+            'flex items-center gap-2 p-2 pl-[18px] backdrop-blur-md max-laptop:backdrop-blur-none',
             // The desktop dock floats over the content: faded until it is used.
             // Opacity sits on the panel itself, a faded parent would turn off
             // its backdrop blur.
@@ -111,14 +116,14 @@ export function ChatComposer({
             }}
             onKeyDown={handleKeyDown}
             placeholder={placeholder ?? `Talk to ${agentName}…`}
-            disabled={disabled || isSending}
+            disabled={disabled}
             onFocus={onFocus}
             autoFocus={autoFocus}
             rows={1}
             spellCheck={false}
             autoCorrect="off"
             aria-label={`Message to ${agentName}`}
-            className="max-h-30 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 tracking-[0.02em] focus-visible:border-gold laptop:not-focus:placeholder:text-text-muted"
+            className="max-h-24 min-h-0 flex-1 resize-none overflow-y-auto border-transparent bg-transparent px-2.5 py-1.5 tracking-[0.02em] focus-visible:border-gold laptop:not-focus:placeholder:text-text-muted"
           />
           {onVoice && (
             <Button
@@ -138,7 +143,7 @@ export function ChatComposer({
             size="icon"
             disabled={disabled || isSending || text.trim().length === 0}
             aria-label="Send message"
-            className="h-11 w-[46px] shrink-0"
+            className="h-10 w-11 shrink-0"
           >
             <TriangleMark size={14} className="text-on-gold" />
           </Button>

@@ -92,8 +92,12 @@ const DOMAIN_COLORS: Record<string, string> = {
 function domainGroups(overview: FinanceOverview, type: TransactionType): SliceGroup[] {
   const byDomain = new Map<string, Transaction[]>()
   for (const row of overview.domain_rows ?? []) {
-    if (row.type !== type || !row.domain) continue
-    byDomain.set(row.domain, [...(byDomain.get(row.domain) ?? []), row])
+    // Primary domain owns the chart group; extra-only rows (visible in
+    // other domains) group under their first extra domain so nothing
+    // disappears from the charts.
+    const group = row.domain ?? row.extra_domains?.[0]
+    if (row.type !== type || !group) continue
+    byDomain.set(group, [...(byDomain.get(group) ?? []), row])
   }
   return [...byDomain.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -106,7 +110,11 @@ function domainGroups(overview: FinanceOverview, type: TransactionType): SliceGr
 
 export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
   const monthly = overview.monthly.filter(
-    (row) => row.type === 'income' && row.status !== 'skipped' && !row.domain,
+    (row) =>
+      row.type === 'income' &&
+      row.status !== 'skipped' &&
+      !row.domain &&
+      !(row.extra_domains?.length ?? 0),
   )
   return [
     {
@@ -126,7 +134,9 @@ export function incomeGroups(overview: FinanceOverview): SliceGroup[] {
 /** Every expense of the month exactly once: one-off ones by category, the
  * monthly ones by name. A linked domain becomes one more group here. */
 export function expenseGroups(overview: FinanceOverview): SliceGroup[] {
-  const monthly = monthlyExpenses(overview).filter((row) => !row.domain)
+  const monthly = monthlyExpenses(overview).filter(
+    (row) => !row.domain && !(row.extra_domains?.length ?? 0),
+  )
   const ofKind = (kind: Transaction['kind']) => monthly.filter((row) => row.kind === kind)
   return [
     {

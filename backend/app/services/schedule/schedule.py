@@ -35,6 +35,33 @@ async def list_events(session: AsyncSession) -> list[ScheduleEvent]:
     return list(result.scalars().all())
 
 
+async def _emit_event_inbox(session: AsyncSession, event: ScheduleEvent) -> None:
+    from app.services import inbox
+
+    domains = [event.domain]
+    if event.amount_bam is not None or event.kind in ("birthday", "deadline"):
+        # Financially relevant occasions reach finances even without an
+        # amount yet (e.g. "girlfriend's birthday 15 August"): Ledger
+        # can assess timing/savings from the occasion fact alone.
+        domains.append("finances")
+    await inbox.emit_many(
+        session,
+        domains,
+        origin_domain="schedule",
+        source_table="schedule_events",
+        source_id=str(event.id),
+        kind="event",
+        payload={
+            "title": event.title,
+            "event_date": str(event.event_date),
+            "kind": event.kind,
+            "yearly": event.yearly,
+            "domain": event.domain,
+            "amount_bam": float(event.amount_bam) if event.amount_bam is not None else None,
+        },
+    )
+
+
 async def create_event(session: AsyncSession, payload: ScheduleEventCreate) -> ScheduleEvent:
     """Idempotent on (title, event_date): the same fact from conversation
     twice must not duplicate the calendar."""
@@ -52,6 +79,7 @@ async def create_event(session: AsyncSession, payload: ScheduleEventCreate) -> S
     session.add(event)
     await session.commit()
     await session.refresh(event)
+    await _emit_event_inbox(session, event)
     return event
 
 
@@ -64,13 +92,25 @@ async def update_event(
     event.updated_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(event)
+    await _emit_event_inbox(session, event)
     return event
 
 
 async def delete_event(session: AsyncSession, event_id: UUID) -> None:
     event = await get_event(session, event_id)
+    domains = [event.domain] + (["finances"] if event.amount_bam is not None else [])
+    source_id = str(event.id)
     await session.delete(event)
     await session.commit()
+    from app.services import inbox
+
+    await inbox.tombstone(
+        session,
+        domains,
+        origin_domain="schedule",
+        source_table="schedule_events",
+        source_id=source_id,
+    )
 
 
 async def get_note(session: AsyncSession, note_id: UUID) -> ScheduleNote:
@@ -126,18 +166,21 @@ async def apply_actions_detailed(
     needs to know exactly which rows an auto-applied action created."""
     applied = 0
     resource_ids: list[str] = []
+    amount_seen = False
     for raw in actions:
         action = raw.get("action")
         if action == "create_event":
             payload = ScheduleEventCreate.model_validate(raw.get("event") or {})
             event = await create_event(session, payload)
             resource_ids.append(str(event.id))
+            amount_seen = amount_seen or event.amount_bam is not None
         elif action == "update_event":
             if raw.get("event_id") is None:
                 raise ScheduleValidationError("update_event needs event_id")
             payload = ScheduleEventUpdate.model_validate(raw.get("event") or {})
             event = await update_event(session, UUID(str(raw["event_id"])), payload)
             resource_ids.append(str(event.id))
+            amount_seen = amount_seen or event.amount_bam is not None
         elif action == "delete_event":
             if raw.get("event_id") is None:
                 raise ScheduleValidationError("delete_event needs event_id")
@@ -157,4 +200,12 @@ async def apply_actions_detailed(
         else:
             raise ScheduleValidationError(f"Unknown schedule action '{action}'")
         applied += 1
+    if amount_seen:
+        # Immediate counterpart: an amount-carrying event gets its
+        # expected finance expense now, not only in the next
+        # finance_daily run (which stays idempotent via its marker).
+        from app.services.finances.dates import local_today
+        from app.services.finances.links import create_due_schedule_expenses
+
+        await create_due_schedule_expenses(session, local_today())
     return applied, resource_ids

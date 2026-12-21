@@ -119,12 +119,21 @@ def _patch_job(monkeypatch, fake_session, engine_cls=FakeEngine):
     monkeypatch.setattr(food_module, "AgentEngine", engine_cls)
 
 
+def _analyze_created(fake_session):
+    """Entry creation no longer forces analysis (on-demand only);
+    tests trigger the pipeline explicitly, as a chat request would."""
+    entry = fake_session.store[FoodEntry][-1]
+    asyncio.run(food_module.analyze_entry_now(fake_session, entry))
+
+
 def test_food_with_agent_is_analyzed_and_commented(client, fake_session, monkeypatch):
     _seed_agent(fake_session)
     _patch_job(monkeypatch, fake_session)
 
     created = client.post("/api/body/food", json=ENTRY_PAYLOAD)
     assert created.status_code == 201
+    assert created.json()["analysis_status"] == "none"  # plain entry: no forced analysis
+    _analyze_created(fake_session)
 
     entry = client.get("/api/body/food").json()["items"][0]
     assert entry["analysis_status"] == "done"
@@ -167,6 +176,7 @@ def test_invalid_analysis_json_fails_without_touching_the_entry(
     _patch_job(monkeypatch, fake_session, BadJsonEngine)
 
     client.post("/api/body/food", json=ENTRY_PAYLOAD)
+    _analyze_created(fake_session)
     entry = client.get("/api/body/food").json()["items"][0]
 
     assert entry["analysis_status"] == "failed"
@@ -184,6 +194,7 @@ def test_neuro_failure_keeps_the_analysis_done(client, fake_session, monkeypatch
     _patch_job(monkeypatch, fake_session, NeuroDownEngine)
 
     client.post("/api/body/food", json=ENTRY_PAYLOAD)
+    _analyze_created(fake_session)
     entry = client.get("/api/body/food").json()["items"][0]
 
     assert entry["analysis_status"] == "done"
@@ -268,6 +279,7 @@ def test_editing_the_text_starts_a_fresh_analysis(client, fake_session, monkeypa
     _seed_agent(fake_session)
     _patch_job(monkeypatch, fake_session)
     created = client.post("/api/body/food", json=ENTRY_PAYLOAD).json()
+    _analyze_created(fake_session)
     assert client.get(f"/api/body/food/{created['id']}").json()["analysis_status"] == "done"
 
     patched = client.patch(

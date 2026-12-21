@@ -379,3 +379,21 @@ Oba endpointa zahtijevaju login (sekcija 6).
 - `[TO CONFIRM]` Faza 5 već predviđa glasovnu bilješku za ideje. Da li tada uraditi samo `/api/voice/transcribe`, a ostatak u Fazi 8?
 - `[TO CONFIRM]` Privatnost: snimak ide Groqu, a tekst koji se čita Microsoftu. Da li brifing sa finansijama i zdravljem smije na te servise?
 - `[TO CONFIRM]` Licenca `edge-tts` (LGPL-3.0) i uslovi servisa, ako sistem ikad prestane biti samo lični.
+
+---
+
+## 12. Cost/token optimizacija (odloženo, po zahtjevu)
+
+Analiza troška tokena i LLM poziva je u [`docs/COST_OPTIMIZATION.md`](docs/COST_OPTIMIZATION.md). Trenutno stanje je strukturno štedljivo (Python gating, `no_data` izlazi prije LLM poziva, oivičeni excerpti dokumenata, kratki kontrakta-izlazi), ali cijena se ne mjeri (`cost_estimate` se ne upisuje) i nema `max_tokens` limita.
+
+**Pravilo:** backlog iz tog dokumenta implementirati tek kad korisnik eksplicitno zatraži — tada redom: (1) mjerenje cijene po provideru/modelu i agentu, (2) `max_tokens` po zadatku, (3) tiering modela po zadatku, (4) deterministička pravila prije LLM-a, (5) cjenovno svjestan fallback redoslijed.
+
+---
+
+## 13. Ujednačenost agenata po domenima (zapisano, čeka raspravu)
+
+Načelo da svaka domena mora imati isti skup agentskih sposobnosti (živi kontekst u chatu, prijedlozi, extract akcije, kadence, linkovi, clarify hookovi), implementiran zasebno u svom `services/<domain>/` folderu, zapisano je u [`docs/AGENT_UNIFORMITY.md`](docs/AGENT_UNIFORMITY.md) — zajedno s provjerenim inventarom trenutnog stanja po domenima i gap listom G1–G8 (asimetričan live kontekst, prijedlozi samo u body/finances, kašnjena propagacija tabela→MD, linkovi samo u finance_daily jobu).
+
+**Pravilo:** dok se opseg ujednačavanja ne raspravi i ne odluči, ovo je backlog — ne implementirati unaprijed. Nova sposobnost se ne dodaje jednoj domeni prije nego što je u ugovoru iz `AGENT_UNIFORMITY.md`.
+
+**Update 2026-12-21 (step 1):** domain playbooks (`agents_specs/playbooks/<domain>.md`, English) are now loaded by `AgentEngine` between the personality spec and the task contract on every run, encoding the two decision levels (L1 apply now / L2 confirm first), date rules, domain boundaries and examples. Agents may propose playbook amendments (`playbook_amendment` proposals via `clarify_answer`); they apply only after acceptance in Briefing, appending to the gitignored `<domain>.amendments.md`. Remaining uniformity gaps G1–G8 in `AGENT_UNIFORMITY.md` are still backlog.

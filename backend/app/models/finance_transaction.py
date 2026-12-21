@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -82,6 +83,13 @@ class FinanceTransaction(Base):
     # Originating domain when this row came from a domain finance form;
     # null for rows typed straight into Finances.
     domain: Mapped[str | None] = mapped_column(String(20), index=True, nullable=True)
+    # Additional visibility domains (multi-pick): the row also appears in
+    # these domains' Connected services cards, job facts and agent inbox.
+    # ``domain`` stays the primary/origin for counting and grouping, so
+    # the amount is still counted exactly once.
+    extra_domains: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), default=list, server_default="{}", nullable=False
+    )
     closes_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     # Bank SMS details, filled only by the webhook.

@@ -34,3 +34,8 @@ __pycache__/
 
 # Private fixtures with real personal data (never commit)
 docs/PROCREDIT_SMS_SAMPLES.md
+
+# Runtime playbook amendments (user-accepted via Briefing on this
+# machine/server; base playbooks in agents_specs/playbooks/*.md stay
+# committed, amendments are deployment state)
+agents_specs/playbooks/*.amendments.md

@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.domains import Domain
@@ -185,7 +185,10 @@ async def collect_body_facts(
             await session.execute(
                 select(FinanceTransaction)
                 .where(
-                    FinanceTransaction.domain == body_domain,
+                    or_(
+                        FinanceTransaction.domain == body_domain,
+                        FinanceTransaction.extra_domains.any(body_domain),
+                    ),
                     FinanceTransaction.status != "skipped",
                     FinanceTransaction.occurred_at >= day_start(current_start),
                     FinanceTransaction.occurred_at < day_start(current_end + timedelta(days=1)),
@@ -239,10 +242,16 @@ async def collect_body_facts(
             {
                 "from": str(entry.eaten_from),
                 "to": str(entry.eaten_to),
-                "text": entry.raw_text[:500],
+                # Summary-first context: once analysed, the short
+                # summary + estimate carry the meaning and the raw
+                # text is only a short fallback snippet.
+                "text": entry.raw_text[:200] if entry.analysis else entry.raw_text[:500],
                 "status": entry.analysis_status,
                 "analysis_summary": (
                     entry.analysis.get("summary") if entry.analysis else None
+                ),
+                "estimate": (
+                    entry.analysis.get("estimate") if entry.analysis else None
                 ),
             }
             for entry in window_foods[:30]
@@ -581,4 +590,76 @@ async def run_body_proposal_review(
         "proposal_ids": proposal_ids,
         "invalid_proposals": invalid,
         "signals": signals,
+    }
+
+
+class BodyOpinionOut(BaseModel):
+    summary: str = Field(min_length=1)
+    priority: int = Field(default=3, ge=1, le=3)
+    notify: bool = False
+    observations: list[str] = Field(default_factory=list)
+
+
+async def run_body_opinion_review(
+    session: AsyncSession,
+    *,
+    period_start: date,
+    period_end: date,
+    job_run_id=None,
+) -> dict:
+    """Lightweight opinion pass over computed body facts + document."""
+    span = (period_end - period_start).days + 1
+    previous_end = period_start - timedelta(days=1)
+    previous_start = previous_end - timedelta(days=span - 1)
+    facts = await collect_body_facts(
+        session, period_start, period_end, previous_start, previous_end
+    )
+    current = facts["current"]
+    if current["workouts"] == 0 and current["food_entries"] == 0:
+        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
+
+    agent = await find_body_agent(session)
+    if agent is None:
+        return {"outcome": "no_agent"}
+
+    doc = await documents.get_document(session, "body")
+    run = await AgentEngine(session).run_agent(
+        agent.slug,
+        {
+            "period": {"start": str(period_start), "end": str(period_end)},
+            "facts": facts,
+            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
+        },
+        triggered_by="cron",
+        task="body_opinion",
+        json_mode=True,
+    )
+    try:
+        out = BodyOpinionOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Invalid body opinion response: {exc}") from exc
+
+    report = None
+    if out.notify or out.observations:
+        report = await create_report(
+            session,
+            domain="body",
+            agent_id=agent.id,
+            run_id=run.id,
+            title="Body opinion",
+            summary=out.summary,
+            priority=out.priority,
+            payload={
+                "kind": "body_opinion",
+                "period_start": str(period_start),
+                "period_end": str(period_end),
+                "observations": out.observations,
+            },
+        )
+    return {
+        "outcome": "done",
+        "agent_run_id": str(run.id),
+        "report_id": str(report.id) if report else None,
     }

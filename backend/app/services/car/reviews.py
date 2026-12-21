@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
+from app.models.agent_proposal import AgentProposal
 from app.models.car_entry import CarEntry
 from app.models.car_vehicle import CarVehicle
 from app.services import documents
@@ -99,12 +100,12 @@ async def collect_car_facts(
             for e in own
             if e.kind == "service" and current_start <= e.occurred_on <= current_end
         ]
+        current_km = end_reading.mileage_km if end_reading else vehicle.initial_mileage_km
         small_remaining = (
             vehicle.next_service_km - current_km
             if vehicle.next_service_km is not None and current_km is not None
             else None
         )
-        current_km = end_reading.mileage_km if end_reading else vehicle.initial_mileage_km
         # Big service is a fixed 60,000 km interval anchored at the last
         # big service actually performed (or the purchase/initial
         # mileage when none is logged yet) — not at absolute odometer
@@ -256,6 +257,65 @@ async def run_car_review(
     }
 
 
+async def _propose_due_service_goals(session, agent, facts, run_id, report_id) -> int:
+    """One pending/applied goal_create proposal per due vehicle.
+
+    Deterministic (Python facts only): a small/big service inside its
+    computed window becomes a savings-goal proposal in the goals
+    domain. Rejected proposals may be re-proposed on a later run;
+    pending/applied ones never duplicate.
+    """
+    created = 0
+    for vehicle_fact in facts.get("vehicles", []):
+        if not (
+            vehicle_fact.get("small_service_due_soon")
+            or vehicle_fact.get("big_service_due_soon")
+        ):
+            continue
+        vehicle = vehicle_fact.get("vehicle") or {}
+        name = f"{vehicle.get('make') or ''} {vehicle.get('model') or ''}".strip()
+        if not name:
+            continue
+        remaining = vehicle_fact.get("small_service_remaining_km")
+        title = f"Save for {name} service"
+        existing = (
+            await session.execute(
+                select(AgentProposal).where(
+                    AgentProposal.kind == "goal_create",
+                    AgentProposal.title == title,
+                    AgentProposal.status.in_(["pending", "applied"]),
+                )
+            )
+        ).scalars().first()
+        if existing is not None:
+            continue
+        session.add(
+            AgentProposal(
+                domain="goals",
+                agent_id=agent.id,
+                run_id=run_id,
+                report_id=report_id,
+                kind="goal_create",
+                title=title,
+                rationale=(
+                    f"{name} is near the next service"
+                    + (f" ({remaining} km left)" if remaining is not None else "")
+                    + ". Apex proposes a savings goal; set the amount when you accept."
+                ),
+                payload={
+                    "title": title,
+                    "text": "Service coming due based on odometer facts.",
+                    "domain": "car",
+                    "target_date": None,
+                    "target_amount_bam": None,
+                },
+            )
+        )
+        await session.commit()
+        created += 1
+    return created
+
+
 async def run_car_opinion_review(
     session: AsyncSession,
     *,
@@ -263,7 +323,7 @@ async def run_car_opinion_review(
     period_end: date,
     job_run_id=None,
 ) -> dict:
-    """Lightweight opinion pass (due every pseudo-random 5–10 days)."""
+    """Lightweight opinion pass (pseudo-random 14–21 days)."""
     span = (period_end - period_start).days + 1
     previous_end = period_start - timedelta(days=1)
     previous_start = previous_end - timedelta(days=span - 1)
@@ -271,7 +331,17 @@ async def run_car_opinion_review(
         session, period_start, period_end, previous_start, previous_end
     )
     if facts["entry_count"] == 0:
-        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
+        # No new entries — but a due service on an idle car still
+        # deserves its deterministic proposal (no LLM call needed).
+        agent = await find_car_agent(session)
+        if agent is None:
+            return {"outcome": "no_agent"}
+        created = await _propose_due_service_goals(session, agent, facts, None, None)
+        return {
+            "outcome": "done" if created else "no_data",
+            "period": [str(period_start), str(period_end)],
+            "proposals_created": created,
+        }
 
     agent = await find_car_agent(session)
     if agent is None:
@@ -313,6 +383,9 @@ async def run_car_opinion_review(
                 "observations": out.observations,
             },
         )
+    await _propose_due_service_goals(
+        session, agent, facts, run.id, report.id if report else None
+    )
     return {
         "outcome": "done",
         "agent_run_id": str(run.id),

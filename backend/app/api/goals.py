@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import raise_service_error
@@ -33,8 +33,36 @@ async def get_goals(session: AsyncSession = Depends(get_db)) -> list:
 
 
 @router.post("", response_model=GoalOut, status_code=201)
-async def post_goal(payload: GoalCreate, session: AsyncSession = Depends(get_db)) -> object:
-    return await create_goal(session, payload)
+async def post_goal(
+    payload: GoalCreate,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
+) -> object:
+    goal = await create_goal(session, payload)
+    # A goal tagged for another domain (or carrying money) triggers that
+    # domain's on-demand analysis now, not at its next weekly slot.
+    targets = {payload.domain} if payload.domain else set()
+    if payload.target_amount_bam is not None:
+        targets.add("finances")
+    targets.discard("goals")
+    if targets:
+        from app.services.jobs import run_ondemand_background
+
+        for domain in sorted(targets)[:2]:
+            background_tasks.add_task(run_ondemand_background, domain)
+    from app.services.agent_engine import find_domain_agent
+    from app.services.clarifications import maybe_clarification
+
+    agent = await find_domain_agent(session, "goals")
+    goal.clarification = await maybe_clarification(
+        session,
+        agent,
+        domain="goals",
+        title="Goal",
+        context={"kind": "goal", "domain": payload.domain},
+        user_text=f"{payload.title}\n{payload.text}",
+    )
+    return goal
 
 
 @router.patch("/{goal_id}", response_model=GoalOut)

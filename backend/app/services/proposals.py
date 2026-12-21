@@ -12,10 +12,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_proposal import AgentProposal
-from app.models.schemas import TemplateCreate, TemplateUpdate
+from app.models.schemas import (
+    GoalCreate,
+    ScheduleEventCreate,
+    TemplateCreate,
+    TemplateUpdate,
+)
 from app.models.workout_template import WorkoutTemplate
+from app.services.agent_engine import append_playbook_amendment
 from app.services.body import workouts as workouts_service
 from app.services.finances import questions as finance_questions
+from app.services.goals.goals import create_goal as create_goal_service
+from app.services.schedule.schedule import create_event as create_event_service
+
+PLAYBOOK_AMENDMENT_KIND = "playbook_amendment"
 
 
 class ProposalNotFoundError(Exception):
@@ -105,9 +115,25 @@ async def revise_proposal(
             raise ProposalStateError("Revised question is empty")
         revised = {"question": question[:1000]}
     elif proposal.kind == finance_questions.KIND:
-        if payload != proposal.payload:
-            raise ProposalStateError("Finance question context cannot be revised")
-        revised = dict(proposal.payload)
+        # Wording and a suggested answer may be revised in chat; the
+        # question context (topic/amount/title/ids) may not change.
+        merged = dict(proposal.payload or {})
+        for key in ("question", "suggested_answer"):
+            if key in payload:
+                merged[key] = str(payload[key])[:2000]
+        for key, value in payload.items():
+            if key not in ("question", "suggested_answer") and merged.get(key) != value:
+                raise ProposalStateError("Finance question context cannot be revised")
+        revised = merged
+    elif proposal.kind == PLAYBOOK_AMENDMENT_KIND:
+        amendment = str(payload.get("amendment") or "").strip()
+        if not amendment:
+            raise ProposalStateError("Revised playbook amendment is empty")
+        revised = {"amendment": amendment[:2000]}
+    elif proposal.kind == "goal_create":
+        revised = GoalCreate.model_validate(payload).model_dump(mode="json")
+    elif proposal.kind == "schedule_event_create":
+        revised = ScheduleEventCreate.model_validate(payload).model_dump(mode="json")
     else:  # pragma: no cover - guarded by the CHECK constraint
         raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")
 
@@ -139,6 +165,29 @@ async def accept_proposal(
     now = datetime.now(timezone.utc)
     if proposal.kind == "question":
         proposal.status = "accepted"
+        proposal.decided_at = now
+    elif proposal.kind == PLAYBOOK_AMENDMENT_KIND:
+        amendment = str((proposal.payload or {}).get("amendment") or "").strip()
+        if not amendment:
+            raise ProposalStateError("Playbook amendment is empty")
+        try:
+            applied_file = append_playbook_amendment(proposal.domain, amendment)
+        except ValueError as exc:
+            raise ProposalStateError(str(exc)) from exc
+        proposal.status = "applied"
+        proposal.applied_resource_id = applied_file
+        proposal.decided_at = now
+    elif proposal.kind == "goal_create":
+        goal = await create_goal_service(session, GoalCreate.model_validate(proposal.payload))
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(goal.id)
+        proposal.decided_at = now
+    elif proposal.kind == "schedule_event_create":
+        event = await create_event_service(
+            session, ScheduleEventCreate.model_validate(proposal.payload)
+        )
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(event.id)
         proposal.decided_at = now
     elif proposal.kind == finance_questions.KIND:
         await finance_questions.answer(session, proposal, answer)

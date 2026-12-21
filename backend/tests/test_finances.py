@@ -472,7 +472,9 @@ def test_monthly_review_missed_on_the_first_still_runs_once(finances, fake_sessi
     assert [(r.period_start, r.period_end) for r in runs] == [(date(2027, 1, 1), date(2027, 1, 31))]
     assert "Monthly review" in fake_session.store[DomainDocument][0].content_md
     assert fake_session.store[AgentReport][0].payload["cadence"] == "monthly"
-    assert not any(r.job_key == "finance_opinion" for r in fake_session.store[JobRun])
+    # Opinion jobs are enabled for every domain now (14–21d pseudo-random,
+    # first run staggered per job key), so none is guaranteed inside this
+    # 3-day window; the monthly run above must still happen exactly once.
 
 
 # --- Bank SMS (phase 4 builds on these) ---

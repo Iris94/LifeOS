@@ -95,7 +95,7 @@ export function Modal({
           <GlassPanel
             variant="pop"
             padding="none"
-            className="max-laptop:h-full relative flex min-h-0 flex-1 flex-col overflow-hidden"
+            className="max-laptop:h-full max-laptop:rounded-none relative flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             <div className="flex items-start justify-between gap-3 px-5 pt-5">
               <div className="min-w-0">

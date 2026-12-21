@@ -1,4 +1,4 @@
-import { CalendarDays, CarFront, Dumbbell, Inbox, LayoutDashboard, Settings, Target, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CarFront, Dumbbell, Inbox, LayoutDashboard, Settings, Target, Users, Wallet, type LucideIcon } from 'lucide-react'
 
 export interface NavItemConfig {
   to: string
@@ -22,6 +22,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/car', label: 'Car', icon: CarFront },
       { to: '/goals', label: 'Goals', icon: Target },
       { to: '/schedule', label: 'Schedule', icon: CalendarDays },
+      // Council sits above Briefing: it exists only while a session is
+      // on stage, and its badge marks an unseen council.
+      { to: '/council', label: 'Council', icon: Users },
       // Briefing is always last in the main navigation: Neuro's new
       // domain events and pending proposals land here, never above the
       // domains themselves. Its badge counts unseen events.

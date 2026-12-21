@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.finance_transaction import FinanceTransaction
@@ -35,11 +35,39 @@ async def list_goals(session: AsyncSession) -> list[Goal]:
     return list(result.scalars().all())
 
 
+async def _emit_goal_inbox(session: AsyncSession, goal: Goal) -> None:
+    from app.services import inbox
+
+    domains = [goal.domain]
+    if goal.target_amount_bam is not None:
+        domains.append("finances")
+    await inbox.emit_many(
+        session,
+        domains,
+        origin_domain="goals",
+        source_table="goals",
+        source_id=str(goal.id),
+        kind="goal",
+        payload={
+            "title": goal.title,
+            "status": goal.status,
+            "domain": goal.domain,
+            "target_date": str(goal.target_date) if goal.target_date else None,
+            "target_amount_bam": (
+                float(goal.target_amount_bam)
+                if goal.target_amount_bam is not None
+                else None
+            ),
+        },
+    )
+
+
 async def create_goal(session: AsyncSession, payload: GoalCreate) -> Goal:
     goal = Goal(**payload.model_dump(), status="active", finance_note="")
     session.add(goal)
     await session.commit()
     await session.refresh(goal)
+    await _emit_goal_inbox(session, goal)
     return goal
 
 
@@ -52,13 +80,27 @@ async def update_goal(
     goal.updated_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(goal)
+    await _emit_goal_inbox(session, goal)
     return goal
 
 
 async def delete_goal(session: AsyncSession, goal_id: UUID) -> None:
     goal = await get_goal(session, goal_id)
+    domains = [goal.domain] + (
+        ["finances"] if goal.target_amount_bam is not None else []
+    )
+    source_id = str(goal.id)
     await session.delete(goal)
     await session.commit()
+    from app.services import inbox
+
+    await inbox.tombstone(
+        session,
+        domains,
+        origin_domain="goals",
+        source_table="goals",
+        source_id=source_id,
+    )
 
 
 async def set_status(
@@ -72,7 +114,7 @@ async def set_status(
     if status == "extended":
         if target_date is None:
             raise GoalValidationError("Extending a goal needs a new target date")
-        if target_date <= goal.target_date:
+        if goal.target_date is not None and target_date <= goal.target_date:
             raise GoalValidationError("New target date must be after the current one")
         goal.target_date = target_date
     goal.status = status
@@ -151,7 +193,10 @@ async def attach_saved_this_month(
         (
             await session.execute(
                 select(FinanceTransaction).where(
-                    FinanceTransaction.domain == "goals",
+                    or_(
+                        FinanceTransaction.domain == "goals",
+                        FinanceTransaction.extra_domains.any("goals"),
+                    ),
                     FinanceTransaction.type == "savings",
                     FinanceTransaction.status != "skipped",
                     FinanceTransaction.occurred_at >= start,

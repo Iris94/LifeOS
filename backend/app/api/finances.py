@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import raise_service_error
@@ -128,7 +128,9 @@ async def list_transactions(
 
 @router.post("/transactions", response_model=TransactionOut, status_code=201)
 async def create_transaction(
-    payload: TransactionCreate, session: AsyncSession = Depends(get_db)
+    payload: TransactionCreate,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_db),
 ) -> dict:
     async with _http_errors():
         row = await transactions.create_transaction(
@@ -139,7 +141,16 @@ async def create_transaction(
             at=payload.at,
             notes=payload.notes,
             domain=payload.domain,
+            extra_domains=list(payload.extra_domains),
         )
+    # Tagged for other domains: those agents analyse it now (background),
+    # instead of waiting for their weekly slot. Untagged = plain record.
+    targets = list(dict.fromkeys(d for d in [payload.domain, *payload.extra_domains] if d))
+    if targets:
+        from app.services.jobs import run_ondemand_background
+
+        for domain in targets[:2]:
+            background_tasks.add_task(run_ondemand_background, domain)
     return await _out(session, row)
 
 

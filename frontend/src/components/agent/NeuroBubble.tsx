@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react'
+import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
+import { useBriefingQuery } from '@/features/dashboard/api'
+import { useDayPhase } from '@/hooks/useDayPhase'
+import { formatTime } from '@/lib/format'
+import { useUiStore } from '@/stores/ui-store'
+
+/** Greeting phase of day (independent of the day/night theme phase). */
+function greetingPhase(date: Date): { key: string; greeting: string } {
+  const hour = date.getHours()
+  const dayKey = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  if (hour >= 6 && hour < 12) return { key: `${dayKey(date)}:morning`, greeting: 'Good morning' }
+  if (hour >= 12 && hour < 18) return { key: `${dayKey(date)}:afternoon`, greeting: 'Good afternoon' }
+  if (hour >= 18 && hour < 22) return { key: `${dayKey(date)}:evening`, greeting: 'Good evening' }
+  const nightDate = hour < 6 ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1) : date
+  return { key: `${dayKey(nightDate)}:night`, greeting: 'Good night' }
+}
+
+/** First N sentences of a briefing message (bullets count by sentence). */
+function firstSentences(text: string, count: number): string {
+  const matches = text.match(/[^.!?\n]+[.!?]+/g)
+  if (!matches) return text.slice(0, 240)
+  return matches.slice(0, count).join(' ').trim()
+}
+
+function bubbleSeen(key: string): boolean {
+  try {
+    return window.localStorage.getItem(`lifeos-neuro-bubble:${key}`) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markBubbleSeen(key: string) {
+  try {
+    window.localStorage.setItem(`lifeos-neuro-bubble:${key}`, '1')
+  } catch {
+    // Storage unavailable: bubble may repeat next load, never breaks UI.
+  }
+}
+
+/**
+ * Neuro's avatar with its message bubble, shared by the desktop agent
+ * column and the mobile header. The briefing bubble shows once per
+ * greeting phase of day: greeting plus at most three sentences when
+ * there is something new, greeting alone when there is nothing new.
+ * A live chat reply (store agentMessage) always shows. While the
+ * chat overlay is open the bubble stays quiet (replies live in the
+ * thread).
+ */
+export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
+  const chatOpen = useUiStore((state) => state.chatOpen)
+  const { now } = useDayPhase()
+  const briefingQuery = useBriefingQuery()
+  const agentMessage = useUiStore((state) => state.agentMessage)
+  const agentMessageAt = useUiStore((state) => state.agentMessageAt)
+  const agentPendingAt = useUiStore((state) => state.agentPendingAt)
+  const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
+
+  const phase = greetingPhase(now)
+  const [seenAtMount] = useState(() => bubbleSeen(phase.key))
+  const briefingText =
+    briefingQuery.data && !briefingQuery.data.message.startsWith('No new domain recommendations')
+      ? firstSentences(briefingQuery.data.message, 3)
+      : ''
+  const briefingMessage = seenAtMount ? '' : briefingText || phase.greeting
+
+  useEffect(() => {
+    if (!seenAtMount && briefingMessage) markBubbleSeen(phase.key)
+    // Mark once, on first display in this phase; seenAtMount is the gate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.key])
+
+  if (chatOpen) return null
+
+  return (
+    <AgentInfoLink
+      avatarClassName={avatarClassName}
+      pendingId={agentPendingAt}
+      pendingLabel={agentPendingLabel ?? undefined}
+      messageId={agentMessageAt ?? briefingQuery.data?.generatedAt ?? `phase:${phase.key}`}
+      title={agentMessage || !briefingText ? '' : phase.greeting}
+      message={agentMessage ?? briefingMessage}
+      timeLabel={formatTime(now)}
+      state={briefingQuery.isPending ? 'thinking' : 'idle'}
+    />
+  )
+}

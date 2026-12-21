@@ -80,7 +80,21 @@ async def ensure_daily_briefing(
     existing = result.scalars().first()
 
     new_reports, new_proposals = await _unpresented(session)
-    if existing is not None and not new_reports and not new_proposals:
+
+    # A fresh unseen council also counts as news: without this check a
+    # same-day council generated after the briefing was built would be
+    # swallowed by the early return until tomorrow.
+    from app.services import council as council_service
+
+    council_row = await council_service.latest_visible(session)
+    council_unseen = (
+        {"title": council_row.title, "summary": council_row.summary}
+        if council_row is not None
+        and council_row.viewed_at is None
+        and council_row.summary.strip()
+        else None
+    )
+    if existing is not None and not new_reports and not new_proposals and not council_unseen:
         return existing
 
     reports, proposals = list(new_reports), list(new_proposals)
@@ -119,37 +133,40 @@ async def ensure_daily_briefing(
     agent_names = {agent.id: agent.name for agent in agents}
 
     run_id = None
-    if reports or proposals:
+    if reports or proposals or council_unseen:
         message = ""
         neuro = await _neuro_agent(session)
         if neuro is not None:
             try:
+                briefing_input: dict = {
+                    "date": str(briefing_date),
+                    "reports": [
+                        {
+                            "domain": r.domain,
+                            "agent": agent_names.get(r.agent_id),
+                            "title": r.title,
+                            "summary": r.summary,
+                            "priority": r.priority,
+                        }
+                        for r in reports[:10]
+                    ],
+                    "pending_proposals": [
+                        {
+                            "id": str(p.id),
+                            "domain": p.domain,
+                            "agent": agent_names.get(p.agent_id),
+                            "kind": p.kind,
+                            "title": p.title,
+                            "rationale": p.rationale,
+                        }
+                        for p in proposals[:10]
+                    ],
+                }
+                if council_unseen:
+                    briefing_input["council"] = council_unseen
                 run = await AgentEngine(session).run_agent(
                     "neuro",
-                    {
-                        "date": str(briefing_date),
-                        "reports": [
-                            {
-                                "domain": r.domain,
-                                "agent": agent_names.get(r.agent_id),
-                                "title": r.title,
-                                "summary": r.summary,
-                                "priority": r.priority,
-                            }
-                            for r in reports[:10]
-                        ],
-                        "pending_proposals": [
-                            {
-                                "id": str(p.id),
-                                "domain": p.domain,
-                                "agent": agent_names.get(p.agent_id),
-                                "kind": p.kind,
-                                "title": p.title,
-                                "rationale": p.rationale,
-                            }
-                            for p in proposals[:10]
-                        ],
-                    },
+                    briefing_input,
                     triggered_by="cron",
                     task="neuro_daily_briefing",
                 )
@@ -158,14 +175,19 @@ async def ensure_daily_briefing(
             except Exception:
                 logger.exception("Neuro briefing generation failed; using fallback")
         if not message:
+            council_line = (
+                [f"- [council] {council_unseen['title']}: {council_unseen['summary'][:200]}"]
+                if council_unseen
+                else []
+            )
             if existing is not None:
-                lines = [f"- [{p.domain}] {p.title}" for p in new_proposals[:5]]
+                lines = council_line + [f"- [{p.domain}] {p.title}" for p in new_proposals[:5]]
                 lines += [f"- [{r.domain}] {r.title}" for r in new_reports[:5]]
                 message = existing.message
                 if lines:
                     message = message.rstrip() + "\n" + "\n".join(lines)
             else:
-                lines = [f"- [{p.domain}] {p.title}" for p in proposals[:5]]
+                lines = council_line + [f"- [{p.domain}] {p.title}" for p in proposals[:5]]
                 lines += [f"- [{r.domain}] {r.title}" for r in reports[:5]]
                 message = (
                     "New domain recommendations:\n" + "\n".join(lines)

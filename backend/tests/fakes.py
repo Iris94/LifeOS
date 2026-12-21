@@ -6,6 +6,8 @@ from uuid import uuid4
 from sqlalchemy.sql.operators import is_, is_not
 
 from app.models.agent import Agent
+from app.models.agent_inbox import AgentInbox
+from app.models.council_session import CouncilSession
 from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
 from app.models.agent_run import AgentRun
@@ -55,6 +57,8 @@ MODELS = (
     ScheduleNote,
     ChatMessage,
     ChatPendingAction,
+    AgentInbox,
+    CouncilSession,
 )
 
 

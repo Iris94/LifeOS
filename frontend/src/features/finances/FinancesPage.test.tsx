@@ -20,6 +20,7 @@ function row(values: Partial<Transaction>): Transaction {
     monthly_id: null,
     period_month: null,
     domain: null,
+    extra_domains: [],
     closes_month: null,
     repeats: false,
     source: 'manual',

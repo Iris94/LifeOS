@@ -35,7 +35,14 @@ export type FinanceAnswer =
  * none: guessing there would move money. */
 export function initialAnswer(payload: unknown): FinanceAnswer | undefined {
   const question = questionSchema.safeParse(payload).data
-  if (question?.topic === 'category') return { category: question.suggestion }
+  // A chat suggestion (Modify with agent) preselects the category.
+  const suggested =
+    payload !== null && typeof payload === 'object' && 'suggested_answer' in payload
+      ? String((payload as { suggested_answer: unknown }).suggested_answer)
+      : ''
+  if (question?.topic === 'category') {
+    return { category: suggested.trim() ? suggested.trim() : question.suggestion }
+  }
   if (question?.topic === 'savings') return { amount: question.amount }
   return undefined
 }

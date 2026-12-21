@@ -228,6 +228,21 @@ async def log_workout(
     session.add(log)
     await session.commit()
     await session.refresh(log)
+    from app.services import inbox
+
+    await inbox.emit(
+        session,
+        domain="body",
+        origin_domain="body",
+        source_table="workout_logs",
+        source_id=str(log.id),
+        kind="workout_log",
+        payload={
+            "workout_name": log.workout_name,
+            "performed_on": str(log.performed_on),
+            "notes": (log.notes or "")[:300],
+        },
+    )
     return log
 
 

@@ -55,16 +55,26 @@ async def collect_goal_facts(
 
     def facts(goal: Goal) -> dict:
         needed = monthly_needed(goal, period_end)
+        # target_date is optional by design: a dateless goal has no
+        # countdown, is never overdue and never due soon.
+        days_left = (
+            (goal.target_date - period_end).days if goal.target_date else None
+        )
         return {
             "title": goal.title,
             "text": goal.text[:300],
             "domain": goal.domain,
             "status": goal.status,
-            "target_date": str(goal.target_date),
-            "days_left": (goal.target_date - period_end).days,
-            "overdue": goal.target_date < period_end and goal.status in OPEN_STATUSES,
-            "due_soon": (
-                0 <= (goal.target_date - period_end).days <= DUE_SOON_DAYS
+            "target_date": str(goal.target_date) if goal.target_date else None,
+            "days_left": days_left,
+            "overdue": bool(
+                goal.target_date
+                and goal.target_date < period_end
+                and goal.status in OPEN_STATUSES
+            ),
+            "due_soon": bool(
+                days_left is not None
+                and 0 <= days_left <= DUE_SOON_DAYS
                 and goal.status in OPEN_STATUSES
             ),
             "target_amount_bam": (
@@ -80,7 +90,9 @@ async def collect_goal_facts(
         "decided_in_period": [facts(g) for g in decided_recently],
         "open_count": len(open_goals),
         "overdue_count": sum(
-            1 for g in open_goals if g.target_date < period_end
+            1
+            for g in open_goals
+            if g.target_date is not None and g.target_date < period_end
         ),
     }
 
@@ -95,6 +107,10 @@ async def _run_review(
     opinion: bool,
 ) -> dict:
     facts = await collect_goal_facts(session, period_start, period_end)
+    if cadence == "daily" and not facts["decided_in_period"]:
+        # Daily goals check is a gate, not a daily synthesis: only days
+        # a goal was decided (completed/failed) produce a review.
+        return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
     if facts["open_count"] == 0 and not facts["decided_in_period"]:
         return {"outcome": "no_data", "period": [str(period_start), str(period_end)]}
 

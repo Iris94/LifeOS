@@ -206,7 +206,7 @@ def _seed_log(fake_session, day, *, template=None, reps=10, duration=900, name="
 
 def test_periods_and_due_logic():
     weekly = find_definition("body", "weekly")
-    assert weekly.weekday == 4  # Friday
+    assert weekly.weekday == 0  # Monday (per-domain weekday rotation)
     assert period_for(weekly, date(2026, 12, 18)) == (date(2026, 12, 12), date(2026, 12, 18))
 
     monthly = find_definition("body", "monthly")
@@ -293,7 +293,7 @@ def test_manual_job_api(client, fake_session, monkeypatch):
     assert unknown.status_code == 422
 
     definitions = client.get("/api/jobs/definitions").json()
-    assert any(d["key"] == "body_weekly" and d["weekday"] == 4 for d in definitions)
+    assert any(d["key"] == "body_weekly" and d["weekday"] == 0 for d in definitions)
 
 
 def test_proposal_review_creates_proposal_and_accept_applies_it(fake_session, monkeypatch, client):
@@ -533,6 +533,12 @@ def test_food_analysis_passes_agent_name_and_period_to_neuro(fake_session, monke
         json={"eaten_from": today, "eaten_to": today, "raw_text": "Eggs and toast."},
     )
     assert created.status_code == 201
+    # Creation is a plain entry now; analysis runs on demand.
+    from app.models.food_entry import FoodEntry as _FoodEntry
+
+    asyncio.run(
+        food_module.analyze_entry_now(fake_session, fake_session.store[_FoodEntry][-1])
+    )
     neuro_call = [c for c in FakeEngine.calls if c["task"] == "neuro_food_comment"][0]
     report = neuro_call["input"]["report"]
     assert report["analyzed_by"] == "Kinetix"

@@ -58,6 +58,7 @@ async def transactions_out(
             "monthly_id": row.monthly_id,
             "period_month": row.period_month,
             "domain": row.domain,
+            "extra_domains": list(row.extra_domains or []),
             "closes_month": row.closes_month,
             "repeats": row.monthly_id in active,
             "source": row.source,
@@ -147,7 +148,11 @@ async def get_overview(session: AsyncSession, today: date) -> dict:
     # together they make the month without counting anything twice.
     # Domain-tagged rows are excluded from the category totals too —
     # they are grouped per domain in ``domain_rows`` instead.
-    one_off = [row for row in rows if row.monthly_id is None and row.domain is None]
+    one_off = [
+        row
+        for row in rows
+        if row.monthly_id is None and row.domain is None and not row.extra_domains
+    ]
     return {
         "month": month,
         "facts": month_facts(rows),
@@ -169,7 +174,12 @@ async def get_overview(session: AsyncSession, today: date) -> dict:
         ),
         "domain_rows": await transactions_out(
             session,
-            [row for row in rows if row.domain is not None and row.status != "skipped"],
+            [
+                row
+                for row in rows
+                if (row.domain is not None or row.extra_domains)
+                and row.status != "skipped"
+            ],
         ),
     }
 
