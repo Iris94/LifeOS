@@ -112,13 +112,13 @@ afterEach(() => {
 })
 
 describe('HistoryPanel', () => {
-  it('asks the server for 25 rows on desktop and shows count / duration in one column', async () => {
+  it('asks the server for 10 rows on desktop and shows count / duration in one column', async () => {
     stubMatchMedia(true)
     const calls = stubHistoryFetch([makeLog(1, { color_key: 'blue' })])
     renderPanel()
 
     expect(await screen.findByText('3 exercises / 15 min')).toBeInTheDocument()
-    expect(calls.some((call) => call.url.includes('limit=25&offset=0'))).toBe(true)
+    expect(calls.some((call) => call.url.includes('limit=10&offset=0'))).toBe(true)
     // The reps/seconds detail no longer crowds the summary cell, and there
     // is no separate Duration column any more.
     expect(screen.queryByText(/42 reps/)).not.toBeInTheDocument()

@@ -19,15 +19,20 @@ import { NUMERIC_CELL_STYLE } from '@/features/body/workoutAppearance'
 import { DomainFinanceSummary } from '@/features/finances/DomainFinanceSummary'
 import { openClarification } from '@/features/dashboard/clarification'
 import { formatDayMonth, toInputDate } from '@/lib/format'
+import { LoadMore, Pager } from '@/components/data/Paging'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import {
   useCreateEntryMutation,
   useDeleteEntryMutation,
   useDeleteVehicleMutation,
-  useEntriesQuery,
+  useEntriesInfiniteQuery,
+  useEntriesPageQuery,
+  useMileagePointsQuery,
   useVehiclesQuery,
 } from './api'
+
+const ENTRY_PAGE_SIZE = 10
 import type { CarEntry, Vehicle } from './schemas'
-import { CarSilhouette } from './CarSilhouette'
 import { VehicleModal } from './VehicleModal'
 
 const helper = createDataTableColumnHelper<CarEntry>()
@@ -211,7 +216,20 @@ export function CarPage() {
   const vehicles = vehiclesQuery.data ?? []
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null)
   const vehicle = vehicles.find((v) => v.id === selectedVehicleId) ?? vehicles[0] ?? null
-  const entriesQuery = useEntriesQuery(vehicle?.id)
+  const isDesktop = useMediaQuery(LAPTOP_QUERY)
+  const [entryPage, setEntryPage] = useState(0)
+  useEffect(() => {
+    setEntryPage(0)
+  }, [vehicle?.id])
+  const pagedEntries = useEntriesPageQuery(
+    vehicle?.id,
+    ENTRY_PAGE_SIZE,
+    entryPage * ENTRY_PAGE_SIZE,
+    isDesktop,
+  )
+  const endlessEntries = useEntriesInfiniteQuery(vehicle?.id, ENTRY_PAGE_SIZE, !isDesktop)
+  const pointsQuery = useMileagePointsQuery(vehicle?.id)
+  const entriesQuery = isDesktop ? pagedEntries : endlessEntries
   const createEntry = useCreateEntryMutation()
   const deleteEntry = useDeleteEntryMutation()
   const deleteVehicle = useDeleteVehicleMutation()
@@ -229,27 +247,15 @@ export function CarPage() {
   const [serviceNote, setServiceNote] = useState('')
   const [opinion, setOpinion] = useState('')
 
-  const entries = entriesQuery.data ?? []
-  const mileagePoints = useMemo(
-    () =>
-      entries
-        .filter((entry) => entry.kind === 'mileage' && entry.mileage_km !== null)
-        .map((entry) => ({ date: entry.occurred_on, km: entry.mileage_km as number })),
-    [entries],
-  )
-  const currentKm =
-    mileagePoints.length > 0
-      ? mileagePoints[mileagePoints.length - 1].km
-      : (vehicle?.initial_mileage_km ?? null)
-  const lastBigServiceKm = (() => {
-    const big = entries.filter(
-      (entry) =>
-        entry.kind === 'service' &&
-        entry.text.toLowerCase().startsWith('big service') &&
-        entry.mileage_km !== null,
-    )
-    return big.length > 0 ? big[big.length - 1].mileage_km : null
-  })()
+  const entries = isDesktop
+    ? (pagedEntries.data?.items ?? [])
+    : (endlessEntries.data?.pages.flatMap((page) => page.items) ?? [])
+  const entriesTotal =
+    pagedEntries.data?.total ?? endlessEntries.data?.pages.at(-1)?.total ?? 0
+  const entryPageCount = Math.max(1, Math.ceil(entriesTotal / ENTRY_PAGE_SIZE))
+  const mileagePoints = pointsQuery.data?.points ?? []
+  const currentKm = pointsQuery.data?.current_km ?? vehicle?.initial_mileage_km ?? null
+  const lastBigServiceKm = pointsQuery.data?.last_big_service_km ?? null
 
   const columns = useMemo(
     () => [
@@ -466,7 +472,6 @@ export function CarPage() {
               </span>
             }
           >
-            <CarSilhouette bodyType={vehicle.body_type} className="mb-4" />
             <VehicleFacts
               vehicle={vehicle}
               currentKm={currentKm}
@@ -475,7 +480,7 @@ export function CarPage() {
           </PageSection>
 
           <PageSection title="Mileage" className="laptop:col-span-6 col-span-12">
-            {entriesQuery.isPending ? (
+            {pointsQuery.isPending ? (
               <Skeleton className="bg-secondary h-80 w-full" />
             ) : mileagePoints.length === 0 ? (
               <p className="text-text-muted text-sm">
@@ -575,6 +580,23 @@ export function CarPage() {
               }
               emptyText="No entries yet."
             />
+            {isDesktop ? (
+              <Pager
+                page={entryPage}
+                pageCount={entryPageCount}
+                total={entriesTotal}
+                noun={['entry', 'entries']}
+                disabled={pagedEntries.isFetching}
+                onPage={setEntryPage}
+              />
+            ) : (
+              endlessEntries.hasNextPage && (
+                <LoadMore
+                  fetching={endlessEntries.isFetchingNextPage}
+                  onLoad={() => void endlessEntries.fetchNextPage()}
+                />
+              )
+            )}
           </PageSection>
         </>
       )}

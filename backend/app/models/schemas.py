@@ -708,6 +708,22 @@ class CarEntryCreate(BaseModel):
         return self
 
 
+class PaginatedCarEntries(BaseModel):
+    items: list["CarEntryOut"]
+    total: int
+
+
+class MileagePointOut(BaseModel):
+    date: str
+    km: int
+
+
+class MileagePointsOut(BaseModel):
+    points: list[MileagePointOut] = Field(default_factory=list)
+    current_km: int | None = None
+    last_big_service_km: int | None = None
+
+
 class CarEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

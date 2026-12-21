@@ -6,7 +6,7 @@ later — agents never write entries directly."""
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,6 +84,66 @@ async def list_entries(session: AsyncSession, vehicle_id: UUID) -> list[CarEntry
         .order_by(CarEntry.occurred_on, CarEntry.created_at)
     )
     return list(result.scalars().all())
+
+
+async def list_entries_page(
+    session: AsyncSession, vehicle_id: UUID, limit: int, offset: int
+) -> tuple[list[CarEntry], int]:
+    """One newest-first page of entries plus the total count — the
+    table never pulls the vehicle's whole history into the client."""
+    await get_vehicle(session, vehicle_id)
+    total = (
+        await session.execute(
+            select(func.count()).select_from(CarEntry).where(CarEntry.vehicle_id == vehicle_id)
+        )
+    ).scalar() or 0
+    result = await session.execute(
+        select(CarEntry)
+        .where(CarEntry.vehicle_id == vehicle_id)
+        .order_by(CarEntry.occurred_on.desc(), CarEntry.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(result.scalars().all()), total
+
+
+async def mileage_points(session: AsyncSession, vehicle_id: UUID) -> dict:
+    """Lightweight chart series + odometer anchors in one payload:
+    every mileage reading as {date, km} ascending, the last big-service
+    km, and the current km — instead of shipping every entry row."""
+    vehicle = await get_vehicle(session, vehicle_id)
+    result = await session.execute(
+        select(CarEntry)
+        .where(
+            CarEntry.vehicle_id == vehicle_id,
+            CarEntry.kind == "mileage",
+            CarEntry.mileage_km.is_not(None),
+        )
+        .order_by(CarEntry.occurred_on, CarEntry.created_at)
+    )
+    readings = list(result.scalars().all())
+    points = [
+        {"date": r.occurred_on.isoformat(), "km": r.mileage_km} for r in readings
+    ]
+    services = await session.execute(
+        select(CarEntry)
+        .where(
+            CarEntry.vehicle_id == vehicle_id,
+            CarEntry.kind == "service",
+            CarEntry.mileage_km.is_not(None),
+        )
+        .order_by(CarEntry.occurred_on, CarEntry.created_at)
+    )
+    big = [
+        e
+        for e in services.scalars().all()
+        if (e.text or "").lower().startswith("big service")
+    ]
+    return {
+        "points": points,
+        "current_km": points[-1]["km"] if points else vehicle.initial_mileage_km,
+        "last_big_service_km": big[-1].mileage_km if big else None,
+    }
 
 
 async def create_entry(

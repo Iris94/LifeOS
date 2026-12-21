@@ -24,12 +24,46 @@ import {
 } from '@/features/dashboard/api'
 import { useAgentsQuery } from '@/features/settings/api'
 import { useCouncilQuery } from '@/features/council/api'
+import {
+  useAcceptProposalMutation,
+  useRejectProposalMutation,
+} from '@/features/briefing/api'
+import { initialAnswer } from '@/features/finances/question'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
 import { AppHeader } from './AppHeader'
 import { NAV_GROUPS } from './nav-config'
 import { Sidebar } from './Sidebar'
+
+/**
+ * Short whole-message acceptance/rejection for a revised proposal:
+ * "može", "prihvatam", "ok", "I accept it" … act as the Accept/Reject
+ * buttons instead of going back to the agent as another revision
+ * request (which looped forever). Diacritic-insensitive, exact match
+ * on the normalised message only — anything longer is a real edit
+ * request and still goes to the agent.
+ */
+function modifyDecisionFromText(text: string): 'accept' | 'reject' | null {
+  const normalized = text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .trim()
+  const accept = new Set([
+    'moze', 'moze naravno', 'naravno', 'prihvatam', 'prihvacam', 'ok', 'okay',
+    'u redu', 'u redu je', 'slazem se', 'potvrdjujem', 'accept', 'apply', 'da',
+  ])
+  const reject = new Set([
+    'ne', 'odbijam', 'odbacujem', 'ne prihvatam', 'ne prihvacam', 'reject',
+    'discard', 'odustajem',
+  ])
+  if (accept.has(normalized)) return 'accept'
+  if (reject.has(normalized)) return 'reject'
+  return null
+}
 
 /**
  * Fixed dashboard shell. The side padding lives here, once, so the logo lines
@@ -72,17 +106,24 @@ export function AppShell() {
     (chatAgent === 'neuro' ? 'Neuro' : chatAgent)
   const eventsCountQuery = useEventsCountQuery()
   const councilQuery = useCouncilQuery()
+  const acceptProposalMutation = useAcceptProposalMutation()
+  const rejectProposalMutation = useRejectProposalMutation()
   useFoodAnalysisWatcher()
 
   const footerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (!chatOpen) return
+    // Grace window right after opening: closing a dialog that opened the
+    // chat (Briefing → Modify with agent) returns focus to its opener
+    // element outside the overlay, which must not read as "user left".
+    const openedAt = Date.now()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setChatOpen(false)
     }
     // Focus leaving both the footer composer and the overlay panel closes it.
     const onFocusIn = (event: FocusEvent) => {
+      if (Date.now() - openedAt < 600) return
       const target = event.target
       if (!(target instanceof Node)) return
       if (footerRef.current?.contains(target)) return
@@ -112,6 +153,36 @@ export function AppShell() {
     clearChatMessages()
     setChatPhase(null)
   }
+
+  /** Accept/Reject the just-revised proposal from inside the chat. */
+  const decideModifiedProposal = async (decision: 'accept' | 'reject') => {
+    const ctx = useUiStore.getState().chatModify
+    if (!ctx?.revised) return
+    try {
+      if (decision === 'accept') {
+        const answer =
+          ctx.kind === 'finance_question' ? initialAnswer(ctx.payload ?? {}) : undefined
+        await acceptProposalMutation.mutateAsync({ id: ctx.proposalId, answer })
+        appendChatMessage('agent', 'Accepted — the revised proposal is applied.', 'neuro')
+      } else {
+        await rejectProposalMutation.mutateAsync(ctx.proposalId)
+        appendChatMessage('agent', 'Rejected — the proposal is discarded.', 'neuro')
+      }
+      setChatModify(null)
+    } catch {
+      appendChatMessage(
+        'agent',
+        'That did not go through — the revision is still waiting in Briefing.',
+        'neuro',
+      )
+    }
+  }
+
+  const keepEditingModified = () => {
+    const ctx = useUiStore.getState().chatModify
+    if (ctx?.revised) setChatModify({ ...ctx, revised: false })
+  }
+
 
   // Explicit steps, in order: user bubble appears, thinking stays until
   // the server answers successfully, then the reply replaces thinking.
@@ -158,6 +229,16 @@ export function AppShell() {
       )
     }
     try {
+      // Revised proposal waiting: a short natural acceptance/rejection
+      // ("može", "prihvatam") IS the decision — apply it here instead
+      // of sending it back to the agent as another revision request.
+      if (chatModify?.revised) {
+        const decision = modifyDecisionFromText(text)
+        if (decision) {
+          await decideModifiedProposal(decision)
+          return
+        }
+      }
       const response = await sendChatStream(
         {
           message: text,
@@ -214,8 +295,18 @@ export function AppShell() {
       void queryClient.invalidateQueries({ queryKey: ['chat-actions'] })
       if (proposalId) {
         void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
+        // Revision done: keep the context and switch the banner to the
+        // Accept/Reject decision instead of dropping back to Briefing.
+        if (chatModify) {
+          setChatModify({ ...chatModify, revised: true })
+          appendChatMessage(
+            'agent',
+            'Revision ready above — accept to apply it, reject to discard it, or tell me more changes.',
+            'neuro',
+            { turnId: storedTurnId },
+          )
+        }
       }
-      if (proposalId) setChatModify(null)
       if (clarification) setChatClarify(null)
     } catch (error) {
       // No error-bubble stacking on retries: one notice per failure
@@ -290,6 +381,9 @@ export function AppShell() {
         activeConversationId={activeConversationId}
         onNewChat={startNewChat}
         onSelectConversation={selectConversation}
+        onAcceptModified={() => void decideModifiedProposal('accept')}
+        onRejectModified={() => void decideModifiedProposal('reject')}
+        onKeepEditingModified={keepEditingModified}
         agents={chatAgents.map((agent) => ({
           slug: agent.slug,
           name: agent.name,

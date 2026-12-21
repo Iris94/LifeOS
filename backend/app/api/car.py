@@ -9,6 +9,8 @@ from app.core.database import get_db
 from app.models.schemas import (
     CarEntryCreate,
     CarEntryOut,
+    MileagePointsOut,
+    PaginatedCarEntries,
     VehicleCreate,
     VehicleOut,
     VehicleUpdate,
@@ -25,7 +27,9 @@ from app.services.car.vehicles import (
     delete_entry,
     delete_vehicle,
     list_entries,
+    list_entries_page,
     list_vehicles,
+    mileage_points,
     update_vehicle,
 )
 
@@ -101,6 +105,32 @@ async def remove_vehicle(
     except CarNotFoundError as exc:
         _raise_service_error(exc)
     return Response(status_code=204)
+
+
+@router.get("/vehicles/{vehicle_id}/entries/paged", response_model=PaginatedCarEntries)
+async def get_entries_paged(
+    vehicle_id: UUID,
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_db),
+) -> dict:
+    try:
+        items, total = await list_entries_page(session, vehicle_id, limit, offset)
+        return {"items": items, "total": total}
+    except CarNotFoundError as exc:
+        _raise_service_error(exc)
+        raise  # pragma: no cover
+
+
+@router.get("/vehicles/{vehicle_id}/mileage-points", response_model=MileagePointsOut)
+async def get_mileage_points(
+    vehicle_id: UUID, session: AsyncSession = Depends(get_db)
+) -> dict:
+    try:
+        return await mileage_points(session, vehicle_id)
+    except CarNotFoundError as exc:
+        _raise_service_error(exc)
+        raise  # pragma: no cover
 
 
 @router.get("/vehicles/{vehicle_id}/entries", response_model=list[CarEntryOut])

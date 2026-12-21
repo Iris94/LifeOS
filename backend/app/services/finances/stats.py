@@ -1,13 +1,16 @@
 """Every finance number, computed from the table: the page, the charts and
 what agents are told. See docs/FINANCES_SPEC.md, section 3."""
 
+import copy
+import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.finance_monthly_item import FinanceMonthlyItem
@@ -19,6 +22,50 @@ from app.services.finances.dates import as_local, day_start, first_day, last_day
 from app.services.finances.months import ZERO, month_rows
 
 SAVINGS_LABELS = {None: "Extra money", "planned": "Planned"}
+
+# --- Response cache -------------------------------------------------
+# Overview/cash-flow recompute from the full transaction set on every
+# call (~0.5s warm). A cheap version probe (row counts + newest
+# updated_at across the tables that feed the numbers) keys a short
+# in-process cache: any write anywhere (form, SMS, cron) changes the
+# version, so stale numbers cannot outlive the write that changed
+# them — no cron precompute or explicit invalidation wiring needed.
+_STATS_CACHE_TTL_SECONDS = 120.0
+_STATS_CACHE: dict[tuple, tuple[float, Any]] = {}
+
+
+async def _data_version(session: AsyncSession) -> str:
+    try:
+        # One round trip: counts + newest updated_at per source table.
+        row = (
+            await session.execute(
+                text(
+                    "SELECT "
+                    "(SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM transactions) || '|' || "
+                    "(SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM finance_monthly_items) || '|' || "
+                    "(SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM goals)"
+                )
+            )
+        ).scalar()
+        return str(row)
+    except Exception:
+        # Version probe unavailable (e.g. fake sessions in tests):
+        # fall back to a unique version so every call recomputes.
+        return f"uncached-{time.monotonic_ns()}"
+
+
+async def _cached_stats(key: tuple, producer) -> Any:
+    version = key[-1]
+    cache_key = key
+    now = time.monotonic()
+    hit = _STATS_CACHE.get(cache_key)
+    if hit is not None and now - hit[0] < _STATS_CACHE_TTL_SECONDS:
+        return copy.deepcopy(hit[1])
+    result = await producer()
+    if len(_STATS_CACHE) > 64:
+        _STATS_CACHE.clear()
+    _STATS_CACHE[cache_key] = (now, copy.deepcopy(result))
+    return result
 
 
 def _sum(rows: Iterable[FinanceTransaction]) -> Decimal:
@@ -135,6 +182,14 @@ def _by_category(
 
 
 async def get_overview(session: AsyncSession, today: date) -> dict:
+    version = await _data_version(session)
+    return await _cached_stats(
+        ("overview", month_of(today), version),
+        lambda: _get_overview_uncached(session, today),
+    )
+
+
+async def _get_overview_uncached(session: AsyncSession, today: date) -> dict:
     month = month_of(today)
     this_month = await month_rows(session, month)
     rows = await overdue_rows(session, month) + this_month
@@ -200,6 +255,16 @@ async def _rows_between(
 
 
 async def get_cash_flow(session: AsyncSession, today: date, days: int) -> list[dict]:
+    version = await _data_version(session)
+    return await _cached_stats(
+        ("cashflow", today.isoformat(), days, version),
+        lambda: _get_cash_flow_uncached(session, today, days),
+    )
+
+
+async def _get_cash_flow_uncached(
+    session: AsyncSession, today: date, days: int
+) -> list[dict]:
     """Completed income and expenses per local day, ending today."""
     start = today - timedelta(days=days - 1)
     totals: dict[date, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))

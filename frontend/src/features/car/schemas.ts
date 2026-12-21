@@ -43,6 +43,19 @@ export const carEntrySchema = z.object({
 export type CarEntry = z.infer<typeof carEntrySchema>
 export const carEntriesSchema = z.array(carEntrySchema)
 
+export const paginatedCarEntriesSchema = z.object({
+  items: z.array(carEntrySchema),
+  total: z.number(),
+})
+export type PaginatedCarEntries = z.infer<typeof paginatedCarEntriesSchema>
+
+export const mileagePointsSchema = z.object({
+  points: z.array(z.object({ date: z.string(), km: z.number() })),
+  current_km: z.number().nullable().default(null),
+  last_big_service_km: z.number().nullable().default(null),
+})
+export type MileagePoints = z.infer<typeof mileagePointsSchema>
+
 export const vehicleBodySchema = z.object({
   make: z.string().min(1),
   model: z.string().min(1),

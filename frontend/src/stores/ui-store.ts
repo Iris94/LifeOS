@@ -51,6 +51,10 @@ export interface ChatModifyContext {
   proposalId: string
   title: string
   agentSlug: string
+  kind?: string
+  payload?: Record<string, unknown>
+  /** Agent already revised the proposal this chat; Accept/Reject follows. */
+  revised?: boolean
 }
 
 /** Live phase of a streaming chat turn: which agent is working now and

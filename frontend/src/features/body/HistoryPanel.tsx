@@ -23,12 +23,12 @@ import { ENVIRONMENT_LABELS, type FoodEntry, type WorkoutLog } from './schemas'
 import { NUMERIC_CELL_STYLE, workoutCellStyle } from './workoutAppearance'
 import { InlineError } from '@/components/feedback/InlineError'
 
-/** Desktop pages server-side, 25 newest at a time; phones load 10 by 10. */
+/** Everywhere pages server-side, 10 newest at a time (phones load by scrolling). */
 const TABS = [
   { value: 'workouts', label: 'Workouts' },
   { value: 'food', label: 'Food' },
 ] as const
-const DESKTOP_PAGE_SIZE = 25
+const DESKTOP_PAGE_SIZE = 10
 const MOBILE_PAGE_SIZE = 10
 
 function displayDate(isoDate: string): string {

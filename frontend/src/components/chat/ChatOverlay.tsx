@@ -205,6 +205,9 @@ export function ChatOverlay({
   activeConversationId = null,
   onNewChat,
   onSelectConversation,
+  onAcceptModified,
+  onRejectModified,
+  onKeepEditingModified,
 }: {
   open: boolean
   onClose: () => void
@@ -215,6 +218,9 @@ export function ChatOverlay({
   activeConversationId?: string | null
   onNewChat?: () => void
   onSelectConversation?: (id: string | null) => void
+  onAcceptModified?: () => void
+  onRejectModified?: () => void
+  onKeepEditingModified?: () => void
 }) {
   const messages = useUiStore((state) => state.chatMessages)
   const chatPending = useUiStore((state) => state.chatPending)
@@ -294,7 +300,7 @@ export function ChatOverlay({
       window.cancelAnimationFrame(outer)
       window.cancelAnimationFrame(inner)
     }
-  }, [displayed.length, pending, open, mounted])
+  }, [displayed.length, pending, open, mounted, chatPhase?.label, chatPhase?.summary])
 
   if (!mounted) return null
 
@@ -362,6 +368,65 @@ export function ChatOverlay({
         {/* The chat column is the widest but capped, so lines stay readable on
             big screens; the two side columns share what is left equally,
             which keeps the chat (and the composer under it) centred. */}
+                    {modifying && (
+              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat border px-4 py-3 text-sm">
+                <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}
+                {chatModify.revised ? (
+                  <>
+                    <span className="text-text-muted mt-1 block text-xs">
+                      The agent revised it above. Accept to apply, reject to discard — or keep
+                      editing.
+                    </span>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => onAcceptModified?.()}
+                      >
+                        Accept revision
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => onRejectModified?.()}
+                      >
+                        Reject proposal
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => onKeepEditingModified?.()}
+                      >
+                        Keep editing
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-text-muted block text-xs">
+                      Describe the changes you want. Nothing is applied until you accept the revised
+                      proposal.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="mt-1 -ml-2"
+                      onClick={() => setChatModify(null)}
+                    >
+                      Stop modifying
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+
         <div className="laptop:grid-cols-[minmax(14rem,1fr)_minmax(0,56rem)_minmax(14rem,1fr)] laptop:gap-6 desktop:grid-cols-[minmax(16rem,1fr)_minmax(0,64rem)_minmax(16rem,1fr)] laptop:grid flex min-h-0 flex-1 flex-col gap-3">
           <aside
             aria-label="Chat history"
@@ -499,24 +564,6 @@ export function ChatOverlay({
                 </Button>
               </div>
             )}
-            {modifying && (
-              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat self-stretch border px-4 py-3 text-sm">
-                <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}
-                <span className="text-text-muted block text-xs">
-                  Describe the changes you want. Nothing is applied until you accept the revised
-                  proposal in Briefing.
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-1 -ml-2"
-                  onClick={() => setChatModify(null)}
-                >
-                  Stop modifying
-                </Button>
-              </div>
-            )}
             {displayed.length === 0 && !pending && (
               <p className="text-text-muted self-center text-sm">
                 Talk to {activeName} — ask about training, food, money, or anything else.
@@ -583,6 +630,10 @@ export function ChatOverlay({
                 className="laptop:max-w-[75%] w-full self-start"
               />
             )}
+            {/* End spacer: the floating composer overlays the bottom of
+                the scroll viewport; without this the last bubble can
+                sit half-hidden behind it at maximum scroll. */}
+            <div aria-hidden="true" className="h-40 shrink-0" />
           </div>
         </div>
       </div>

@@ -15,11 +15,11 @@ import type { Transaction } from './schemas'
 import { TransactionsTable } from './TransactionsTable'
 import { InlineError } from '@/components/feedback/InlineError'
 
-const DESKTOP_PAGE_SIZE = 25
+const DESKTOP_PAGE_SIZE = 10
 const MOBILE_PAGE_SIZE = 10
 
-/** One month of the table: 25 rows a page on desktop, 10 more at a time on
- * phones. */
+/** One month of the table: 10 rows a page everywhere (server-side paging —
+ * the client only ever holds one page of rows). */
 export function TransactionsSection({
   currentMonth,
   onEdit,

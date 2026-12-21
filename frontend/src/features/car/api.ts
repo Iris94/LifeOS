@@ -1,14 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client'
 import {
   carEntrySchema,
-  carEntriesSchema,
+  mileagePointsSchema,
+  paginatedCarEntriesSchema,
   stringListSchema,
   vehicleSchema,
   vehiclesSchema,
   vinDecodeSchema,
   type CarEntry,
+  type MileagePoints,
   type Vehicle,
   type VehicleBody,
 } from './schemas'
@@ -24,11 +26,55 @@ export function useVehiclesQuery() {
   })
 }
 
-export function useEntriesQuery(vehicleId: string | undefined) {
-  return useQuery<CarEntry[]>({
-    queryKey: [ENTRIES_KEY, vehicleId ?? ''],
+/** One server page of entries (10 at a time; the table never pulls the
+ *  vehicle's whole history). Keys nest under [ENTRIES_KEY, vehicleId]
+ *  so create/delete invalidations reach every variant. */
+export function useEntriesPageQuery(
+  vehicleId: string | undefined,
+  limit: number,
+  offset: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [ENTRIES_KEY, vehicleId ?? '', 'page', limit, offset],
     queryFn: ({ signal }) =>
-      apiGet(`/api/car/vehicles/${vehicleId}/entries`, carEntriesSchema, signal),
+      apiGet(
+        `/api/car/vehicles/${vehicleId}/entries/paged?limit=${limit}&offset=${offset}`,
+        paginatedCarEntriesSchema,
+        signal,
+      ),
+    enabled: Boolean(vehicleId) && enabled,
+    staleTime: 15_000,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useEntriesInfiniteQuery(vehicleId: string | undefined, limit: number, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [ENTRIES_KEY, vehicleId ?? '', 'infinite', limit],
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
+      apiGet(
+        `/api/car/vehicles/${vehicleId}/entries/paged?limit=${limit}&offset=${pageParam}`,
+        paginatedCarEntriesSchema,
+        signal,
+      ),
+    getNextPageParam: (lastPage, pages) => {
+      const fetched = pages.reduce((count, page) => count + page.items.length, 0)
+      return fetched < lastPage.total ? fetched : undefined
+    },
+    enabled: Boolean(vehicleId) && enabled,
+    staleTime: 15_000,
+    placeholderData: (previous) => previous,
+  })
+}
+
+/** Chart series + odometer anchors without shipping every entry row. */
+export function useMileagePointsQuery(vehicleId: string | undefined) {
+  return useQuery<MileagePoints>({
+    queryKey: [ENTRIES_KEY, vehicleId ?? '', 'points'],
+    queryFn: ({ signal }) =>
+      apiGet(`/api/car/vehicles/${vehicleId}/mileage-points`, mileagePointsSchema, signal),
     enabled: Boolean(vehicleId),
     staleTime: 15_000,
   })
