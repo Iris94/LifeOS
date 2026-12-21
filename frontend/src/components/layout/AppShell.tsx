@@ -27,17 +27,16 @@ import { useCouncilQuery } from '@/features/council/api'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
-import { AgentColumn } from './AgentColumn'
 import { AppHeader } from './AppHeader'
 import { NAV_GROUPS } from './nav-config'
 import { Sidebar } from './Sidebar'
 
 /**
  * Fixed dashboard shell. The side padding lives here, once, so the logo lines
- * up with the sidebar. Two columns: the main one (header, sidebar and the
- * routed content, centred at max 1920px) and the narrow one for Neuro. Only
- * the content scrolls, and routing swaps just the Outlet — the chrome never
- * re-mounts or moves.
+ * up with the sidebar. One main column (header, sidebar and the routed
+ * content, centred at max 1920px); Neuro's avatar hangs absolutely in
+ * the header (see AppHeader). Only the content scrolls, and routing
+ * swaps just the Outlet — the chrome never re-mounts or moves.
  */
 export function AppShell() {
   const agentMessage = useUiStore((state) => state.agentMessage)
@@ -252,7 +251,9 @@ export function AppShell() {
         </Suspense>
       )}
 
-      {/* Main column: takes everything next to the fixed-width agent column. */}
+      {/* Main column takes the full width; Neuro's header avatar is
+          absolutely positioned inside AppHeader (experiment — the old
+          fixed AgentColumn is kept in the codebase for a one-line revert). */}
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader />
 
@@ -278,10 +279,8 @@ export function AppShell() {
         </div>
       </div>
 
-      <AgentColumn />
-
       {/* Fullscreen themed chat layer (fixed, root level): covers the
-          whole viewport; footer (z-60) and avatar column (z-40) stay visible. */}
+          whole viewport; footer (z-60) stays visible above it. */}
       <ChatOverlay
         open={chatOpen}
         onClose={() => setChatOpen(false)}

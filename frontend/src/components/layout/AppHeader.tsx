@@ -7,9 +7,12 @@ import { NAV_GROUPS } from './nav-config'
 
 /**
  * Header of the main column. Below `laptop` it is a three-column grid:
- * hamburger left, LIFE OS + date/greeting centred, Neuro avatar right
- * (the agent column only exists from `laptop` up). From `laptop` it is
+ * hamburger left, LIFE OS + date/greeting centred. From `laptop` it is
  * the plain left-aligned logo row, 3rem high (3.75rem from 1600px).
+ * Neuro's avatar is absolutely positioned at the top-right at every
+ * size (experiment: no reserved avatar column — the avatar hangs over
+ * the header's bottom edge and overlaps the content corner on smaller
+ * laptop widths; revert by restoring the AgentColumn in AppShell).
  */
 export function AppHeader() {
   const { greeting, now } = useDayPhase()
@@ -40,9 +43,10 @@ export function AppHeader() {
         </p>
       </div>
 
-      {/* Neuro avatar on phones (desktop has its own column). */}
-      <div className="relative justify-self-end laptop:hidden">
-        <NeuroBubble avatarClassName="size-10" />
+      {/* Neuro avatar: absolute over the header's top-right corner at
+          every size; the bubble anchors to this wrapper and opens left. */}
+      <div className="absolute top-1 right-3 z-40 laptop:top-2 laptop:right-5 desktop:top-3">
+        <NeuroBubble avatarClassName="size-10 laptop:size-24 desktop:size-28" />
       </div>
     </header>
   )
