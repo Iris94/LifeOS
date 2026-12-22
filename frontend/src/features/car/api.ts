@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api-client'
 import {
@@ -78,6 +78,26 @@ export function useMileagePointsQuery(vehicleId: string | undefined) {
     enabled: Boolean(vehicleId),
     staleTime: 15_000,
   })
+}
+
+/** Current odometer of every vehicle with a planned service, by vehicle id.
+ *  Shares its cache with `useMileagePointsQuery`. */
+export function useCurrentKmQueries(vehicles: Vehicle[]) {
+  const watched = vehicles.filter((vehicle) => vehicle.next_service_km !== null)
+  const results = useQueries({
+    queries: watched.map(({ id }) => ({
+      queryKey: [ENTRIES_KEY, id, 'points'],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        apiGet(`/api/car/vehicles/${id}/mileage-points`, mileagePointsSchema, signal),
+      staleTime: 15_000,
+    })),
+  })
+  return {
+    isLoading: results.some((result) => result.isLoading),
+    currentKm: Object.fromEntries(
+      watched.map(({ id }, index) => [id, results[index].data?.current_km]),
+    ),
+  }
 }
 
 function useInvalidateCar() {

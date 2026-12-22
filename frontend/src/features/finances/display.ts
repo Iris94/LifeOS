@@ -35,7 +35,8 @@ const GROUP_HUES = {
   monthlyIncome: 'var(--flow-income)',
   otherIncome: 'var(--gold)',
 }
-const DOMAIN_HUES: Record<string, string> = {
+export const DOMAIN_HUES: Record<string, string> = {
+  finances: 'var(--tag-blue)',
   body: 'var(--tag-amber)',
   car: 'var(--tag-orange)',
   goals: 'var(--tag-rose)',

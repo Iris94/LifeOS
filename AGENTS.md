@@ -114,7 +114,7 @@
   inside the page's `PageContainer`. The only exceptions are Neuro's
   message bubble, the chat, and the one `Modal` component, used only for
   adding/editing workouts, food entries and finance transactions, the
-  finance Monthly list, proposal details in Briefing, and adding/editing
+  finance Monthly list, proposal details on the Overview, and adding/editing
   agents and providers (Settings opens them from its `AddCardButton`
   cards, the same logic as creating a workout). The navigation
   sheet on phones and tablets stays, it is navigation.
@@ -293,7 +293,7 @@
   cards — preferences live in Neuro's memory, purchases in Finances.
   Herald edits only through `apply_actions` (chat `schedule_extract`
   intents validated by Python); its daily job is Python-gated and reports
-  through Briefing. Agent Herald (`agents_specs/schedule.md`).
+  through the Overview. Agent Herald (`agents_specs/schedule.md`).
 - Domain jobs and proposals: one generic runner (`backend/app/services/jobs.py`,
   registry of domain/cadence definitions) executed by the in-app scheduler
   (`SCHEDULER_ENABLED=true`, off by default locally), the CLI
@@ -306,15 +306,26 @@
   living markdown document per domain (`domain_documents`, snapshot per
   revision in `domain_document_revisions`) and write `agent_reports`;
   suggestions become validated `agent_proposals` (pending until the user
-  accepts in Briefing, `/briefing` — always the last sidebar item, badge
-  counts unseen events — which then calls the existing domain services;
+  accepts on the Overview, `/`, which then calls the existing domain
+  services;
   a stale `base_snapshot` conflicts with 409 instead of overwriting).
-  Proposal details open as button-card → wide `Modal` with a per-domain
+  The Overview (`frontend/src/features/dashboard/`) is the one inbox; there
+  is no Briefing page (`/briefing` redirects). It never shows a number
+  without a reason: `overviewItems.ts` (pure functions) decides what gets
+  on it. Three sections that look different on purpose: Needs action
+  (`OverviewRow`, solved in the row through the domain's own mutation;
+  every row has the same three equal columns in `RowActions.tsx`: solve,
+  change, dismiss, an unused one stays empty, only the first row's solve is
+  gold), Coming up (`DateLeaf`, only for things with a date) and To
+  read (`ReadingNote`, written like an agent's chat message). Flat rows,
+  never cards or widgets. Opening it marks nothing as seen; only the Seen
+  button does (`user_seen_at`). Its badge counts pending proposals and
+  unread reports.
+  Proposal details open from a row's button → wide `Modal` with a per-domain
   diff renderer (body: `WorkoutProposalDiff`). Neuro's daily briefing
   (`GET /api/dashboard/briefing`, max 10 sentences, regenerated when new
-  events land the same day; opening Briefing marks events seen via
-  `user_seen_at`) and chat (fullscreen themed overlay sibling to the
-  footer; stored threads per agent in `chat_messages` grouped into
+  events land the same day; shown under To read) and chat (fullscreen
+  themed overlay sibling to the footer; stored threads per agent in `chat_messages` grouped into
   conversations by `conversation_id` (client-generated per chat session,
   persisted in the browser; the history panel lists sessions and starts
   new ones), but one conversational surface: Neuro's. Sub-agents are never chat targets —
@@ -380,7 +391,7 @@
   to the entry's rank across groups.
 - The finance agent may do exactly one write, and Python does it for the
   agent: the daily job sorts new titles into categories (at most one new
-  category per run). When unsure it asks in Briefing (`finance_question`
+  category per run). When unsure it asks on the Overview (`finance_question`
   proposals: `category`, `overdue`, `savings`; the answer travels with
   accept). A category the user picked is the rule for that title and is
   never changed back. The opinion job stays off (`OPINION_JOB_ENABLED`)

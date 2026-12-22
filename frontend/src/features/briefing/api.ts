@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FINANCES_KEY } from '@/features/finances/api'
+import { GOALS_KEY } from '@/features/goals/api'
+import { EVENTS_KEY } from '@/features/schedule/api'
 import type { FinanceAnswer } from '@/features/finances/question'
 import { apiGet, apiPost } from '@/lib/api-client'
 import {
@@ -32,6 +34,10 @@ function useInvalidateForge() {
     void queryClient.invalidateQueries({ queryKey: ['briefing-reports'] })
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     void queryClient.invalidateQueries({ queryKey: [FINANCES_KEY] })
+    // An accepted proposal can change a goal, an event or a workout.
+    void queryClient.invalidateQueries({ queryKey: [GOALS_KEY] })
+    void queryClient.invalidateQueries({ queryKey: [EVENTS_KEY] })
+    void queryClient.invalidateQueries({ queryKey: ['body-templates'] })
   }
 }
 
@@ -65,6 +71,17 @@ export function useReportsQuery() {
     queryKey: ['briefing-reports'],
     queryFn: ({ signal }) => apiGet('/api/agent-reports?limit=30', reportsSchema, signal),
     staleTime: 15_000,
+  })
+}
+
+/** Reports the user has not confirmed as seen, newest first. */
+export function useUnreadReportsQuery() {
+  return useQuery({
+    queryKey: ['briefing-reports', 'unread'],
+    queryFn: ({ signal }) =>
+      apiGet('/api/agent-reports?unseen=true&limit=50', reportsSchema, signal),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
   })
 }
 

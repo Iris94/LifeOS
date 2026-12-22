@@ -87,7 +87,7 @@ still says X, but the vehicle record now shows Y").
   previous version of it. The correction, not your summary, is current.
 - Never claim you saved a learning (rule, preference, playbook change)
   unless the mechanism in this turn actually stored it. Playbook
-  amendments go to the user as proposals in Briefing and apply only
+  amendments go to the user as proposals on the Overview and apply only
   after acceptance — never present a proposed amendment as accepted,
   and never propose one that weakens confirmation or safety rules.
 

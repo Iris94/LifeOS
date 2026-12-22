@@ -27,7 +27,7 @@ export function useBriefingQuery() {
   })
 }
 
-/** Unseen domain events (sidebar badge on Briefing). */
+/** Unseen domain events (sidebar badge on Overview). */
 export function useEventsCountQuery() {
   return useQuery({
     queryKey: ['dashboard', 'events-count'],
@@ -45,6 +45,7 @@ export function useMarkEventsSeenMutation() {
       apiPost('/api/dashboard/events/seen', body, eventsSeenSchema),
     onSuccess: (data) => {
       queryClient.setQueryData(['dashboard', 'events-count'], { count: data.count })
+      void queryClient.invalidateQueries({ queryKey: ['briefing-reports'] })
       void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
     },
   })
@@ -56,7 +57,7 @@ export interface ChatInput {
   agent?: string
   /** Active chat session; the backend scopes recent context to it. */
   conversation_id?: string | null
-  /** When set, the turn revises this pending proposal (Briefing Modify). */
+  /** When set, the turn revises this pending proposal (Modify with agent). */
   proposal_id?: string | null
   /** When set, the turn answers a sub-agent's entry clarification; Neuro
    * delegates it back to `agent_slug` behind the scenes. */
@@ -165,7 +166,7 @@ export function useChatMutation() {
       void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
       void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
       if (variables.proposal_id) {
-        // The proposal changed in place; Briefing must show the revision.
+        // The proposal changed in place; the Overview must show the revision.
         void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
       }
     },

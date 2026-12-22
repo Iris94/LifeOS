@@ -1009,7 +1009,7 @@ async def _clarify_turn(
     amendment = (out.playbook_amendment or "").strip()
     if amendment and agent.domain:
         # General behaviour lessons do not enter the playbook directly:
-        # they become a Briefing proposal and apply only on acceptance
+        # they become an Overview proposal and apply only on acceptance
         # (services/proposals.py appends to <domain>.amendments.md).
         session.add(
             AgentProposal(
@@ -1209,9 +1209,9 @@ async def _worker_chat(
 async def _modify_proposal(
     session: AsyncSession, engine: AgentEngine, payload: ChatRequest
 ) -> ChatResponse:
-    """One chat turn that revises a pending proposal in place (Briefing
-    Modify): the proposal's own agent rewrites title/rationale/payload from
-    the user's requested changes; acceptance still happens in Briefing."""
+    """One chat turn that revises a pending proposal in place (Modify
+    with agent): the proposal's own agent rewrites title/rationale/payload from
+    the user's requested changes; acceptance still happens on the Overview."""
     assert payload.proposal_id is not None
     try:
         proposal = await get_proposal(session, payload.proposal_id)

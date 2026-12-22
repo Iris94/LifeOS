@@ -456,13 +456,18 @@ def test_daily_briefing_presents_once_per_day(fake_session, monkeypatch, client)
     assert again.json()["message"] == body["message"]
     assert len([c for c in FakeEngine.calls if c["task"] == "neuro_daily_briefing"]) == 1
 
-    # Sidebar badge: both events are unseen until the user opens Briefing.
+    # Overview badge: the unread report and the undecided proposal.
     assert client.get("/api/dashboard/events/count").json() == {"count": 2}
+    unread = client.get("/api/agent-reports?unseen=true").json()
+    assert [row["id"] for row in unread] == [str(report.id)]
     seen = client.post(
         "/api/dashboard/events/seen",
         json={"report_ids": body["reportIds"], "proposal_ids": body["proposalIds"]},
     )
-    assert seen.json() == {"seen": 2, "count": 0}
+    # Seeing a proposal does not decide it, so it keeps counting.
+    assert seen.json() == {"seen": 2, "count": 1}
+    assert client.get("/api/agent-reports?unseen=true").json() == []
+    assert client.get("/api/agent-reports").json()[0]["user_seen_at"] is not None
     assert report.user_seen_at is not None and proposal.user_seen_at is not None
 
     # A new event later the same day regenerates today's briefing.
@@ -475,11 +480,11 @@ def test_daily_briefing_presents_once_per_day(fake_session, monkeypatch, client)
         payload={"kind": "body_review"},
     )
     fake_session.add(late)
-    assert client.get("/api/dashboard/events/count").json() == {"count": 1}
+    assert client.get("/api/dashboard/events/count").json() == {"count": 2}
     refreshed = client.get("/api/dashboard/briefing").json()
     assert len([c for c in FakeEngine.calls if c["task"] == "neuro_daily_briefing"]) == 2
     assert str(late.id) in refreshed["reportIds"]
-    assert refreshed["unseenCount"] == 1
+    assert refreshed["unseenCount"] == 2
 
 
 def test_neuro_memory_compresses_after_ten_messages(fake_session, monkeypatch):

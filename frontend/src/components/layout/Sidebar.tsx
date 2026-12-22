@@ -8,14 +8,14 @@ import { SidebarClock } from './SidebarClock'
 
 interface SidebarProps {
   groups: NavGroup[]
-  /** Unseen Briefing events, shown as a badge on the Briefing item. */
-  briefingBadge?: number
+  /** Pending proposals and unread reports, a badge on the Overview item. */
+  overviewBadge?: number
   /** Unseen council session, shown as a badge on the Council item. */
   councilBadge?: number
   className?: string
 }
 
-export function Sidebar({ groups, briefingBadge, councilBadge, className }: SidebarProps) {
+export function Sidebar({ groups, overviewBadge, councilBadge, className }: SidebarProps) {
   return (
     <GlassPanel
       as="nav"
@@ -37,8 +37,8 @@ export function Sidebar({ groups, briefingBadge, councilBadge, className }: Side
                   key={item.to}
                   {...item}
                   badge={
-                    item.to === '/briefing'
-                      ? briefingBadge
+                    item.to === '/'
+                      ? overviewBadge
                       : item.to === '/council'
                         ? councilBadge
                         : undefined

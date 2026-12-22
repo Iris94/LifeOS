@@ -102,7 +102,7 @@ async def _produce_overdue_extend_proposals(
     session: AsyncSession, period_end: date, agent: Agent | None
 ) -> int:
     """Deterministic producer (daily ops, no LLM): every open goal past
-    its deadline becomes a ``goal_extend`` proposal in Briefing — accept
+    its deadline becomes a ``goal_extend`` proposal on the Overview — accept
     applies the extension through the goals service. Deduped against
     pending/rejected proposals for the same goal."""
     overdue = list(

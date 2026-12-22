@@ -1,4 +1,4 @@
-"""Finance questions for Briefing: where a title belongs, what happened to
+"""Finance questions for the Overview: where a title belongs, what happened to
 an unpaid monthly item, and whether the money left at month end is right.
 
 A question is an ``agent_proposals`` row of kind ``finance_question``. Its
@@ -176,6 +176,7 @@ async def ask_goal_spend(
             "topic": "goal_spend",
             "goal_id": goal_id,
             "goal_title": goal_title,
+            "title": title,
             "transaction_id": transaction_id,
             "amount": amount,
         },

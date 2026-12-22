@@ -240,7 +240,7 @@ async def run_schedule_daily(
         )
     # Deterministic producer: a goal deadline with no calendar entry
     # becomes a schedule_event_create proposal (user accepts in
-    # Briefing; creation then goes through the schedule service).
+    # the Overview; creation then goes through the schedule service).
     # Existence over ALL events (not just the remind window): an event
     # already sitting on the deadline date makes a proposal pointless.
     all_events = list((await session.execute(select(ScheduleEvent))).scalars().all())

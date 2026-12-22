@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.agent import Agent
+from app.models.agent_proposal import AgentProposal
 from app.models.agent_report import AgentReport
 from app.models.schemas import (
     AgentProposalDecision,
@@ -14,7 +15,7 @@ from app.models.schemas import (
     AgentReportOut,
     DomainDocumentOut,
 )
-from app.services import documents
+from app.services import documents, neuro
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.finances.errors import FinanceValidationError
 from app.services.proposals import (
@@ -95,11 +96,15 @@ async def get_document_endpoint(
 async def list_reports_endpoint(
     domain: str | None = Query(default=None),
     limit: int = Query(default=30, ge=1, le=100),
+    unseen: bool = Query(default=False),
     session: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     reports = list((await session.execute(select(AgentReport))).scalars().all())
     if domain is not None:
         reports = [r for r in reports if r.domain == domain]
+    if unseen:
+        proposals = list((await session.execute(select(AgentProposal))).scalars().all())
+        reports = neuro.unread_reports(reports, proposals)
     reports.sort(
         key=lambda r: r.created_at or datetime.min.replace(tzinfo=timezone.utc),
         reverse=True,
@@ -118,6 +123,7 @@ async def list_reports_endpoint(
             "priority": r.priority,
             "payload": r.payload,
             "read_by_neuro_at": r.read_by_neuro_at,
+            "user_seen_at": r.user_seen_at,
             "created_at": r.created_at,
         }
         for r in reports[:limit]

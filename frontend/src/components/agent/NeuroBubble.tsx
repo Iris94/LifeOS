@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { useBriefingQuery } from '@/features/dashboard/api'
 import { useDayPhase } from '@/hooks/useDayPhase'
@@ -45,6 +46,7 @@ function markBubbleSeen(key: string) {
  * column and the mobile header. The briefing bubble shows once per
  * greeting phase of day: greeting plus at most three sentences when
  * there is something new, greeting alone when there is nothing new.
+ * The Overview prints the same summary, so the bubble never repeats it there.
  * A live chat reply (store agentMessage) always shows. While the
  * chat overlay is open the bubble stays quiet (replies live in the
  * thread).
@@ -59,12 +61,13 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
 
   const phase = greetingPhase(now)
-  const [seenAtMount] = useState(() => bubbleSeen(phase.key))
+  const isOverview = useLocation().pathname === '/'
+  const [seenAtMount] = useState(() => isOverview || bubbleSeen(phase.key))
   const briefingText =
     briefingQuery.data && !briefingQuery.data.message.startsWith('No new domain recommendations')
       ? firstSentences(briefingQuery.data.message, 3)
       : ''
-  const briefingMessage = seenAtMount ? '' : briefingText || phase.greeting
+  const briefingMessage = seenAtMount || isOverview ? '' : briefingText || phase.greeting
 
   useEffect(() => {
     if (!seenAtMount && briefingMessage) markBubbleSeen(phase.key)

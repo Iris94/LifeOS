@@ -159,7 +159,7 @@ TASK_CONTRACTS: dict[str, str] = {
         "every context key unchanged, but you MAY revise `question` "
         "wording and, when the user's message answers the question "
         "(e.g. names a category), add `suggested_answer` with their "
-        "answer as a short string — the user still accepts in Briefing "
+        "answer as a short string — the user still accepts on the Overview "
         "where the answer becomes final. Use only exercise_ids already in the "
         "payload. You are only suggesting the revision — the user accepts "
         "or rejects it afterwards; never claim you applied it."
@@ -577,7 +577,7 @@ TASK_CONTRACTS: dict[str, str] = {
         "behaviour lesson for future similar turns (how to read a "
         "phrasing, date or intent), written as one short rule or example. "
         "Set it only when the answer teaches something general; the user "
-        "approves it in Briefing before it joins the playbook, so never "
+        "approves it on the Overview before it joins the playbook, so never "
         "claim it is active. Never propose weakening confirmation, money "
         "or safety rules."
     ),
@@ -638,7 +638,7 @@ _CONTEXT_PRIORITY_KEYS = (
 
 
 def append_playbook_amendment(domain_key: str, amendment: str) -> str:
-    """Append one user-accepted playbook amendment (Briefing proposal).
+    """Append one user-accepted playbook amendment (Overview proposal).
 
     Amendments live next to the base playbook in
     ``agents_specs/playbooks/<key>.amendments.md`` and load right after
@@ -748,7 +748,7 @@ class AgentEngine:
         run of that domain's agent — independent of the personality
         spec, which may come from Settings/DB. Accepted amendments
         (``<key>.amendments.md``, written only when the user accepts a
-        playbook_amendment proposal in Briefing) load right after the
+        playbook_amendment proposal on the Overview) load right after the
         base playbook. Missing file = no playbook (older agents keep
         working unchanged).
         """
@@ -765,7 +765,7 @@ class AgentEngine:
             text = amendments.read_text(encoding="utf-8").strip()
             if text:
                 parts.append(
-                    "# Accepted playbook amendments (user-approved, Briefing)\n\n"
+                    "# Accepted playbook amendments (user-approved)\n\n"
                     + text
                 )
         return "\n\n".join(part for part in parts if part)

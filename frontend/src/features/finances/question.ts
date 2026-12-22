@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** What a finance question in Briefing is about (backend:
+/** What a finance question on the Overview is about (backend:
  * services/finances/questions.py) and the answer each topic takes. */
 export const questionSchema = z.discriminatedUnion('topic', [
   z.object({
@@ -18,7 +18,8 @@ export const questionSchema = z.discriminatedUnion('topic', [
   z.object({
     topic: z.literal('goal_spend'),
     goal_title: z.string(),
-    title: z.string(),
+    // Questions asked before the payload carried the expense's title.
+    title: z.string().default('This expense'),
     amount: z.number(),
   }),
 ])

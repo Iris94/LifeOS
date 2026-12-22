@@ -94,7 +94,7 @@ export function useTransactionsInfiniteQuery(
 }
 
 /** Waits for the fresh numbers, so a modal never closes over old ones. A
- * change can also settle a question waiting in Briefing. */
+ * change can also settle a question waiting on the Overview. */
 function useInvalidateFinances() {
   const queryClient = useQueryClient()
   return () => {

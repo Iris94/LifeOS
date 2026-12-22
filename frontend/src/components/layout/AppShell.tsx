@@ -115,7 +115,7 @@ export function AppShell() {
   useEffect(() => {
     if (!chatOpen) return
     // Grace window right after opening: closing a dialog that opened the
-    // chat (Briefing → Modify with agent) returns focus to its opener
+    // chat (Overview → Modify with agent) returns focus to its opener
     // element outside the overlay, which must not read as "user left".
     const openedAt = Date.now()
     const onKey = (event: KeyboardEvent) => {
@@ -172,7 +172,7 @@ export function AppShell() {
     } catch {
       appendChatMessage(
         'agent',
-        'That did not go through — the revision is still waiting in Briefing.',
+        'That did not go through — the revision is still waiting on the Overview.',
         'neuro',
       )
     }
@@ -296,7 +296,7 @@ export function AppShell() {
       if (proposalId) {
         void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
         // Revision done: keep the context and switch the banner to the
-        // Accept/Reject decision instead of dropping back to Briefing.
+        // Accept/Reject decision instead of dropping back to the Overview.
         if (chatModify) {
           setChatModify({ ...chatModify, revised: true })
           appendChatMessage(
@@ -354,7 +354,7 @@ export function AppShell() {
           <div className="laptop:block hidden shrink-0 pb-4">
             <Sidebar
               groups={NAV_GROUPS}
-              briefingBadge={eventsCountQuery.data?.count ?? 0}
+              overviewBadge={eventsCountQuery.data?.count ?? 0}
               councilBadge={councilQuery.data && !councilQuery.data.viewed_at ? 1 : 0}
               className="w-[clamp(10.5rem,9.1vw,14.5rem)]"
             />

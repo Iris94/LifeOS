@@ -4,13 +4,13 @@ Generation is fully computer-choreographed, never agent-improvised:
 Neuro opens with the cross-domain picture and 1–2 questions, every
 domain agent gives a <=120-word statement from its own document +
 inbox facts, Neuro interjects twice, agents answer the questions,
-Neuro closes with the synthesis that Briefing then prioritises.
+Neuro closes with the synthesis that Neuro's daily summary then prioritises.
 The transcript is stored whole in ``council_sessions``; only the
 latest session is presented, a viewed one leaves the stage three
 days after viewing, and an unseen older one is replaced by a new
 council. Each agent keeps only its own spoken lines (they already
 live in its domain document synthesis); the closing summary is what
-Briefing surfaces.
+the Overview surfaces.
 """
 
 import json
@@ -271,7 +271,7 @@ async def generate_council(session: AsyncSession) -> CouncilSession | None:
             if text:
                 add(2, "response", agent, domain, text)
 
-    # Round 3 — Neuro closes; the summary is what Briefing prioritises.
+    # Round 3 — Neuro closes; the summary is what the Overview shows.
     summary = ""
     title = ""
     try:

@@ -40,7 +40,7 @@ class AgentReport(Base):
     read_by_neuro_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # When the user actually saw it (Briefing opened); drives the sidebar
+    # When the user actually saw it (marked as seen on the Overview); drives the sidebar
     # event badge, separately from Neuro having presented it.
     user_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

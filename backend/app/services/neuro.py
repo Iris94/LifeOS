@@ -240,23 +240,24 @@ async def ensure_daily_briefing(
     return briefing
 
 
+def unread_reports(
+    reports: list[AgentReport], proposals: list[AgentProposal]
+) -> list[AgentReport]:
+    """Reports the user has not confirmed as seen. A review that carries
+    proposals is the same event as its proposals, so it is left out."""
+    parent_report_ids = {p.report_id for p in proposals if p.report_id is not None}
+    return [
+        r for r in reports if r.user_seen_at is None and r.id not in parent_report_ids
+    ]
+
+
 async def unseen_event_count(session: AsyncSession) -> int:
-    """Sidebar badge: pending proposals the user has not seen, plus
-    standalone reports the user has not seen. A proposal-review report
-    that carries proposals is the same event as its proposals, so it is
-    not double-counted."""
+    """Overview badge: every pending proposal (it waits for a decision, not
+    for being looked at) plus the unread reports."""
     proposals = list((await session.execute(select(AgentProposal))).scalars().all())
     reports = list((await session.execute(select(AgentReport))).scalars().all())
-    parent_report_ids = {p.report_id for p in proposals if p.report_id is not None}
-    pending_unseen = [
-        p for p in proposals if p.status == "pending" and p.user_seen_at is None
-    ]
-    standalone_unseen = [
-        r
-        for r in reports
-        if r.user_seen_at is None and r.id not in parent_report_ids
-    ]
-    return len(pending_unseen) + len(standalone_unseen)
+    pending = [p for p in proposals if p.status == "pending"]
+    return len(pending) + len(unread_reports(reports, proposals))
 
 
 async def mark_events_seen(

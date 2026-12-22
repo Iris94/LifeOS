@@ -11,7 +11,7 @@ from app.core.database import Base
 class FinanceCategory(Base):
     """A category of one main type (Groceries is an expense, Salary an
     income). Categories are rows: the first ten are seeded by migration
-    0007, the finance agent or the user's answer in Briefing adds more."""
+    0007, the finance agent or the user's answer on the Overview adds more."""
 
     __tablename__ = "finance_categories"
     __table_args__ = (

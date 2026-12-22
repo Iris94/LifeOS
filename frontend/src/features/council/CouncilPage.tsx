@@ -182,7 +182,7 @@ export function CouncilPage() {
           <p className="text-text text-lg font-semibold">The council is not in session.</p>
           <p className="text-text-muted max-w-md text-sm">
             Every 75–105 days Neuro convenes all agents around the table. When the
-            next council happens, it will appear here — and in your briefing first.
+            next council happens, it will appear here — and on the Overview first.
           </p>
         </div>
       </PageContainer>

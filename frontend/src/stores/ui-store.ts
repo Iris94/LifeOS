@@ -46,7 +46,7 @@ export interface ChatThreadMessage {
   at: number
 }
 
-/** The pending proposal a chat turn revises (Briefing Modify), if any. */
+/** The pending proposal a chat turn revises (Modify with agent), if any. */
 export interface ChatModifyContext {
   proposalId: string
   title: string
@@ -91,7 +91,7 @@ interface UiState {
    */
   activeConversationId: string | null
   /** Proposal being revised through chat (session only), if the user came
-   * in via Briefing → Modify. */
+   * in via Overview → Modify. */
   chatModify: ChatModifyContext | null
   /** Entry clarification being answered in chat (session only). */
   chatClarify: ChatClarifyContext | null
