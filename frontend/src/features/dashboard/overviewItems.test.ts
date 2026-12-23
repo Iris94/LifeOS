@@ -12,8 +12,8 @@ const TODAY = new Date(2026, 11, 22, 9)
 const bill = { id: 't1', type: 'expense', status: 'expected', at: '2026-12-10T09:00' }
 const overview = (monthly: unknown[], domain_rows: unknown[] = []) =>
   ({ monthly, domain_rows }) as unknown as FinanceOverview
-const proposal = (id: string, kind: string, payload: object = {}) =>
-  ({ id, kind, payload }) as unknown as AgentProposal
+const proposal = (id: string, kind: string, payload: object = {}, created_at = '') =>
+  ({ id, kind, payload, created_at }) as unknown as AgentProposal
 const goal = (id: string, target_date: string | null, status = 'active') =>
   ({ id, target_date, status }) as Goal
 const vehicle = (patch: Partial<Vehicle>) =>
@@ -80,9 +80,16 @@ describe('buildActions', () => {
       { id: 'n2', done: false, on_date: '2026-12-23' },
       { id: 'n3', done: true, on_date: '2026-12-01' },
     ] as ScheduleNote[]
+    const older = proposal('p-old', 'question', {}, '2026-12-20T09:00:00Z')
+    const newer = proposal('p-new', 'project_document', {}, '2026-12-22T09:00:00Z')
     expect(
-      keys({ overview: overview([bill]), goals: [goal('g1', '2026-12-25')], notes }),
-    ).toEqual(['money:t1', 'note:n1', 'goal:g1'])
+      keys({
+        overview: overview([bill]),
+        goals: [goal('g1', '2026-12-25')],
+        notes,
+        proposals: [older, newer],
+      }),
+    ).toEqual(['money:t1', 'proposal:p-new', 'proposal:p-old', 'note:n1', 'goal:g1'])
   })
 })
 

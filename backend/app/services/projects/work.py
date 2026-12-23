@@ -322,6 +322,7 @@ class Work:
             attempts=1,
         )
         self.session.add(document)
+        await self.session.flush()
         await self.finish(document, documents, out)
         return "A new version waits for you on the Overview"
 

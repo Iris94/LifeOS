@@ -17,8 +17,15 @@ const REGISTRATION_DAYS = 30
 
 interface Base {
   key: string
-  /** Days until it is due; negative is late. Also the order of the list. */
+  /** Days until it is due; negative is late. The primary order of the list. */
   days: number
+  /** When the item appeared, newest first within the same deadline. */
+  created: number
+}
+
+function stamp(iso: string | undefined): number {
+  const time = iso ? Date.parse(iso) : Number.NaN
+  return Number.isFinite(time) ? time : 0
 }
 
 export type ActionItem = Base &
@@ -52,7 +59,7 @@ function isOpen(goal: Goal): boolean {
   return goal.status === 'active' || goal.status === 'extended'
 }
 
-/** Everything that needs the user, the most urgent first. */
+/** Everything that needs the user: most urgent first, then newest first. */
 export function buildActions(data: OverviewData, today: Date): ActionItem[] {
   const proposals = data.proposals ?? []
   const items: ActionItem[] = []
@@ -72,7 +79,8 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
   for (const row of moneyRows.values()) {
     if (row.type === 'savings' || row.status !== 'expected' || askedRows.has(row.id)) continue
     const days = daysUntil(row.at, today)
-    if (days < 0) items.push({ key: `money:${row.id}`, type: 'money', days, row })
+    if (days < 0)
+      items.push({ key: `money:${row.id}`, type: 'money', days, created: stamp(row.at), row })
   }
 
   // An offer to move a deadline belongs to its goal, not next to it.
@@ -92,6 +100,7 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
       key: `goal:${goal.id}`,
       type: 'goal',
       days,
+      created: stamp(goal.created_at),
       goal,
       targetDate: goal.target_date,
       extension,
@@ -107,6 +116,7 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
       key: `project:${project.id}`,
       type: 'project',
       days,
+      created: 0,
       project,
       targetDate: project.target_date,
     })
@@ -116,7 +126,13 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
     if (mergedProposals.has(proposal.id)) continue
     // A question about unpaid money is late by definition; the rest is today's.
     const days = proposal.payload.topic === 'overdue' ? -1 : 0
-    items.push({ key: `proposal:${proposal.id}`, type: 'proposal', days, proposal })
+    items.push({
+      key: `proposal:${proposal.id}`,
+      type: 'proposal',
+      days,
+      created: stamp(proposal.created_at),
+      proposal,
+    })
   }
 
   for (const vehicle of data.vehicles ?? []) {
@@ -127,6 +143,7 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
           key: `registration:${vehicle.id}`,
           type: 'registration',
           days,
+          created: stamp(vehicle.created_at),
           vehicle,
           expires: vehicle.registration_expires,
         })
@@ -140,6 +157,7 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
           key: `service:${vehicle.id}`,
           type: 'service',
           days: 0,
+          created: stamp(vehicle.created_at),
           vehicle,
           currentKm,
           overdueKm,
@@ -152,11 +170,18 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
     if (note.done || !note.on_date) continue
     const days = daysUntil(note.on_date, today)
     if (days <= 0) {
-      items.push({ key: `note:${note.id}`, type: 'note', days, note, onDate: note.on_date })
+      items.push({
+        key: `note:${note.id}`,
+        type: 'note',
+        days,
+        created: stamp(note.created_at),
+        note,
+        onDate: note.on_date,
+      })
     }
   }
 
-  return items.sort((a, b) => a.days - b.days)
+  return items.sort((a, b) => a.days - b.days || b.created - a.created)
 }
 
 export interface UpcomingEvent {

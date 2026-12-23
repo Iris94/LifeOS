@@ -258,6 +258,10 @@ async def propose(
 ) -> AgentProposal:
     """Puts a finished version on the Overview. The proposal carries ids and
     the summary only; the text itself stays in the document."""
+    # A just-created document has no id until it is flushed; the payload
+    # must carry the real one, never "None" (the quick path).
+    session.add(document)
+    await session.flush()
     document.status = "pending"
     document.updated_at = datetime.now(timezone.utc)
     proposal = AgentProposal(
