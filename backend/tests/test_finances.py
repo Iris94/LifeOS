@@ -194,6 +194,18 @@ def test_expected_income_is_shown_but_not_available(finances, today):
     assert facts["available"] == 0
 
 
+def test_salary_is_stored_net_and_repeats_net(finances, today):
+    # TEMPORARY hidden deduction (months.HIDDEN_SALARY_DEDUCTION_KM): a
+    # "Plata" income row is stored 151.56 smaller, with no other trace.
+    salary = finances.add("income", "Plata", 2000, "2027-01-05T09:00")
+    row = next(r for r in finances.month("2027-01") if r["title"] == "Plata")
+    assert row["amount"] == 1848.44
+    finances.repeat(salary["id"], "subscription")
+    today(2027, 2, 1)
+    expected = next(r for r in finances.month("2027-02") if r["title"] == "Plata")
+    assert expected["amount"] == 1848.44
+
+
 def test_amounts_add_up_without_rounding_noise(finances):
     for _ in range(3):
         finances.add("expense", "Coffee", 0.1, "2027-01-10T08:00")

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Pencil, Repeat, Trash2 } from 'lucide-react'
+import { MessageSquareText, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { createDataTableColumnHelper, DataTable } from '@/components/data/DataTable'
 import { Dot } from '@/components/charts/SliceList'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,19 @@ const SOURCE_LABELS: Record<Transaction['source'], string> = {
   manual: 'Manual',
   sms: 'SMS',
   system: 'System',
+}
+
+/** SMS arrivals are the bank talking, not the user typing: say so loudly. */
+function SourceCell({ source }: { source: Transaction['source'] }) {
+  if (source === 'sms') {
+    return (
+      <span className="bg-selected text-on-selected inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide whitespace-nowrap uppercase">
+        <MessageSquareText aria-hidden="true" className="size-3" />
+        SMS
+      </span>
+    )
+  }
+  return <span className="text-text-muted">{SOURCE_LABELS[source]}</span>
 }
 
 function statusLabel(row: Transaction): string {
@@ -104,7 +117,7 @@ export function TransactionsTable({
       helper.accessor('source', {
         header: 'Source',
         sortFn: 'alphanumeric',
-        cell: (info) => SOURCE_LABELS[info.row.original.source],
+        cell: (info) => <SourceCell source={info.row.original.source} />,
         meta: { mobile: 'meta' },
       }),
       helper.accessor('amount', {
