@@ -9,6 +9,7 @@ itself writes nothing.
 """
 
 import json
+import logging
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -24,7 +25,7 @@ from app.models.schedule_event import ScheduleEvent
 from app.models.schemas import TemplateCreate, TemplateUpdate
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
-from app.services import documents
+from app.services import documents, research
 from app.services.agent_engine import AgentEngine
 from app.services.body import workouts as workouts_service
 from app.services.body.food import find_body_agent
@@ -32,6 +33,8 @@ from app.services.finances.dates import day_start
 from app.services.goals.goals import OPEN_STATUSES
 from app.services.proposals import template_snapshot
 from app.services.reports import create_report
+
+logger = logging.getLogger(__name__)
 
 BODY_DOCUMENT_TITLE = "Body review"
 
@@ -352,6 +355,28 @@ def _proposal_signals(current: dict, previous: dict) -> dict:
     }
 
 
+async def _monthly_web(session: AsyncSession, agent, facts: dict) -> list[dict]:
+    """Ask the agent whether general web context would help this month.
+
+    At most 2 queries, generic ones only; no queries, no search. Any
+    failure returns [] so the monthly review never depends on the web.
+    """
+    try:
+        run = await AgentEngine(session).run_agent(
+            agent.slug,
+            {"cadence": "monthly", "facts": facts},
+            triggered_by="cron",
+            task="body_research",
+            json_mode=True,
+        )
+        raw = json.loads((run.output_data or {}).get("result") or "")
+        queries = research.parse_queries(raw.get("queries") if isinstance(raw, dict) else None)[:2]
+        return await research.search(session, queries) if queries else []
+    except Exception:
+        logger.exception("Body monthly web research failed")
+        return []
+
+
 async def run_body_review(
     session: AsyncSession,
     *,
@@ -375,14 +400,22 @@ async def run_body_review(
         return {"outcome": "no_agent"}
 
     doc = await documents.get_document(session, "body")
+    input_data: dict = {
+        "cadence": cadence,
+        "period": {"start": str(period_start), "end": str(period_end)},
+        "facts": facts,
+        "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
+    }
+    # Monthly only: general web context for this month's training types.
+    # The agent words at most 2 queries; research enforces privacy and
+    # the daily provider limits, and any failure leaves the review as it was.
+    if cadence == "monthly" and await research.is_connected(session):
+        web_results = await _monthly_web(session, agent, facts)
+        if web_results:
+            input_data["web_results"] = web_results
     run = await AgentEngine(session).run_agent(
         agent.slug,
-        {
-            "cadence": cadence,
-            "period": {"start": str(period_start), "end": str(period_end)},
-            "facts": facts,
-            "previous_document": (documents.document_excerpt(doc.content_md, 12000) if doc else ""),
-        },
+        input_data,
         triggered_by="cron",
         task="body_review",
         json_mode=True,
