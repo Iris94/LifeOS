@@ -23,6 +23,7 @@ from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
 from app.models.food_entry import FoodEntry
 from app.models.goal import Goal
+from app.models.hunt import Hunt, HuntEntry
 from app.models.integration import Integration
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
@@ -66,6 +67,8 @@ MODELS = (
     ProjectDocument,
     Integration,
     PlaybookAmendment,
+    Hunt,
+    HuntEntry,
 )
 
 

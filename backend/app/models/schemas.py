@@ -82,6 +82,24 @@ class ProviderResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    # Usage measured in our own database (last 30 days), attached by the
+    # providers API; never a provider-reported quota.
+    tokens_30d_in: int = 0
+    tokens_30d_out: int = 0
+    runs_30d: int = 0
+
+
+class BalanceInfo(BaseModel):
+    currency: str = ""
+    total_balance: str = ""
+    granted_balance: str = ""
+    topped_up_balance: str = ""
+
+
+class ProviderBalanceResponse(BaseModel):
+    supported: bool
+    balances: list[BalanceInfo] = Field(default_factory=list)
+    error: str | None = None
 
 
 class TestConnectionResponse(BaseModel):
@@ -1270,6 +1288,137 @@ class ProjectDocumentOut(BaseModel):
     updated_at: datetime
 
 
+# --- Hunt ---
+
+HuntKind = Literal["job", "freelance", "offer", "deal", "provider", "custom"]
+HuntStatus = Literal["active", "paused", "done"]
+HuntScheduleKind = Literal["daily", "interval", "weekly", "monthly_day"]
+HuntEntryStatus = Literal["new", "seen", "starred", "dismissed", "archived"]
+
+
+def _clean_hunt_title(value: Any) -> Any:
+    return _non_empty(value) if isinstance(value, str) else value
+
+
+class HuntCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+    kind: HuntKind = "custom"
+    keywords: list[str] = Field(default_factory=list, max_length=20)
+    include_domains: list[str] = Field(default_factory=list, max_length=10)
+    exclude_terms: list[str] = Field(default_factory=list, max_length=20)
+    geography: str = Field(default="", max_length=200)
+    price_min: Decimal | None = Field(default=None, ge=0)
+    price_max: Decimal | None = Field(default=None, ge=0)
+    price_currency: str = Field(default="", max_length=10)
+    max_age_days: int = Field(default=30, ge=1, le=365)
+    want_contacts: bool = True
+    schedule_kind: HuntScheduleKind = "weekly"
+    interval_days: int = Field(default=7, ge=1, le=30)
+    weekday: int | None = Field(default=None, ge=0, le=6)
+    month_day: int = Field(default=15, ge=1, le=28)
+    goal_id: UUID | None = None
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, value: Any) -> Any:
+        return _clean_hunt_title(value)
+
+
+class HuntUpdate(BaseModel):
+    """Only the fields that are sent change."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=20000)
+    kind: HuntKind | None = None
+    status: HuntStatus | None = None
+    keywords: list[str] | None = Field(default=None, max_length=20)
+    include_domains: list[str] | None = Field(default=None, max_length=10)
+    exclude_terms: list[str] | None = Field(default=None, max_length=20)
+    geography: str | None = Field(default=None, max_length=200)
+    price_min: Decimal | None = Field(default=None, ge=0)
+    price_max: Decimal | None = Field(default=None, ge=0)
+    price_currency: str | None = Field(default=None, max_length=10)
+    max_age_days: int | None = Field(default=None, ge=1, le=365)
+    want_contacts: bool | None = None
+    schedule_kind: HuntScheduleKind | None = None
+    interval_days: int | None = Field(default=None, ge=1, le=30)
+    weekday: int | None = Field(default=None, ge=0, le=6)
+    month_day: int | None = Field(default=None, ge=1, le=28)
+    goal_id: UUID | None = None
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_title(cls, value: Any) -> Any:
+        return _clean_hunt_title(value)
+
+
+class HuntOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    description: str
+    kind: str
+    status: str
+    keywords: list
+    include_domains: list
+    exclude_terms: list
+    geography: str
+    price_min: Decimal | None
+    price_max: Decimal | None
+    price_currency: str
+    max_age_days: int
+    want_contacts: bool
+    schedule_kind: str
+    interval_days: int
+    weekday: int | None
+    month_day: int
+    next_due_at: datetime | None
+    last_run_at: datetime | None
+    last_run_note: str
+    last_run_failed: bool
+    progress_md: str
+    goal_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+    # Computed for the page.
+    new_count: int = 0
+    waiting_question_id: UUID | None = None
+
+
+class HuntEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    hunt_id: UUID
+    kind: str
+    title: str
+    org: str
+    url: str
+    source_domain: str
+    provider: str
+    published_at: datetime | None
+    snippet: str
+    price_amount: Decimal | None
+    price_currency: str
+    contact_name: str
+    contact_title: str
+    contact_email: str
+    contact_phone: str
+    contact_url: str
+    first_seen_at: datetime
+    last_seen_at: datetime
+    seen_count: int
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class HuntEntryUpdate(BaseModel):
+    status: HuntEntryStatus
+
+
 # --- Integrations ---
 
 
@@ -1282,6 +1431,9 @@ class IntegrationOut(BaseModel):
     status: str
     last_error: str
     last_tested_at: datetime | None
+    # Daily search budget (search providers only), counted by us.
+    used_today: int | None = None
+    daily_limit: int | None = None
 
 
 class IntegrationSecret(BaseModel):

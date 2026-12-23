@@ -3,6 +3,8 @@ import logging
 import time
 from dataclasses import dataclass, field
 
+import httpx
+
 from openai import (
     APIConnectionError,
     APIError,
@@ -250,3 +252,60 @@ class LLMRouter:
             await client.close()
         provider_fallback.mark_healthy(provider)
         return round((time.perf_counter() - started) * 1000)
+
+    async def provider_balance(self, provider: AiProvider) -> dict:
+        """Remaining balance where the provider reports one (DeepSeek).
+
+        Returns ``{"supported": bool, "balances": [...], "error": str | None}``
+        and never raises; other providers simply do not report a balance.
+        """
+        if "api.deepseek.com" not in (provider.base_url or ""):
+            return {"supported": False, "balances": [], "error": None}
+        try:
+            api_key = decrypt_api_key(provider.api_key_encrypted)
+        except RuntimeError:
+            return {
+                "supported": True,
+                "balances": [],
+                "error": "Provider API key cannot be decrypted (check FERNET_KEY)",
+            }
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.get(
+                    "https://api.deepseek.com/user/balance",
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Accept": "application/json",
+                    },
+                )
+        except httpx.HTTPError:
+            return {
+                "supported": True,
+                "balances": [],
+                "error": "Could not reach DeepSeek",
+            }
+        if response.status_code != 200:
+            return {
+                "supported": True,
+                "balances": [],
+                "error": f"DeepSeek answered with HTTP {response.status_code}",
+            }
+        try:
+            infos = response.json().get("balance_infos") or []
+        except (ValueError, AttributeError):
+            return {
+                "supported": True,
+                "balances": [],
+                "error": "DeepSeek sent an unexpected answer",
+            }
+        balances = [
+            {
+                "currency": str(row.get("currency") or ""),
+                "total_balance": str(row.get("total_balance") or ""),
+                "granted_balance": str(row.get("granted_balance") or ""),
+                "topped_up_balance": str(row.get("topped_up_balance") or ""),
+            }
+            for row in infos
+            if isinstance(row, dict)
+        ]
+        return {"supported": True, "balances": balances, "error": None}

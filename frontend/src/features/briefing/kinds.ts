@@ -11,5 +11,7 @@ export const KIND_LABELS: Record<AgentProposal['kind'], string> = {
   goal_complete: 'Is it done',
   project_document: 'New version',
   project_question: 'Question',
+  hunt_outreach: 'Outreach email',
+  hunt_question: 'Question',
   schedule_event_create: 'New calendar event',
 }

@@ -1,4 +1,16 @@
-import { CalendarDays, CarFront, Dumbbell, FolderGit2, LayoutDashboard, Settings, Target, Users, Wallet, type LucideIcon } from 'lucide-react'
+import {
+  CalendarDays,
+  CarFront,
+  Crosshair,
+  Dumbbell,
+  FolderGit2,
+  LayoutDashboard,
+  Settings,
+  Target,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
 
 export interface NavItemConfig {
   to: string
@@ -28,7 +40,10 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'Work',
-    items: [{ to: '/projects', label: 'Projects', icon: FolderGit2 }],
+    items: [
+      { to: '/projects', label: 'Projects', icon: FolderGit2 },
+      { to: '/hunt', label: 'Hunt', icon: Crosshair },
+    ],
   },
   {
     title: 'Council',

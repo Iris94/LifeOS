@@ -24,6 +24,8 @@ from app.models.schemas import (
     ChatSegment,
     GoalCreate,
     GoalUpdate,
+    HuntCreate,
+    HuntUpdate,
     ProjectCreate,
     ProjectUpdate,
     ScheduleExtractOut,
@@ -52,6 +54,7 @@ from app.services.finances.dates import local_today
 from app.services.goals.goals import create_goal, delete_goal, list_goals, set_status, update_goal
 from app.services.llm_router import LLMRouterError
 from app.services.orchestrator import actions as orchestrator_actions
+from app.services.hunt.errors import HuntValidationError
 from app.services.projects.errors import ProjectBusyError, ProjectValidationError
 from app.services.proposals import (
     ProposalNotFoundError,
@@ -139,6 +142,18 @@ class ProjectExtractOut(BaseModel):
     reply: str = Field(min_length=1)
     requires_confirmation: bool = False
     actions: list[ProjectActionIn] = Field(default_factory=list, max_length=10)
+
+
+class HuntActionIn(BaseModel):
+    action: str
+    hunt_id: str | None = None
+    fields: dict | None = None
+
+
+class HuntExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    requires_confirmation: bool = False
+    actions: list[HuntActionIn] = Field(default_factory=list, max_length=10)
 
 
 class ProposalModifyOut(BaseModel):
@@ -372,6 +387,16 @@ async def _live_facts(session: AsyncSession, domain: str) -> dict:
                     }
                 )
             return {"projects": rows[:10]}
+        if domain == "hunt":
+            from app.services.hunt.hunts import hunt_facts, list_hunts
+
+            today = local_today()
+            rows = [
+                await hunt_facts(session, hunt, today)
+                for hunt in await list_hunts(session)
+                if hunt.status == "active"
+            ]
+            return {"hunts": rows[:10]}
     except Exception:
         logger.warning("Live facts for %s failed", domain, exc_info=True)
     return {}
@@ -1120,6 +1145,89 @@ async def _project_extract_turn(
     return out, run, items
 
 
+_HUNT_ACTIONS = {
+    "create_hunt": "hunt_create",
+    "update_hunt": "hunt_update",
+    "delete_hunt": "hunt_delete",
+}
+_HUNT_CHAT_FIELDS = (
+    "title", "description", "kind", "status", "keywords", "include_domains",
+    "exclude_terms", "geography", "price_min", "price_max", "price_currency",
+    "max_age_days", "want_contacts", "schedule_kind", "interval_days",
+    "weekday", "month_day", "goal_id",
+)
+
+
+async def _hunt_extract_turn(
+    session: AsyncSession,
+    engine: AgentEngine,
+    agent: Agent,
+    message: str,
+    *,
+    triggered_by: str,
+    recent_override: list[dict] | None = None,
+) -> tuple[HuntExtractOut, object, list[dict]]:
+    """One hunt_extract turn: hunt changes only, never an immediate search."""
+    from app.services.hunt.hunts import hunt_facts, list_hunts
+
+    input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    today = local_today()
+    input_data["current_date"] = today.isoformat()
+    rows = await list_hunts(session)
+    input_data["hunts"] = [await hunt_facts(session, row, today) for row in rows]
+    slim["task"] = "hunt_extract"
+    slim["hunts"] = len(rows)
+    run = await engine.run_agent(
+        agent.slug,
+        input_data,
+        triggered_by=triggered_by,
+        task="hunt_extract",
+        json_mode=True,
+        persist_input=slim,
+    )
+    try:
+        out = HuntExtractOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
+    titles = {str(row.id): row.title for row in rows}
+    items: list[dict] = []
+    for action in out.actions:
+        kind = _HUNT_ACTIONS.get(action.action)
+        if kind is None:
+            raise ValueError(f"Unknown hunt action '{action.action}'")
+        fields = {
+            key: value
+            for key, value in (action.fields or {}).items()
+            if key in _HUNT_CHAT_FIELDS
+        }
+        if action.action == "create_hunt":
+            HuntCreate.model_validate(fields)
+            title, payload = str(fields["title"]), {"fields": fields}
+        elif action.hunt_id in titles:
+            title = titles[action.hunt_id]
+            payload = {"hunt_id": action.hunt_id}
+            if action.action == "update_hunt":
+                HuntUpdate.model_validate(fields)
+                payload["fields"] = fields
+        else:
+            continue
+        items.append(
+            {
+                "agent_slug": agent.slug,
+                "domain": "hunt",
+                "kind": kind,
+                "title": title,
+                "payload": payload,
+            }
+        )
+    return out, run, items
+
+
 async def _clarify_turn(
     session: AsyncSession, engine: AgentEngine, agent: Agent, message: str, clarification, *, triggered_by: str
 ) -> tuple[ClarifyAnswerOut, object]:
@@ -1301,6 +1409,41 @@ async def _worker_chat(
                     await orchestrator_actions.apply_items(session, items)
             except (ProjectBusyError, ProjectValidationError) as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Agent returned an invalid reply: {exc}"
+                ) from exc
+            user_id, assistant_id = await _record_turn(
+                session, agent.slug, payload.message, reply, run.id,
+                conversation_id=payload.conversation_id,
+            )
+            return ChatResponse(
+                reply=reply,
+                agent=agent.slug,
+                user_message_id=user_id,
+                assistant_message_id=assistant_id,
+            )
+        if agent.domain == "hunt":
+            try:
+                out, run, items = await _hunt_extract_turn(
+                    session, engine, agent, payload.message, triggered_by="user"
+                )
+                reply = out.reply.strip()
+                if orchestrator_actions.decide(items, out.requires_confirmation) == "confirm":
+                    await orchestrator_actions.create_pending(
+                        session,
+                        conversation_id=payload.conversation_id,
+                        agent_slug=agent.slug,
+                        domain=agent.domain,
+                        title=orchestrator_actions.action_title(items),
+                        payload={"items": items, "worker_reply": reply},
+                        run_id=run.id,
+                        rationale=reply,
+                    )
+                elif items:
+                    await orchestrator_actions.apply_items(session, items)
+            except HuntValidationError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(
                     status_code=502, detail=f"Agent returned an invalid reply: {exc}"
@@ -1696,6 +1839,24 @@ async def _delegate_one(
             return await _finish_items(
                 [], model_requires=False, summary=f"Not done: {exc}.", run=run,
                 task="project_extract",
+            )
+    if domain == "hunt":
+        out, run, items = await _hunt_extract_turn(
+            session, engine, agent, payload.message, triggered_by="neuro",
+            recent_override=conversation_recent,
+        )
+        summary = _cap_words(out.reply.strip())
+        if not summary:
+            return None
+        try:
+            return await _finish_items(
+                items, model_requires=out.requires_confirmation, summary=summary, run=run,
+                task="hunt_extract",
+            )
+        except HuntValidationError as exc:
+            return await _finish_items(
+                [], model_requires=False, summary=f"Not done: {exc}.", run=run,
+                task="hunt_extract",
             )
     if domain in ("finances", "body") and not _looks_like_question(payload.message):
         # Extract-first delegation with summary fallback: a weak model

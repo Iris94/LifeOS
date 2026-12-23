@@ -11,6 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import decrypt_api_key, encrypt_api_key
 from app.models.integration import Integration
+from app.services.finances.dates import local_today
+
+# Daily search budgets per provider, enforced before each request (see
+# services/research.py). Even 31 full days stay inside the free plans
+# (checked 2026-12-23): Exa 40 x 31 x $0.007 = $8.68 of $10, Tavily
+# 30 x 31 = 930 of 1000 credits.
+SEARCH_LIMITS = {"exa": 40, "tavily": 30}
 
 
 class IntegrationError(Exception):
@@ -48,8 +55,11 @@ async def list_integrations(session: AsyncSession) -> list[dict]:
         row.kind: row for row in (await session.execute(select(Integration))).scalars().all()
     }
     out = []
+    today = local_today().isoformat()
     for key, kind in KINDS.items():
         row = rows.get(key)
+        config = (row.config or {}) if row else {}
+        limit = SEARCH_LIMITS.get(key)
         out.append(
             {
                 "kind": key,
@@ -60,6 +70,12 @@ async def list_integrations(session: AsyncSession) -> list[dict]:
                 "status": row.status if row else "untested",
                 "last_error": row.last_error if row else "",
                 "last_tested_at": row.last_tested_at if row else None,
+                "used_today": (
+                    int(config.get("used", 0)) if limit and config.get("used_on") == today else 0
+                )
+                if limit
+                else None,
+                "daily_limit": limit,
             }
         )
     return out

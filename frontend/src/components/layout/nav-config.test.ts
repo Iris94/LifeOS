@@ -13,6 +13,7 @@ describe('navigation config', () => {
       '/goals',
       '/schedule',
       '/projects',
+      '/hunt',
       '/council',
     ])
   })

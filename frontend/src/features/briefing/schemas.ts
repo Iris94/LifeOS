@@ -41,6 +41,8 @@ export const proposalSchema = z.object({
     'goal_complete',
     'project_document',
     'project_question',
+    'hunt_outreach',
+    'hunt_question',
     'schedule_event_create',
   ]),
   title: z.string(),

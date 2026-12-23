@@ -2,6 +2,7 @@ import {
   Bot,
   CalendarDays,
   CarFront,
+  Crosshair,
   Dumbbell,
   FolderGit2,
   Target,
@@ -19,6 +20,7 @@ const DOMAIN_ICONS: Record<string, LucideIcon> = {
   goals: Target,
   schedule: CalendarDays,
   projects: FolderGit2,
+  hunt: Crosshair,
 }
 
 interface DomainAvatarProps {

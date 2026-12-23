@@ -32,7 +32,8 @@ export function ProposalModal({
   const acceptMutation = useAcceptProposalMutation()
   const rejectMutation = useRejectProposalMutation()
   const isFinance = proposal.kind === 'finance_question'
-  const isProjectQuestion = proposal.kind === 'project_question'
+  const isProjectQuestion =
+    proposal.kind === 'project_question' || proposal.kind === 'hunt_question'
   const isVersion = proposal.kind === 'project_document'
   const needsAnswer = isFinance || isProjectQuestion
   // Undefined while a question has no usable answer yet.
@@ -71,15 +72,15 @@ export function ProposalModal({
             proposal.agent_id !== null &&
             proposal.kind !== 'goal_complete' &&
             !isProjectQuestion && (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => onModify(proposal)}
-            >
-              Modify with agent
-            </Button>
-          )}
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => onModify(proposal)}
+              >
+                Modify with agent
+              </Button>
+            )}
           <div className="flex-1" />
           <Button
             type="button"
@@ -101,7 +102,9 @@ export function ProposalModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {proposal.rationale && !isVersion && <p className="text-text text-sm">{proposal.rationale}</p>}
+        {proposal.rationale && !isVersion && (
+          <p className="text-text text-sm">{proposal.rationale}</p>
+        )}
         {isFinance ? (
           <FinanceQuestion payload={proposal.payload} onAnswer={setAnswer} />
         ) : isVersion ? (
@@ -120,15 +123,39 @@ export function ProposalModal({
               Your answer is added to the project's description.
             </span>
           </label>
-        ) : proposal.kind === 'goal_complete' ? null : proposal.kind === 'question' ? (
+        ) : proposal.kind === 'goal_complete' ? null : proposal.kind === 'hunt_outreach' ? (
+          <div className="rounded-chat border-edge text-text border p-3">
+            <p className="text-sm">
+              To:{' '}
+              {[
+                String(proposal.payload.recipient_name ?? ''),
+                String(proposal.payload.recipient_email ?? ''),
+              ]
+                .filter(Boolean)
+                .join(' · ') || '—'}
+              {String(proposal.payload.subject ?? '') && (
+                <>
+                  <br />
+                  Subject: {String(proposal.payload.subject)}
+                </>
+              )}
+            </p>
+            <p className="mt-2 text-base whitespace-pre-wrap">
+              {String(proposal.payload.draft ?? '')}
+            </p>
+            <p className="text-text-muted mt-2 text-xs">
+              Accepting saves this draft as decided. Nothing is sent by Life OS.
+            </p>
+          </div>
+        ) : proposal.kind === 'question' ? (
           <p className="rounded-chat border-edge text-text border p-3 text-base">
             {String(proposal.payload.question ?? '')}
           </p>
         ) : proposal.kind === 'playbook_amendment' ? (
           <div className="rounded-chat border-edge text-text border p-3">
             <p className="text-sm">
-              Accepting appends this to the {proposal.domain} agent's playbook
-              amendments. It takes effect from the next agent run.
+              Accepting appends this to the {proposal.domain} agent's playbook amendments. It takes
+              effect from the next agent run.
             </p>
             <p className="mt-2 text-base whitespace-pre-wrap">
               {String(proposal.payload.amendment ?? '')}
@@ -147,9 +174,8 @@ export function ProposalModal({
         ) : proposal.kind === 'goal_create' || proposal.kind === 'schedule_event_create' ? (
           <div className="rounded-chat border-edge text-text border p-3">
             <p className="text-sm">
-              Accepting creates this{' '}
-              {proposal.kind === 'goal_create' ? 'goal' : 'calendar event'} through the
-              owning domain's service.
+              Accepting creates this {proposal.kind === 'goal_create' ? 'goal' : 'calendar event'}{' '}
+              through the owning domain's service.
             </p>
             <p className="mt-2 text-base whitespace-pre-wrap">
               {JSON.stringify(proposal.payload, null, 2)}
@@ -158,11 +184,7 @@ export function ProposalModal({
         ) : (
           <WorkoutProposalDiff proposal={proposal} />
         )}
-        {error && (
-          <InlineError>
-            Could not apply this decision ({error.message}).
-          </InlineError>
-        )}
+        {error && <InlineError>Could not apply this decision ({error.message}).</InlineError>}
       </div>
     </Modal>
   )

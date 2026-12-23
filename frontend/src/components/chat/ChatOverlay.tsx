@@ -101,6 +101,9 @@ const ACTION_KIND_LABELS: Record<string, string> = {
   update_project: 'Edit project',
   delete_project: 'Delete project',
   project_work_now: 'Work on it now',
+  hunt_create: 'Create hunt',
+  hunt_update: 'Edit hunt',
+  hunt_delete: 'Delete hunt',
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

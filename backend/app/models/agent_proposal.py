@@ -18,7 +18,7 @@ class AgentProposal(Base):
     __tablename__ = "agent_proposals"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('workout_create', 'workout_update', 'question', 'finance_question', 'playbook_amendment', 'goal_create', 'schedule_event_create', 'goal_extend', 'project_document', 'project_question', 'goal_complete')",
+            "kind IN ('workout_create', 'workout_update', 'question', 'finance_question', 'playbook_amendment', 'goal_create', 'schedule_event_create', 'goal_extend', 'project_document', 'project_question', 'goal_complete', 'hunt_outreach', 'hunt_question')",
             name="ck_agent_proposals_kind",
         ),
         CheckConstraint(

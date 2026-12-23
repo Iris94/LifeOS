@@ -55,6 +55,12 @@ _DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "specifikacij", "aplikacij", "backend", "frontend", "commit",
         "ideja za app", "ideju za app", "programira",
     ),
+    "hunt": (
+        "hunt", "huntaj", "u lov", "lovim", "loviš", "lovis",
+        "potraži mi", "potrazi mi", "nađi mi", "nadi mi", "pronađi mi",
+        "pronadi mi", "popusti", "ponude za posao", "tražim posao",
+        "trazim posao", "freelance", "klijent",
+    ),
 }
 
 

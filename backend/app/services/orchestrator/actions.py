@@ -68,6 +68,9 @@ ACTION_LABELS = {
     "update_project": "Edit project",
     "delete_project": "Delete project",
     "project_work_now": "Work on it now",
+    "hunt_create": "Create hunt",
+    "hunt_update": "Edit hunt",
+    "hunt_delete": "Delete hunt",
 }
 
 _SCHEDULE_KINDS = {
@@ -104,6 +107,9 @@ _HIGH_RISK_KINDS = {
     "update_project",
     "delete_project",
     "project_work_now",
+    "hunt_create",
+    "hunt_update",
+    "hunt_delete",
 }
 
 
@@ -478,6 +484,24 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
                 ids.append(str(project.id))
             else:
                 await _projects.delete_project(session, UUID(str(payload["project_id"])))
+            applied += 1
+        elif kind in ("hunt_create", "hunt_update", "hunt_delete"):
+            from app.models.schemas import HuntCreate, HuntUpdate
+            from app.services.hunt import hunts as _hunts
+
+            fields = payload.get("fields") or {}
+            if kind == "hunt_create":
+                hunt = await _hunts.create_hunt(session, HuntCreate.model_validate(fields))
+                ids.append(str(hunt.id))
+            elif kind == "hunt_update":
+                hunt = await _hunts.update_hunt(
+                    session,
+                    UUID(str(payload["hunt_id"])),
+                    HuntUpdate.model_validate(fields),
+                )
+                ids.append(str(hunt.id))
+            else:
+                await _hunts.delete_hunt(session, UUID(str(payload["hunt_id"])))
             applied += 1
         elif kind == "project_work_now":
             from app.services.projects import work as _work

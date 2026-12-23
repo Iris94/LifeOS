@@ -10,7 +10,25 @@ export const providerSchema = z.object({
   is_active: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
+  tokens_30d_in: z.number().default(0),
+  tokens_30d_out: z.number().default(0),
+  runs_30d: z.number().default(0),
 })
+
+export const providerBalanceSchema = z.object({
+  supported: z.boolean(),
+  balances: z.array(
+    z.object({
+      currency: z.string(),
+      total_balance: z.string(),
+      granted_balance: z.string(),
+      topped_up_balance: z.string(),
+    }),
+  ),
+  error: z.string().nullable(),
+})
+
+export type ProviderBalance = z.infer<typeof providerBalanceSchema>
 
 export type Provider = z.infer<typeof providerSchema>
 

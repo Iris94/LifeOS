@@ -24,11 +24,11 @@ from app.services.integrations.store import IntegrationError
 logger = logging.getLogger(__name__)
 
 PROVIDERS = ("exa", "tavily")
-# Requests per service and day. Even 31 full days stay inside the free plans
-# (checked 2026-12-23): Exa 40 x 31 x $0.007 = $8.68 of $10, Tavily
-# 30 x 31 = 930 of 1000 credits. Keep that true when changing a number, the
-# search type or the number of results (Exa charges extra above 10).
-DAILY_LIMITS = {"exa": 40, "tavily": 30}
+# Requests per service and day, kept with the integration store so
+# Settings can show the same numbers. Keep the free-plan maths there
+# true when changing a number, the search type or the result count
+# (Exa charges extra above 10 results).
+DAILY_LIMITS = store.SEARCH_LIMITS
 MAX_QUERIES = 6
 MAX_RESULT_CHARS = 1500
 
@@ -157,7 +157,7 @@ async def _search_one(session: AsyncSession, query: SearchQuery) -> list[dict]:
             continue
         await store.mark(session, kind)
         if rows:
-            return rows
+            return [{**row, "provider": kind} for row in rows]
     return []
 
 

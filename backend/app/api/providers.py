@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -7,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import encrypt_api_key
 from app.models.agent import Agent
+from app.models.agent_run import AgentRun
 from app.models.ai_provider import AiProvider
 from app.models.schemas import (
+    ProviderBalanceResponse,
     ProviderCreate,
     ProviderResponse,
     ProviderUpdate,
@@ -26,17 +29,47 @@ async def _get_provider_or_404(session: AsyncSession, provider_id: UUID) -> AiPr
     return provider
 
 
+async def _attach_usage(session: AsyncSession, providers: list[AiProvider]) -> None:
+    """Last-30-days tokens/runs from our own run log, by provider name.
+
+    `agent_runs.output_data.provider` records who actually answered, so
+    this stays true even after an agent is reassigned to another provider.
+    """
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    result = await session.execute(
+        select(AgentRun).where(AgentRun.created_at >= since)
+    )
+    totals: dict[str, list[int]] = {}
+    for run in result.scalars().all():
+        name = str((run.output_data or {}).get("provider") or "")
+        if not name:
+            continue
+        bucket = totals.setdefault(name, [0, 0, 0])
+        bucket[0] += run.tokens_in or 0
+        bucket[1] += run.tokens_out or 0
+        bucket[2] += 1
+    for provider in providers:
+        tokens_in, tokens_out, runs = totals.get(provider.name, [0, 0, 0])
+        provider.tokens_30d_in = tokens_in  # type: ignore[attr-defined]
+        provider.tokens_30d_out = tokens_out  # type: ignore[attr-defined]
+        provider.runs_30d = runs  # type: ignore[attr-defined]
+
+
 @router.get("", response_model=list[ProviderResponse])
 async def list_providers(session: AsyncSession = Depends(get_db)) -> list[AiProvider]:
     result = await session.execute(select(AiProvider).order_by(AiProvider.created_at))
-    return list(result.scalars().all())
+    providers = list(result.scalars().all())
+    await _attach_usage(session, providers)
+    return providers
 
 
 @router.get("/{provider_id}", response_model=ProviderResponse)
 async def get_provider(
     provider_id: UUID, session: AsyncSession = Depends(get_db)
 ) -> AiProvider:
-    return await _get_provider_or_404(session, provider_id)
+    provider = await _get_provider_or_404(session, provider_id)
+    await _attach_usage(session, [provider])
+    return provider
 
 
 @router.post("", response_model=ProviderResponse, status_code=201)
@@ -116,3 +149,11 @@ async def test_provider_connection(
         model=provider.default_model,
         latency_ms=latency_ms,
     )
+
+
+@router.post("/{provider_id}/balance", response_model=ProviderBalanceResponse)
+async def provider_balance(
+    provider_id: UUID, session: AsyncSession = Depends(get_db)
+) -> ProviderBalanceResponse:
+    provider = await _get_provider_or_404(session, provider_id)
+    return ProviderBalanceResponse(**await LLMRouter(session).provider_balance(provider))

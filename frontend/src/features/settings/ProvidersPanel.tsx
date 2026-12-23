@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
@@ -14,7 +15,13 @@ import {
 } from './api'
 import { PROVIDER_GRID_CLASS } from './card-grid'
 import { ProviderForm } from './ProviderForm'
-import type { Provider, TestConnectionResult } from './schemas'
+import { apiPost } from '@/lib/api-client'
+import {
+  providerBalanceSchema,
+  type Provider,
+  type ProviderBalance,
+  type TestConnectionResult,
+} from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
 
 interface ProvidersPanelProps {
@@ -27,6 +34,11 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
   const providersQuery = useProvidersQuery()
   const deleteMutation = useDeleteProviderMutation()
   const testMutation = useTestProviderMutation()
+  const [balances, setBalances] = useState<Record<string, ProviderBalance>>({})
+  const balanceMutation = useMutation({
+    mutationFn: (id: string) => apiPost(`/api/providers/${id}/balance`, {}, providerBalanceSchema),
+    onSuccess: (data, id) => setBalances((current) => ({ ...current, [id]: data })),
+  })
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null)
   const [editDirty, setEditDirty] = useState(false)
   const [editPending, setEditPending] = useState(false)
@@ -73,7 +85,10 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
           <div className={PROVIDER_GRID_CLASS}>
             {providersQuery.data.map((provider) => {
               const result = testResults[provider.id]
+              const balance = balances[provider.id]
               const testingThis = testMutation.isPending && testMutation.variables === provider.id
+              const balancingThis =
+                balanceMutation.isPending && balanceMutation.variables === provider.id
               return (
                 <Card
                   key={provider.id}
@@ -84,7 +99,13 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                     </>
                   }
                   className="gap-2"
-                  busyLabel={testingThis ? 'Establishing connection' : undefined}
+                  busyLabel={
+                    testingThis
+                      ? 'Establishing connection'
+                      : balancingThis
+                        ? 'Checking balance'
+                        : undefined
+                  }
                 >
                   <div className="min-w-0">
                     <p className="text-text-muted truncate font-mono text-xs">
@@ -96,6 +117,12 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                     <p className="text-text-muted mt-1 font-mono text-xs">
                       <span className="sr-only">API key:</span>••••••••
                     </p>
+                    {provider.runs_30d > 0 && (
+                      <p className="text-text-muted mt-1 font-mono text-[11px]">
+                        30d: {provider.tokens_30d_in.toLocaleString()} in ·{' '}
+                        {provider.tokens_30d_out.toLocaleString()} out · {provider.runs_30d} runs
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-auto flex items-center gap-2 pt-1">
@@ -113,6 +140,16 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                       }
                     >
                       Test
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="flex-1"
+                      disabled={balanceMutation.isPending}
+                      onClick={() => balanceMutation.mutate(provider.id)}
+                    >
+                      Balance
                     </Button>
                     <Button
                       type="button"
@@ -142,6 +179,23 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                       <p className="text-gold-text text-xs">Connected in {result.latency_ms}ms</p>
                     ) : (
                       <p className="text-gold-text text-xs break-words">Failed: {result.error}</p>
+                    ))}
+                  {balance &&
+                    (balance.error ? (
+                      <p className="text-gold-text text-xs break-words">
+                        Balance failed: {balance.error}
+                      </p>
+                    ) : balance.supported ? (
+                      <p className="text-gold-text text-xs break-words">
+                        {balance.balances
+                          .map(
+                            (row) =>
+                              `${row.currency}: ${row.total_balance} total (${row.granted_balance} granted · ${row.topped_up_balance} topped up)`,
+                          )
+                          .join('; ') || 'No balance reported'}
+                      </p>
+                    ) : (
+                      <p className="text-text-muted text-xs">Provider does not report a balance</p>
                     ))}
                 </Card>
               )

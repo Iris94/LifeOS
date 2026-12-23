@@ -114,7 +114,8 @@
   inside the page's `PageContainer`. The only exceptions are Neuro's
   message bubble, the chat, and the one `Modal` component, used only for
   adding/editing workouts, food entries and finance transactions, the
-  finance Monthly list, proposal details on the Overview, and adding/editing
+  finance Monthly list, proposal details on the Overview, adding/editing
+  hunts, and adding/editing
   agents and providers (Settings opens them from its `AddCardButton`
   cards, the same logic as creating a workout). The navigation
   sheet on phones and tablets stays, it is navigation.
@@ -215,7 +216,7 @@
   to the model alone, although every run is logged with its input and
   output in `agent_runs`.
 - Domains are fixed code keys (`body`, `goals`, `finances`, `car`, `schedule`,
-  `projects`) in
+  `projects`, `hunt`) in
   `backend/app/core/domains.py`, served by `GET /api/domains` — the
   frontend takes the list from there and never rewrites it.
   `agent_reports.domain` uses the same keys. A new domain is a code
@@ -399,6 +400,21 @@
   without asking is `progress_md`, through Python, with the previous text
   kept. Chat never links a repository. Money belongs to a project through
   `transactions.project_id`; the budget reserves nothing.
+- The Hunt domain (`docs/HUNT_SPEC.md`): frontend
+  `frontend/src/features/hunt/` (cards, one hunt opened in place via
+  `?hunt=<id>`) talks to `backend/app/api/hunt.py` (`/api/hunt`) and
+  `backend/app/services/hunt/`. Worker agent Argus
+  (`agents_specs/hunt.md`, playbook `playbooks/hunt.md`) watches
+  standing searches — jobs, freelance, offers, deals, providers —
+  **only on each hunt's own cadence** through the daily `hunt_scan`
+  tick; there is no immediate search anywhere. Python builds the base
+  queries from the hunt parameters, the agent may add at most two, and
+  `research.py` runs them under the daily caps. Results are stored
+  once per hunt (canonical-URL dedupe, `seen_count` on repeats);
+  dismissed/stale entries lose their text and keep a tombstone.
+  Hunt dates never become schedule events and hunt prices never
+  become transactions. Outreach drafts are `hunt_outreach` proposals;
+  nothing is ever sent by Life OS.
 - Integrations (`/api/integrations`, Settings) hold one encrypted secret per
   outside service (`github`, `exa`, `tavily`); a secret is never returned.
   Web search is a shared tool, `backend/app/services/research.py`, never a

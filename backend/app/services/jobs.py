@@ -152,6 +152,10 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         description="Reads new commits and writes architecture versions, after 04:00 (gated in Python)",
     ),
     JobDefinition(
+        "hunt_scan", "hunt", "daily", "hunt_scan",
+        description="Runs the hunts that are due today on their own cadence (gated in Python)",
+    ),
+    JobDefinition(
         "neuro_daily", "neuro", "daily", "neuro_daily",
         description="Neuro daily briefing from unread reports and proposals",
     ),
@@ -314,7 +318,9 @@ def _due_day(definition: JobDefinition, as_of: date) -> date:
     return as_of
 
 
-async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRun) -> dict:
+async def _dispatch(
+    session: AsyncSession, definition: JobDefinition, run: JobRun, *, force: bool = False
+) -> dict:
     if definition.handler == "body_opinion":
         from app.services.body import reviews
 
@@ -418,6 +424,10 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
         from app.services.projects import work
 
         return await work.run_nightly(session)
+    if definition.handler == "hunt_scan":
+        from app.services.hunt import work
+
+        return await work.run_due_hunts(session, force=force)
     if definition.handler == "schedule_review":
         from app.services.schedule import reviews
 
@@ -627,7 +637,7 @@ async def run_job(
     await session.refresh(run)
 
     try:
-        result = await _dispatch(session, definition, run)
+        result = await _dispatch(session, definition, run, force=force)
     except Exception as exc:
         run.status = "failed"
         run.error = str(exc)[:2000]

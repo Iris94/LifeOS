@@ -20,6 +20,8 @@ const integrationSchema = z.object({
   connected: z.boolean(),
   status: z.enum(['untested', 'ok', 'error']),
   last_error: z.string(),
+  used_today: z.number().nullable().default(null),
+  daily_limit: z.number().nullable().default(null),
 })
 type Integration = z.infer<typeof integrationSchema>
 const testSchema = z.object({ ok: z.boolean(), detail: z.string() })
@@ -57,11 +59,14 @@ function IntegrationCard({ integration }: { integration: Integration }) {
   return (
     <Card
       title={integration.label}
-      busyLabel={
-        save.isPending ? 'Saving' : test.isPending ? 'Establishing connection' : undefined
-      }
+      busyLabel={save.isPending ? 'Saving' : test.isPending ? 'Establishing connection' : undefined}
     >
       <p className="text-text-muted text-xs">{integration.help}</p>
+      {integration.daily_limit != null && (
+        <p className="text-text-muted text-xs">
+          Used today: {integration.used_today ?? 0} / {integration.daily_limit} searches
+        </p>
+      )}
       <form
         className="mt-auto flex flex-col gap-3"
         onSubmit={(event: FormEvent) => {

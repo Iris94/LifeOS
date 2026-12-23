@@ -26,6 +26,7 @@ from app.services.goals.goals import create_goal as create_goal_service
 from app.services.goals.goals import get_goal as get_goal_service
 from app.services.goals.goals import set_status as set_goal_status_service
 from app.services.goals.errors import GoalValidationError
+from app.services.hunt import hunts as hunt_service
 from app.services.projects import plans as project_plans
 from app.services.projects import projects as projects_service
 from app.services.schedule.schedule import create_event as create_event_service
@@ -139,7 +140,7 @@ async def revise_proposal(
         revised = TemplateCreate.model_validate(payload).model_dump(mode="json")
     elif proposal.kind == "workout_update":
         revised = TemplateUpdate.model_validate(payload).model_dump(mode="json")
-    elif proposal.kind in ("question", projects_service.QUESTION_KIND):
+    elif proposal.kind in ("question", projects_service.QUESTION_KIND, hunt_service.QUESTION_KIND):
         question = str(payload.get("question") or "").strip()
         if not question:
             raise ProposalStateError("Revised question is empty")
@@ -166,7 +167,7 @@ async def revise_proposal(
         revised = _validated_goal_extend_payload(payload)
     elif proposal.kind == "schedule_event_create":
         revised = ScheduleEventCreate.model_validate(payload).model_dump(mode="json")
-    elif proposal.kind in (projects_service.GOAL_KIND, project_plans.KIND):
+    elif proposal.kind in (projects_service.GOAL_KIND, project_plans.KIND, hunt_service.OUTREACH_KIND):
         raise ProposalStateError("This proposal cannot be revised here")
     else:  # pragma: no cover - guarded by the CHECK constraint
         raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")
@@ -212,6 +213,23 @@ async def accept_proposal(
             raise ProposalStateError(str(exc)) from exc
         proposal.status = "applied"
         proposal.applied_resource_id = amendment_id
+        proposal.decided_at = now
+    elif proposal.kind == hunt_service.QUESTION_KIND:
+        try:
+            await hunt_service.answer_question(
+                session, proposal, str((answer or {}).get("text") or "")
+            )
+        except ValueError as exc:
+            raise ProposalStateError(str(exc)) from exc
+        proposal.status = "applied"
+        proposal.decided_at = now
+    elif proposal.kind == hunt_service.OUTREACH_KIND:
+        # Accepting means the user takes the draft from here; nothing is
+        # sent by Life OS. The entry it came from stays on the hunt.
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(
+            (proposal.payload or {}).get("entry_id") or (proposal.payload or {}).get("hunt_id") or ""
+        )
         proposal.decided_at = now
     elif proposal.kind == "goal_create":
         goal = await create_goal_service(session, GoalCreate.model_validate(proposal.payload))
