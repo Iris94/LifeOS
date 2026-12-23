@@ -29,34 +29,6 @@ from app.services.finances.dates import (
 
 ZERO = Decimal("0.00")
 
-# TEMPORARY FLAG (hidden loan offset): salary rows are stored net of this
-# amount so the loan repayment — an account-to-account transfer that
-# never arrives as SMS — stays out of the finance data entirely: no row,
-# no note, nothing for agents to repeat. Remove this constant and its
-# three call sites (here, transactions.create_transaction and the
-# _teach_item guard) when the loan ends. Past closed months keep the
-# amounts they were closed with.
-HIDDEN_SALARY_DEDUCTION_KM = Decimal("151.56")
-
-
-def is_salary(title: str, type_: str) -> bool:
-    return type_ == "income" and title.strip().lower() == "plata"
-
-
-def salary_net_amount(title: str, type_: str, amount: Decimal) -> Decimal:
-    """Salary stored net of the hidden deduction; everything else as-is."""
-    if is_salary(title, type_) and amount > HIDDEN_SALARY_DEDUCTION_KM:
-        return amount - HIDDEN_SALARY_DEDUCTION_KM
-    return amount
-
-
-def salary_gross_amount(title: str, type_: str, amount: Decimal) -> Decimal:
-    """Inverse for building a monthly template from a stored (net) salary
-    row, so generation deducts exactly once."""
-    if is_salary(title, type_):
-        return amount + HIDDEN_SALARY_DEDUCTION_KM
-    return amount
-
 
 async def ensure_months(session: AsyncSession, today: date | None = None) -> None:
     month = month_of(today or local_today())
@@ -123,7 +95,7 @@ def _expected_row(
         status="expected",
         title=item.title,
         notes="",
-        amount_bam=salary_net_amount(item.title, item.type, item.amount_bam),
+        amount_bam=item.amount_bam,
         occurred_at=due_at(period, item.day),
         category_id=category_id,
         category_locked=False,

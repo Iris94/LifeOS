@@ -18,11 +18,8 @@ from app.services.finances.errors import FinanceNotFoundError, FinanceValidation
 from app.services.finances.months import (
     due_at,
     ensure_months,
-    is_salary,
     item_rows,
     latest_period,
-    salary_gross_amount,
-    salary_net_amount,
     step_months,
     sync_closings,
 )
@@ -86,9 +83,6 @@ async def create_transaction(
     at = as_local(at)
     _check_not_future(at)
     title = title.strip()
-    # TEMPORARY hidden salary deduction (see months.HIDDEN_SALARY_DEDUCTION_KM):
-    # a salary created here is stored net, with no trace of the offset.
-    amount = salary_net_amount(title, type_, amount)
     row = FinanceTransaction(
         type=type_,
         status="completed",
@@ -229,10 +223,7 @@ async def _teach_item(session: AsyncSession, row: FinanceTransaction) -> None:
     if row.period_month is None or row.period_month < latest_period(item):
         return
     item.title = row.title
-    # Salary rows are stored net (hidden deduction above); teaching the
-    # net amount back into the template would deduct it twice.
-    if not is_salary(row.title, row.type):
-        item.amount_bam = row.amount_bam
+    item.amount_bam = row.amount_bam
     if row.status == "expected":
         item.day = as_local(row.occurred_at).day
     item.updated_at = datetime.now(timezone.utc)
@@ -325,9 +316,7 @@ async def repeat_monthly(
         item = FinanceMonthlyItem(
             type=row.type,
             title=row.title,
-            # A stored salary row is already net; the template keeps the
-            # gross amount so generation deducts exactly once.
-            amount_bam=salary_gross_amount(row.title, row.type, row.amount_bam),
+            amount_bam=row.amount_bam,
             day=at.day,
             domain=row.domain,
             extra_domains=list(row.extra_domains or []),
