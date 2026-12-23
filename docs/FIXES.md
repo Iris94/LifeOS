@@ -264,7 +264,38 @@ postoji na njenoj strani.
   (format ovisi o browseru — ne može se suštinski promijeniti bez
   custom pickera; prihvatiti).
 
+## F11. Dopuna playbooka se na produkciji vjerovatno ne može prihvatiti
+
+> Zapisano 2026-12-23. **Status: otvoreno.** Nađeno čitanjem koda, nije
+> isprobano na serveru.
+
+**Simptom (očekivan):** Accept na prijedlogu `playbook_amendment` na
+Overview završi greškom, a prijedlog ostaje na čekanju. Lokalno radi.
+
+**Uzrok**
+
+- `append_playbook_amendment` (`backend/app/services/agent_engine.py`) piše u
+  `agents_specs/playbooks/<domena>.amendments.md`.
+- `docker-compose.prod.yml` i `docker-compose.yml` montiraju `agents_specs`
+  samo za čitanje (`:ro`), pa upis pada. `accept_proposal` tu hvata samo
+  `ValueError`, ne i `OSError`.
+- I kad upis uspije, fajl je u `.gitignore`: dopuna prihvaćena na jednom
+  laptopu ne postoji na drugom ni na serveru.
+
+**Prijedlog**
+
+- Prihvaćene dopune držati u bazi, a `AgentEngine` ih učitava odmah poslije
+  osnovnog playbooka, kao i sada. Osnovni playbook ostaje fajl u repozitoriju.
+- Vjerovatno traži migraciju (zajednička baza, pa uz odobrenje). Postojeće
+  lokalne `*.amendments.md`, ako ih ima, prenijeti pri prelasku.
+- Ne rješavati uklanjanjem `:ro`: dopune bi i dalje bile različite po mašini.
+
+**Prihvatanje:** dopuna prihvaćena na produkciji važi u sljedećem pozivu
+agenta na serveru i na oba laptopa; ponovljeni Accept je ne duplira.
+
 ## Redoslijed predloženih popravki
+
+0. F11 (dopune playbooka), prije prvog Accept takvog prijedloga na produkciji.
 
 1. F4 (duplikati) + F3 (bubble lifecycle i curenje u chat) — vidljive
    greške tokom svakog korištenja.

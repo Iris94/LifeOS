@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from app.api import agents, body, car, chat, council, dashboard, domains, finances, forge, goals, jobs, providers, schedule, webhooks
+from app.api import agents, body, car, chat, council, dashboard, domains, finances, forge, goals, integrations, jobs, projects, providers, schedule, webhooks
 from app.core.auth import get_current_user
 
 api_router = APIRouter(prefix="/api")
@@ -19,5 +19,7 @@ api_router.include_router(finances.router, dependencies=_auth)
 api_router.include_router(car.router, dependencies=_auth)
 api_router.include_router(goals.router, dependencies=_auth)
 api_router.include_router(schedule.router, dependencies=_auth)
+api_router.include_router(projects.router, dependencies=_auth)
+api_router.include_router(integrations.router, dependencies=_auth)
 api_router.include_router(council.router, dependencies=_auth)
 api_router.include_router(webhooks.router)

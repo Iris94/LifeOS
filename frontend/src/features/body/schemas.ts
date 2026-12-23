@@ -21,6 +21,12 @@ export const workoutColorSchema = z.enum([
   'violet',
   'rose',
   'slate',
+  'clay',
+  'wine',
+  'cobalt',
+  'petrol',
+  'pine',
+  'olive',
 ])
 export type WorkoutColor = z.infer<typeof workoutColorSchema>
 

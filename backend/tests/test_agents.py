@@ -36,6 +36,7 @@ def test_domains_endpoint_lists_the_domain_keys(client):
         {"key": "finances", "label": "Finances"},
         {"key": "car", "label": "Car"},
         {"key": "schedule", "label": "Schedule"},
+        {"key": "projects", "label": "Projects"},
     ]
 
 

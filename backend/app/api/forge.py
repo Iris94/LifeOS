@@ -18,6 +18,9 @@ from app.models.schemas import (
 from app.services import documents, neuro
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.finances.errors import FinanceValidationError
+from app.services.goals.errors import GoalNotFoundError
+from app.services.integrations.store import IntegrationError
+from app.services.projects.errors import ProjectNotFoundError, ProjectValidationError
 from app.services.proposals import (
     ProposalConflictError,
     ProposalNotFoundError,
@@ -53,9 +56,14 @@ async def accept_proposal_endpoint(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except (ProposalConflictError, ProposalStateError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except BodyNotFoundError as exc:
+    except (
+        BodyNotFoundError,
+        GoalNotFoundError,
+        ProjectNotFoundError,
+        IntegrationError,
+    ) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except (BodyValidationError, FinanceValidationError) as exc:
+    except (BodyValidationError, FinanceValidationError, ProjectValidationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
@@ -69,7 +77,7 @@ async def reject_proposal_endpoint(
         return await reject_proposal(session, proposal_id)
     except ProposalNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ProposalStateError as exc:
+    except (ProposalStateError, ProjectNotFoundError, ProjectValidationError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 

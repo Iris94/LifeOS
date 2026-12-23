@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { format } from 'date-fns'
 
 import { edgeBackground } from '@/components/widgets/facet'
-import { cn } from '@/lib/utils'
 
 interface OverviewRowProps {
   /** The domain's identity colour, a 3px edge on the left. */
@@ -13,7 +12,7 @@ interface OverviewRowProps {
   /** Kind and timing in words, under the title. */
   meta: string
   /** The row's three buttons; every row gives them the same width. */
-  actions?: ReactNode
+  actions: ReactNode
 }
 
 /** One line of the Overview: a flat row, never a card. */
@@ -26,10 +25,7 @@ export function OverviewRow({
 }: OverviewRowProps) {
   return (
     <li
-      className={cn(
-        'border-table-line flex flex-col gap-3 border-b bg-no-repeat py-4 pl-4 last:border-b-0 @2xl:flex-row @2xl:items-center',
-        actions && '@2xl:min-h-24',
-      )}
+      className="border-table-line flex flex-col gap-3 border-b bg-no-repeat py-4 pl-4 last:border-b-0 @2xl:min-h-24 @2xl:flex-row @2xl:items-center"
       style={{ backgroundImage: edgeBackground(color) }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -41,7 +37,38 @@ export function OverviewRow({
           <p className="text-text-muted mt-0.5 text-[13px]">{meta}</p>
         </div>
       </div>
-      {actions && <div className="shrink-0 @2xl:w-84">{actions}</div>}
+      <div className="shrink-0 @2xl:w-84">{actions}</div>
+    </li>
+  )
+}
+
+/**
+ * One date ahead: the leaf stands where a reading note has its avatar, so
+ * the coloured edges of "Coming up" and "To read" share one line.
+ */
+export function UpcomingRow({
+  date,
+  color,
+  title,
+  meta,
+}: {
+  date: Date
+  color: string
+  title: string
+  meta: string
+}) {
+  return (
+    <li className="flex items-center gap-3">
+      <DateLeaf date={date} color={color} />
+      <div
+        className="min-w-0 flex-1 bg-no-repeat py-3 pr-4 pl-5"
+        style={{ backgroundImage: edgeBackground(color) }}
+      >
+        <h3 className="text-text line-clamp-2 text-sm font-semibold" title={title}>
+          {title}
+        </h3>
+        <p className="text-text-muted mt-0.5 text-[13px]">{meta}</p>
+      </div>
     </li>
   )
 }
@@ -51,7 +78,7 @@ export function DateLeaf({ date, color }: { date: Date; color: string }) {
   return (
     <time
       dateTime={format(date, 'yyyy-MM-dd')}
-      className="bg-bubble rounded-chip flex w-14 flex-col overflow-hidden text-center"
+      className="bg-bubble rounded-chip flex w-14 shrink-0 flex-col overflow-hidden text-center"
     >
       <span
         className="text-on-tag py-0.5 text-[11px] leading-tight font-semibold"

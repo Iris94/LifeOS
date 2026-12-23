@@ -28,7 +28,8 @@ export function ReadingNote({ avatar, color, source, title, text, actions }: Rea
   const isLong = text.length > LONG_TEXT
   return (
     <li className="flex gap-3">
-      <div className="shrink-0 pt-1">{avatar}</div>
+      {/* As wide as the date leaf of "Coming up", so both edges line up. */}
+      <div className="flex w-14 shrink-0 justify-center self-start pt-1">{avatar}</div>
       <div
         className="bg-bubble rounded-chip min-w-0 flex-1 bg-no-repeat py-3 pr-4 pl-5"
         style={{ backgroundImage: edgeBackground(color) }}

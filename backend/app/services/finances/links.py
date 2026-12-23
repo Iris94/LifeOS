@@ -84,6 +84,7 @@ async def create_domain_entry(
                     FinanceMonthlyItem.title == title,
                     FinanceMonthlyItem.type == payload.type,
                     FinanceMonthlyItem.domain == payload.domain,
+                    FinanceMonthlyItem.cadence == "monthly",
                     FinanceMonthlyItem.is_active.is_(True),
                 )
             )
@@ -96,6 +97,7 @@ async def create_domain_entry(
             item = FinanceMonthlyItem(
                 type=payload.type,
                 kind=payload.kind,
+                cadence="monthly",
                 title=title,
                 amount_bam=amount,
                 day=on.day,

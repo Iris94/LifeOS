@@ -117,7 +117,7 @@ neighbours in a donut always differ in lightness.
 
 ### 4.5 Identity palette (agents, workouts)
 
-Ten colours, the only ones an agent or workout may wear
+Sixteen colours, the only ones an agent, workout or project may wear
 (`components/widgets/palette.ts`). Stored `color_key` values are never
 renamed; the workout key `gold` shows as Brass (gold is never an identity).
 Agents can store six keys (orange, teal, amber, violet, rose, blue) until the
@@ -135,6 +135,12 @@ backend enum grows.
 | green | #6f8a55 | #4b6136 | Moss |
 | yellow | #a8a070 | #7f7843 | Sand |
 | slate | #7c7e84 | #55575d | Iron |
+| clay | #c08f78 | #87563f | Clay |
+| wine | #b0596c | #692a3a | Garnet |
+| cobalt | #7485c0 | #35477f | Cobalt |
+| petrol | #4c94ad | #1d586b | Petrol |
+| pine | #58a07c | #245a40 | Pine |
+| olive | #96923c | #5e5c1e | Olive |
 
 On a card the colour fills the darker facet: `color-mix(in oklab, tag
 --facet-mix, --facet-base)` (night 55 % into #1d1e22, day 45 % into
@@ -144,16 +150,14 @@ On a card the colour fills the darker facet: `color-mix(in oklab, tag
 
 ### 5.1 Charts (`Chart`, `SliceList`, `features/finances/display.ts`)
 
-- Breakdown donuts (income, expenses) are painted **by group**
-  (`components/charts/groups.ts`): every list has one industrial hue —
-  categories gold, subscriptions steel, recurring slate, monthly income
-  patina, a domain list its agent's colour (fallback: brass/rust/oxblood/
-  patina) — and its entries step down in shade in list order (100, 80, 64,
-  52, 42 % of the hue mixed into `--data-other`). The donut reads as one
-  block per group; past 5 entries a group shares one slice. Painting by
-  size across all lists was tried first and left most dots grey.
-- The overview donut keeps the flow colours; savings plans use
-  `--data-1/3/5`.
+- Breakdown donuts (income, expenses, savings) show **only the main
+  groups** (`components/charts/groups.ts`), each in one industrial hue:
+  categories gold, monthly steel, yearly slate, a domain its agent's colour
+  (fallback: brass/rust/oxblood/patina). The entries are in the lists next
+  to the donut; the list title carries the group's dot. Shading every entry
+  inside its group was tried before and was hard to read.
+- The overview donut keeps the flow colours and always has the same four
+  parts: spent, reserved, savings, left.
 - Line/area charts: one series = gold; comparison series = steel; flows keep
   `--flow-*`. Area fill = the series colour at a flat low alpha (chart fills
   are surfaces, so translucency is allowed there).

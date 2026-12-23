@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarSync } from 'lucide-react'
+import { CalendarRange, CalendarSync } from 'lucide-react'
 import { Chart } from '@/components/charts/Chart'
 import { Dot } from '@/components/charts/SliceList'
 import { PageContainer } from '@/components/layout/PageContainer'
@@ -10,10 +10,10 @@ import { Tabs } from '@/components/ui/tabs'
 import { AddCardButton } from '@/components/widgets/AddCardButton'
 import { CardButton } from '@/components/widgets/CardButton'
 import { formatDayMonth } from '@/lib/format'
-import { useCashFlowQuery, useOverviewQuery, useRepeatMonthlyMutation } from './api'
+import { useCashFlowQuery, useOverviewQuery } from './api'
 import { money, monthLabel, monthlyExpenses, sumAmounts, TYPE_COLOR } from './display'
 import { MonthCharts, type MonthTab } from './MonthCharts'
-import { MakeMonthlyModal, MonthlyListModal } from './MonthlyModals'
+import { MonthlyListModal, RepeatModal, YearlyListModal } from './MonthlyModals'
 import type { FinanceOverview, Transaction } from './schemas'
 import { TransactionModal } from './TransactionModal'
 import { TransactionsSection } from './TransactionsSection'
@@ -22,8 +22,9 @@ import { InlineError } from '@/components/feedback/InlineError'
 type Period = '7' | '30' | '90'
 type ModalState =
   | { view: 'transaction'; transaction?: Transaction }
-  | { view: 'monthly'; transaction: Transaction }
-  | { view: 'list' }
+  | { view: 'repeat'; transaction: Transaction }
+  | { view: 'monthly' }
+  | { view: 'yearly' }
   | null
 
 const PERIODS = [
@@ -108,15 +109,25 @@ function monthlySummary(overview?: FinanceOverview): string {
   return `${unpaid.length} of ${expenses.length} still to pay, ${money(sumAmounts(unpaid))}`
 }
 
+function yearlySummary(overview?: FinanceOverview): string {
+  if (!overview) return 'Everything that comes once a year'
+  const unpaid = overview.monthly.filter(
+    (row) => row.cadence === 'yearly' && row.type === 'expense' && row.status === 'expected',
+  )
+  if (unpaid.length > 0) return `${unpaid.length} to pay now, ${money(sumAmounts(unpaid))}`
+  const next = overview.yearly[0]
+  if (!next) return 'Nothing repeats yet'
+  return `Next: ${next.title}, ${monthLabel(next.next_due.slice(0, 7))}`
+}
+
 /**
- * Finances (docs/FINANCES_SPEC.md): the two button cards, cash flow next to
+ * Finances (docs/FINANCES_SPEC.md): the three button cards, cash flow next to
  * this month's overview, the month's expenses, income and savings in tabs,
  * and the table everything is computed from.
  */
 export function FinancesPage() {
   const overviewQuery = useOverviewQuery()
   const overview = overviewQuery.data
-  const repeat = useRepeatMonthlyMutation()
   const [tab, setTab] = useState<MonthTab>('expenses')
   const [modal, setModal] = useState<ModalState>(null)
   const closeModal = () => setModal(null)
@@ -127,11 +138,19 @@ export function FinancesPage() {
         <AddCardButton title="Manual entry" onClick={() => setModal({ view: 'transaction' })} />
         <CardButton
           className="items-center justify-center gap-2 text-center"
-          onClick={() => setModal({ view: 'list' })}
+          onClick={() => setModal({ view: 'monthly' })}
         >
           <CalendarSync aria-hidden="true" className="text-gold size-8" />
           <span className="text-text text-sm font-semibold">Monthly</span>
           <span className="text-text-muted text-xs">{monthlySummary(overview)}</span>
+        </CardButton>
+        <CardButton
+          className="items-center justify-center gap-2 text-center"
+          onClick={() => setModal({ view: 'yearly' })}
+        >
+          <CalendarRange aria-hidden="true" className="text-gold size-8" />
+          <span className="text-text text-sm font-semibold">Yearly</span>
+          <span className="text-text-muted text-xs">{yearlySummary(overview)}</span>
         </CardButton>
       </div>
 
@@ -166,22 +185,12 @@ export function FinancesPage() {
 
           <hr className="rule-fade col-span-12" />
 
-          {repeat.error && (
-            <InlineError className="col-span-12">
-              Could not add it to monthly ({repeat.error.message}).
-            </InlineError>
-          )}
           <TransactionsSection
             // A new month moves the table to it.
             key={overview.month}
             currentMonth={overview.month}
             onEdit={(transaction) => setModal({ view: 'transaction', transaction })}
-            onMonthly={(transaction) =>
-              // Monthly income starts as a subscription, so there is nothing to ask.
-              transaction.type === 'income'
-                ? repeat.mutate({ id: transaction.id, kind: 'subscription' })
-                : setModal({ view: 'monthly', transaction })
-            }
+            onRepeat={(transaction) => setModal({ view: 'repeat', transaction })}
           />
         </>
       )}
@@ -189,16 +198,24 @@ export function FinancesPage() {
       {modal?.view === 'transaction' && (
         <TransactionModal transaction={modal.transaction} onClose={closeModal} />
       )}
-      {modal?.view === 'monthly' && overview && (
-        <MakeMonthlyModal
+      {modal?.view === 'repeat' && overview && (
+        <RepeatModal
           transaction={modal.transaction}
           currentMonth={overview.month}
           onClose={closeModal}
         />
       )}
-      {modal?.view === 'list' && overview && (
+      {modal?.view === 'monthly' && overview && (
         <MonthlyListModal
           rows={overview.monthly}
+          currentMonth={overview.month}
+          onClose={closeModal}
+        />
+      )}
+      {modal?.view === 'yearly' && overview && (
+        <YearlyListModal
+          rows={overview.monthly}
+          items={overview.yearly}
           currentMonth={overview.month}
           onClose={closeModal}
         />

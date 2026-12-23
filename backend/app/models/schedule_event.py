@@ -23,7 +23,7 @@ class ScheduleEvent(Base):
             name="ck_schedule_events_kind",
         ),
         CheckConstraint(
-            "domain IS NULL OR domain IN ('body', 'goals', 'finances', 'car', 'schedule')",
+            "domain IS NULL OR domain IN ('body', 'goals', 'finances', 'car', 'schedule', 'projects')",
             name="ck_schedule_events_domain",
         ),
     )

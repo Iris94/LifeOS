@@ -181,12 +181,6 @@ export function SchedulePage() {
       <PageSection
         title={`Events — ${formatDayMonth(selected)}`}
         className="laptop:col-span-6 col-span-12"
-        action={
-          <Button type="button" variant="primary" size="sm" onClick={() => setEventModal({})}>
-            <Plus />
-            Add event
-          </Button>
-        }
       >
         {selectedEvents.length === 0 ? (
           <p className="text-text-muted text-sm">
@@ -259,6 +253,16 @@ export function SchedulePage() {
             ))}
           </ul>
         )}
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          className="mt-4"
+          onClick={() => setEventModal({})}
+        >
+          <Plus />
+          Add event
+        </Button>
       </PageSection>
 
       <PageSection title="Notes" className="laptop:col-span-6 col-span-12">

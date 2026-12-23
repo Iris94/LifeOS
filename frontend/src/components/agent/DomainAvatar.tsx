@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CarFront,
   Dumbbell,
+  FolderGit2,
   Target,
   Wallet,
   type LucideIcon,
@@ -17,6 +18,7 @@ const DOMAIN_ICONS: Record<string, LucideIcon> = {
   car: CarFront,
   goals: Target,
   schedule: CalendarDays,
+  projects: FolderGit2,
 }
 
 interface DomainAvatarProps {

@@ -17,6 +17,9 @@ from app.models.ai_provider import AiProvider
 FIRST_TOKEN_SECONDS = 8.0
 # Nobody left to ask, so it is better to wait than to give up.
 LAST_FIRST_TOKEN_SECONDS = 45.0
+# Work that only the agent's own provider may do, often with a model that
+# thinks for minutes before the first word.
+DEEP_FIRST_TOKEN_SECONDS = 600.0
 COOLDOWN_SECONDS = 120.0
 
 # In memory on purpose: losing it on a restart only costs one extra wait.

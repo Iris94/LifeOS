@@ -304,7 +304,7 @@ def test_agent_engine_puts_the_contract_after_instructions(
         def __init__(self, session):
             pass
 
-        async def chat_completion(self, agent, messages, json_mode=False):
+        async def chat_completion(self, agent, messages, json_mode=False, **_options):
             captured["messages"] = messages
             captured["json_mode"] = json_mode
             return SimpleNamespace(

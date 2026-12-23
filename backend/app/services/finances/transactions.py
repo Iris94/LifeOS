@@ -10,11 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.finance_monthly_item import FinanceMonthlyItem
 from app.models.finance_transaction import FinanceTransaction
+from app.models.project import Project
 from app.services.finances import questions
 from app.services.finances.categories import check_category, remembered_category
 from app.services.finances.dates import as_local, local_today, month_of, shift_month
 from app.services.finances.errors import FinanceNotFoundError, FinanceValidationError
-from app.services.finances.months import due_at, ensure_months, item_rows, sync_closings
+from app.services.finances.months import (
+    due_at,
+    ensure_months,
+    item_rows,
+    latest_period,
+    step_months,
+    sync_closings,
+)
 
 CENT = Decimal("0.01")
 
@@ -40,6 +48,19 @@ async def _finish(session: AsyncSession, *months: str) -> None:
     await session.commit()
 
 
+async def _set_project(
+    session: AsyncSession, row: FinanceTransaction, project_id: UUID | None
+) -> None:
+    """Ties a row to one project; money without another tag becomes a
+    projects row, so it is grouped with the rest of the project money."""
+    if project_id is not None:
+        if await session.get(Project, project_id) is None:
+            raise FinanceValidationError("This project does not exist")
+        if row.domain is None:
+            row.domain = "projects"
+    row.project_id = project_id
+
+
 def _check_not_future(at: datetime) -> None:
     if as_local(at).date() > local_today():
         raise FinanceValidationError("This has not happened yet: choose today or an earlier date")
@@ -56,6 +77,7 @@ async def create_transaction(
     source: str = "manual",
     domain: str | None = None,
     extra_domains: list[str] | None = None,
+    project_id: UUID | None = None,
     **bank_details: Any,
 ) -> FinanceTransaction:
     at = as_local(at)
@@ -75,6 +97,7 @@ async def create_transaction(
         extra_domains=list(extra_domains or []),
         **bank_details,
     )
+    await _set_project(session, row, project_id)
     session.add(row)
     await _finish(session, month_of(at))
     await session.refresh(row)
@@ -145,6 +168,10 @@ async def update_transaction(
         row.domain = changes["domain"]
     if "extra_domains" in changes:
         row.extra_domains = list(changes["extra_domains"] or [])
+    if "project_id" in changes:
+        await _set_project(session, row, changes["project_id"])
+    elif "domain" in changes and row.domain != "projects":
+        row.project_id = None
 
     await _teach_item(session, row)
     row.updated_at = datetime.now(timezone.utc)
@@ -189,11 +216,11 @@ async def update_transaction(
 
 
 async def _teach_item(session: AsyncSession, row: FinanceTransaction) -> None:
-    """The newest row of a monthly item decides what next month expects."""
+    """The newest row of a repeating item decides what the next one expects."""
     if row.monthly_id is None:
         return
     item = await _get_item(session, row.monthly_id)
-    if row.period_month is None or row.period_month < item.generated_through:
+    if row.period_month is None or row.period_month < latest_period(item):
         return
     item.title = row.title
     item.amount_bam = row.amount_bam
@@ -261,9 +288,14 @@ async def set_status(
 
 
 async def repeat_monthly(
-    session: AsyncSession, transaction_id: UUID, kind: str, today: date | None = None
+    session: AsyncSession,
+    transaction_id: UUID,
+    kind: str,
+    cadence: str = "monthly",
+    today: date | None = None,
 ) -> FinanceTransaction:
-    """Makes an existing transaction the first one of a monthly item."""
+    """Makes an existing transaction the first one of a monthly or yearly
+    item."""
     row = await get_transaction(session, transaction_id)
     if row.type == "savings" or row.kind == "planned":
         raise FinanceValidationError("Only income and expenses can repeat")
@@ -278,6 +310,8 @@ async def repeat_monthly(
             item.domain = row.domain
         if row.extra_domains:
             item.extra_domains = list(row.extra_domains)
+        if row.project_id:
+            item.project_id = row.project_id
     else:
         item = FinanceMonthlyItem(
             type=row.type,
@@ -286,12 +320,18 @@ async def repeat_monthly(
             day=at.day,
             domain=row.domain,
             extra_domains=list(row.extra_domains or []),
+            project_id=row.project_id,
             is_active=True,
         )
     period = row.period_month or month_of(at)
     item.kind = kind
-    # Months between an old transaction and this one are not owed.
-    item.generated_through = max(period, shift_month(month, -1))
+    item.cadence = cadence
+    # What fell due between an old transaction and this month is not owed.
+    due = shift_month(period, step_months(item))
+    while due < month:
+        due = shift_month(due, step_months(item))
+    item.generated_through = shift_month(due, -1)
+    item.updated_at = datetime.now(timezone.utc)
     session.add(item)
     await session.flush()
     row.kind = kind
@@ -307,18 +347,21 @@ async def repeat_monthly(
 async def change_monthly_kind(session: AsyncSession, item_id: UUID, kind: str) -> None:
     item = await _get_item(session, item_id)
     item.kind = kind
+    item.updated_at = datetime.now(timezone.utc)
     for row in await item_rows(session, item_id):
-        if row.status == "expected" or row.period_month == item.generated_through:
+        if row.status == "expected" or row.period_month == latest_period(item):
             row.kind = kind
     await session.commit()
 
 
 async def stop_monthly(session: AsyncSession, item_id: UUID) -> None:
-    """No new months. This month's unpaid row goes too; older unpaid ones
+    """No new rows. This month's unpaid row goes too; older unpaid ones
     stay, they may still be owed."""
     item = await _get_item(session, item_id)
     item.is_active = False
+    item.updated_at = datetime.now(timezone.utc)
+    month = month_of(local_today())
     for row in await item_rows(session, item_id):
-        if row.status == "expected" and row.period_month == item.generated_through:
+        if row.status == "expected" and row.period_month == month:
             await session.delete(row)
     await _finish(session)

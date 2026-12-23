@@ -26,6 +26,8 @@ from app.services.goals.goals import create_goal as create_goal_service
 from app.services.goals.goals import get_goal as get_goal_service
 from app.services.goals.goals import set_status as set_goal_status_service
 from app.services.goals.errors import GoalValidationError
+from app.services.projects import plans as project_plans
+from app.services.projects import projects as projects_service
 from app.services.schedule.schedule import create_event as create_event_service
 
 PLAYBOOK_AMENDMENT_KIND = "playbook_amendment"
@@ -137,11 +139,11 @@ async def revise_proposal(
         revised = TemplateCreate.model_validate(payload).model_dump(mode="json")
     elif proposal.kind == "workout_update":
         revised = TemplateUpdate.model_validate(payload).model_dump(mode="json")
-    elif proposal.kind == "question":
+    elif proposal.kind in ("question", projects_service.QUESTION_KIND):
         question = str(payload.get("question") or "").strip()
         if not question:
             raise ProposalStateError("Revised question is empty")
-        revised = {"question": question[:1000]}
+        revised = {**(proposal.payload or {}), "question": question[:1000]}
     elif proposal.kind == finance_questions.KIND:
         # Wording and a suggested answer may be revised in chat; the
         # question context (topic/amount/title/ids) may not change.
@@ -164,6 +166,8 @@ async def revise_proposal(
         revised = _validated_goal_extend_payload(payload)
     elif proposal.kind == "schedule_event_create":
         revised = ScheduleEventCreate.model_validate(payload).model_dump(mode="json")
+    elif proposal.kind in (projects_service.GOAL_KIND, project_plans.KIND):
+        raise ProposalStateError("This proposal cannot be revised here")
     else:  # pragma: no cover - guarded by the CHECK constraint
         raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")
 
@@ -244,6 +248,31 @@ async def accept_proposal(
         proposal.decided_at = now
         await session.flush()
         await finance_questions.close_settled(session)
+    elif proposal.kind == project_plans.KIND:
+        # The file is written first; if GitHub refuses, this raises and the
+        # proposal keeps waiting.
+        document = await project_plans.publish(
+            session, UUID(str((proposal.payload or {}).get("document_id")))
+        )
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(document.id)
+        proposal.decided_at = now
+    elif proposal.kind == projects_service.QUESTION_KIND:
+        project = await projects_service.answer_question(
+            session, proposal, str((answer or {}).get("text") or "")
+        )
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(project.id)
+        proposal.decided_at = now
+    elif proposal.kind == projects_service.GOAL_KIND:
+        goal = await get_goal_service(
+            session, UUID(str((proposal.payload or {}).get("goal_id")))
+        )
+        if goal.status in ("active", "extended"):
+            await set_goal_status_service(session, goal.id, status="completed")
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(goal.id)
+        proposal.decided_at = now
     elif proposal.kind == "workout_create":
         payload = TemplateCreate.model_validate(proposal.payload)
         template = await workouts_service.create_template(session, payload)
@@ -282,6 +311,10 @@ async def reject_proposal(session: AsyncSession, proposal_id: UUID) -> AgentProp
         raise ProposalStateError("This proposal was already applied")
     if proposal.status == "rejected":
         return proposal
+    if proposal.kind == project_plans.KIND:
+        await project_plans.discard(
+            session, UUID(str((proposal.payload or {}).get("document_id")))
+        )
     proposal.status = "rejected"
     proposal.decided_at = datetime.now(timezone.utc)
     proposal.updated_at = proposal.decided_at

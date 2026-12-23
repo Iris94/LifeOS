@@ -97,6 +97,11 @@ const ACTION_KIND_LABELS: Record<string, string> = {
   complete_note: 'Complete note',
   delete_note: 'Delete note',
   create_goal: 'Create goal',
+  create_project: 'Create project',
+  update_project: 'Edit project',
+  delete_project: 'Delete project',
+  project_work_now: 'Work on it now',
+  project_work_tonight: 'Work on it tonight',
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -119,6 +124,16 @@ function formatActionItem(item: Record<string, unknown>): string {
   }
   if (kind === 'create_note') {
     return `${label}: ${fieldText(asRecord(payload.note), 'text')}`
+  }
+  if (kind.includes('project')) {
+    // What exactly will be written or ordered, so it can be confirmed.
+    const details = Object.entries(asRecord(payload.fields))
+      .filter(([key]) => key !== 'title' || kind === 'update_project')
+      .map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value ?? 'none'}`)
+    const request = fieldText(payload, 'request')
+    return [`${label}: ${fieldText(item, 'title')}`, ...details, request]
+      .filter(Boolean)
+      .join(' • ')
   }
   const event = asRecord(payload.event)
   const date = fieldText(event, 'event_date')

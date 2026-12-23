@@ -17,6 +17,7 @@ from app.models.car_vehicle import CarVehicle
 from app.models.finance_transaction import FinanceTransaction
 from app.models.goal import Goal
 from app.models.memory_note import MemoryNote
+from app.models.project import Project
 from app.models.schedule_event import ScheduleEvent
 from app.models.schedule_note import ScheduleNote
 from app.services import documents
@@ -125,6 +126,17 @@ async def collect_schedule_facts(session: AsyncSession, today: date) -> dict:
             )
         ).scalars().all()
     )
+    projects = list(
+        (
+            await session.execute(
+                select(Project).where(
+                    Project.status != "done",
+                    Project.target_date >= today,
+                    Project.target_date <= today + timedelta(days=30),
+                )
+            )
+        ).scalars().all()
+    )
     vehicles = list(
         (
             await session.execute(
@@ -166,6 +178,9 @@ async def collect_schedule_facts(session: AsyncSession, today: date) -> dict:
         "goal_deadlines": [
             {"title": g.title, "target_date": str(g.target_date)} for g in goals
         ],
+        "project_deadlines": [
+            {"title": p.title, "target_date": str(p.target_date)} for p in projects
+        ],
         "registration_due": [
             {
                 "vehicle": f"{v.make} {v.model}",
@@ -184,6 +199,7 @@ def _has_something(facts: dict) -> bool:
             facts["overdue_events"],
             facts["memory_dates"],
             facts["goal_deadlines"],
+            facts["project_deadlines"],
             facts["registration_due"],
             facts["unpaid_monthly_due"],
             any(n["overdue"] or n["due_soon"] for n in facts["open_notes"]),
@@ -258,7 +274,11 @@ async def run_schedule_daily(
         ((p.payload or {}).get("event_date"), (p.payload or {}).get("title"))
         for p in pending
     }
-    for deadline in facts["goal_deadlines"]:
+    deadlines = [
+        *(("goal", None, row) for row in facts["goal_deadlines"]),
+        *(("project", "projects", row) for row in facts["project_deadlines"]),
+    ]
+    for source, domain, deadline in deadlines:
         if deadline["target_date"] in event_dates:
             continue
         key = (deadline["target_date"], deadline["title"])
@@ -273,7 +293,7 @@ async def run_schedule_daily(
                 kind="schedule_event_create",
                 title=f"Deadline: {deadline['title']}"[:300],
                 rationale=(
-                    f"Goal '{deadline['title']}' is due {deadline['target_date']} "
+                    f"{source.title()} '{deadline['title']}' is due {deadline['target_date']} "
                     "and has no calendar entry yet. Accept to add it."
                 ),
                 payload={
@@ -281,8 +301,8 @@ async def run_schedule_daily(
                     "event_date": deadline["target_date"],
                     "kind": "deadline",
                     "yearly": False,
-                    "notes": "From goal deadline.",
-                    "domain": None,
+                    "notes": f"From {source} deadline.",
+                    "domain": domain,
                     "amount_bam": None,
                 },
             )

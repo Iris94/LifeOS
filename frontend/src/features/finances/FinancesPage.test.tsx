@@ -21,8 +21,10 @@ function row(values: Partial<Transaction>): Transaction {
     period_month: null,
     domain: null,
     extra_domains: [],
+    project_id: null,
     closes_month: null,
     repeats: false,
+    cadence: null,
     source: 'manual',
     clarification: null,
     ...values,
@@ -38,6 +40,7 @@ const NETFLIX = row({
   monthly_id: 'm1',
   period_month: '2027-03',
   repeats: true,
+  cadence: 'monthly',
   source: 'system',
 })
 const EXTRA = row({
@@ -69,6 +72,16 @@ const OVERVIEW: FinanceOverview = {
   savings_total: 140,
   savings_planned: [],
   monthly: [NETFLIX],
+  yearly: [
+    {
+      id: 'y1',
+      type: 'expense',
+      kind: 'recurring',
+      title: 'Car insurance',
+      amount: 400,
+      next_due: '2028-01-10',
+    },
+  ],
   domain_rows: [],
 }
 
@@ -180,20 +193,44 @@ describe('FinancesPage', () => {
 
   it('offers only actions that make sense for a row', async () => {
     await renderPage()
-    expect(screen.getByRole('button', { name: 'Repeat Bingo monthly' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Repeat Netflix monthly' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Repeat Bingo' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Repeat Netflix' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Delete Extra/ })).not.toBeInTheDocument()
   })
 
-  it('shows categories, subscriptions and recurring next to one chart', async () => {
+  it('lists the entries of the main groups next to one chart', async () => {
     const { user } = await renderPage()
     await user.click(screen.getByRole('tab', { name: 'Expenses' }))
     const categories = within(screen.getByRole('region', { name: 'Categories' }))
     expect(categories.getByText('Pets')).toBeInTheDocument()
     expect(categories.getByText('not sorted yet')).toBeInTheDocument()
     expect(
-      within(screen.getByRole('region', { name: 'Subscriptions' })).getByText('Netflix'),
+      within(screen.getByRole('region', { name: 'Monthly' })).getByText('Netflix'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Nothing recurring this month.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Yearly' })).not.toBeInTheDocument()
+  })
+
+  it('makes a payment repeat every year', async () => {
+    const { calls, user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: 'Repeat Bingo' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Repeat Bingo' }))
+    await user.click(dialog.getByRole('tab', { name: 'Every year' }))
+    expect(dialog.getByText(/appears as expected in March 2028, then every year/)).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Add to yearly' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toEqual({
+      url: '/api/finances/transactions/bingo/repeat',
+      method: 'POST',
+      body: { kind: 'subscription', cadence: 'yearly' },
+    })
+  })
+
+  it('lists yearly items with the month they come in', async () => {
+    const { user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: /^Yearly/ }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Yearly' }))
+    expect(dialog.getByText('Car insurance')).toBeInTheDocument()
+    expect(dialog.getByText('January 2028')).toBeInTheDocument()
+    expect(dialog.queryByText('Netflix')).not.toBeInTheDocument()
   })
 })

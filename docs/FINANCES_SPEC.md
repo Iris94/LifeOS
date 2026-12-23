@@ -17,6 +17,7 @@ Finances pokazuje koliko novca imam, koliko je već zauzeto i koliko smijem potr
 | `income`, `expense`, `savings` | jedine glavne kategorije, enum u kodu |
 | Podkategorija | red u bazi, pripada jednoj glavnoj kategoriji; dodjeljuje je agent |
 | Monthly | unos koji se ponavlja svaki mjesec: `subscription` ili `recurring` |
+| Yearly | isto kao monthly, ali jednom godišnje (npr. osiguranje, domena) |
 | `subscription` | naplaćuje se sam (i plata je ovdje); datum je bitan |
 | `recurring` | plaćam sam, npr. parking ili kredit; bitan je samo mjesec |
 | `planned` | jednokratan budući trošak, npr. registracija; nije monthly |
@@ -50,7 +51,7 @@ Primjer: plata 2000, monthly 500. Dostupno je 1500. Plaćen Spotify 20: ukupno 1
 ## 4. Stranica
 
 ```text
-[ + Manual entry ]  [ Monthly ]        12 kolona, samo dugmad-kartice
+[ + Manual entry ]  [ Monthly ]  [ Yearly ]   12 kolona, samo dugmad-kartice
 CASH FLOW 7d 30d 90d  6   OVERVIEW  6  grafikon + lista
 THIS MONTH     Expenses | Income | Savings
                grafikon + liste pored njega, 12 kolona
@@ -63,14 +64,14 @@ TRANSACTIONS   < March 2027 >   pretraga
 
 | Prikaz | Grafikon | Liste pored grafikona |
 |---|---|---|
-| Overview (pored cash flow, nije tab) | spent, reserved, set aside, available, expected income; u sredini `available` | jedna |
-| Income | mjesečni prihodi + ostali po podkategoriji | Monthly income, Other income |
-| Expenses (početni tab) | svi troškovi mjeseca u jednom grafikonu | Categories, Subscriptions, Recurring, kasnije po jedna za svaku povezanu domenu |
-| Savings | extra money + planirano po namjeni | jedna |
+| Overview (pored cash flow, nije tab) | uvijek ista četiri dijela: Spent, Reserved, Savings, Left; u sredini `Left` (`available`). Očekivani prihod piše samo u tekstu ispod | jedna |
+| Income | samo glavne grupe | Categories, Monthly, Yearly (kad ga ima), po jedna za svaku domenu |
+| Expenses (početni tab) | samo glavne grupe, svaka u svojoj boji | Categories, Monthly, Yearly (kad ga ima), po jedna za svaku domenu |
+| Savings | samo glavne grupe | Extra money, Planned, po jedna za svaku domenu |
 
-Svaki red se broji **tačno jednom**: pretplate i recurring su u svojoj listi i ne ulaze u Categories. Kad se poveže domena, njeni redovi prelaze u njenu listu.
+Svaki red se broji **tačno jednom**: monthly i yearly su u svojoj listi i ne ulaze u Categories. Kad se poveže domena, njeni redovi prelaze u njenu listu.
 
-Boju imaju četiri glavne podkategorije, Subscriptions i Recurring; ostale podkategorije su sive. Iznos i procenat uvijek pišu i u listi, boja nije jedini znak.
+Boju ima grupa (Categories, Monthly, Yearly, domena u boji svog agenta), a ne pojedinačan unos. Ono što se tek očekuje je dio iste grupe na 50%. Iznos i procenat uvijek pišu i u listi, boja nije jedini znak.
 
 ## 5. Unos i tabela
 
@@ -78,14 +79,21 @@ Boju imaju četiri glavne podkategorije, Subscriptions i Recurring; ostale podka
 
 **Tabela:** prikazuje jedan mjesec; strelice mijenjaju mjesec, početno tekući. Ima pretragu. Kolone: datum, title, podkategorija, tip, vrsta, status, iznos (zlatni ton), akcije.
 
-Akcije u redu: dodaj u monthly, izmijeni, obriši (dva klika). Pri izmjeni se podkategorija **može** ispraviti. Ta ispravka je pravilo za agenta i on je ne smije pregaziti.
+Akcije u redu: ponavljaj (monthly ili yearly), izmijeni, obriši (dva klika). Pri izmjeni se podkategorija **može** ispraviti. Ta ispravka je pravilo za agenta i on je ne smije pregaziti.
 
 **Monthly:**
-- dodaje se samo iz tabele, iz postojećeg unosa. Za trošak se bira subscription ili recurring; prihod je odmah subscription, a može se promijeniti;
+- dodaje se samo iz tabele, iz postojećeg unosa. Za trošak se bira subscription ili recurring; prihod je uvijek subscription na početku, a može se promijeniti;
 - dugme Monthly otvara listu: Mark paid, Skip, promjena vrste i prekid ponavljanja;
 - prvog u mjesecu za svaku stavku nastaje `expected` red. Ako je računar bio ugašen, red se pravi pri prvom sljedećem pokretanju, bez duplikata;
 - dok nema telefona, i subscription se označava ručno. Kasnije to radi SMS;
 - neplaćeno na kraju mjeseca: agent pravi event (plaćeno, još dugujem, preskočeno).
+
+**Yearly:**
+- dodaje se isto kao monthly: Repeat u tabeli, pa Every year;
+- `expected` red nastaje tek u mjesecu dospijeća i tek tada ulazi u reserved. Do tada se stavka vidi samo u listi Yearly, s datumom;
+- iznos se uči iz zadnjeg stvarnog plaćanja, kao kod monthly;
+- za staro plaćanje se propuštene godine ne duguju, računa se sljedeća godišnjica;
+- u bazi je to ista tabela, kolona `cadence` (migracija `0032_finance_yearly_cadence`).
 
 ## 6. Agent i jobovi
 

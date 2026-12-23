@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { facetCardStyle } from '@/components/widgets/facet'
-import { paletteOptions } from '@/components/widgets/palette'
+import { PALETTE_KEYS, paletteOptions } from '@/components/widgets/palette'
 
 /**
  * Agent colours: the assignable keys map onto the theme's identity tags
@@ -9,7 +9,7 @@ import { paletteOptions } from '@/components/widgets/palette'
  * palette. Gold is deliberately not assignable — it belongs to Neuro.
  * Null means no colour (the plain light-grey card).
  */
-export const AGENT_COLOR_KEYS = ['orange', 'teal', 'amber', 'violet', 'rose', 'blue'] as const
+export const AGENT_COLOR_KEYS = PALETTE_KEYS
 
 export type AgentColor = (typeof AGENT_COLOR_KEYS)[number]
 

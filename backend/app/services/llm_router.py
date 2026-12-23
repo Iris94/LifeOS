@@ -133,11 +133,19 @@ class LLMRouter:
         return providers
 
     async def chat_completion(
-        self, agent: Agent, messages: list[dict[str, str]], json_mode: bool = False
+        self,
+        agent: Agent,
+        messages: list[dict[str, str]],
+        json_mode: bool = False,
+        own_provider_only: bool = False,
     ) -> LLMReply:
         """Ask the agent's provider; when it fails or stays silent, ask the next.
-        With `json_mode` the provider is asked for a JSON object reply."""
+        With `json_mode` the provider is asked for a JSON object reply. With
+        `own_provider_only` nobody else may see the messages; there is also
+        nobody to hand over to, so that model gets time to think."""
         providers = await self._providers_for_agent(agent)
+        if own_provider_only:
+            return await self._ask_own(agent, providers, messages, json_mode)
         failures: list[str] = []
         for position, provider in enumerate(providers):
             limit = provider_fallback.first_token_limit(position, len(providers))
@@ -158,6 +166,29 @@ class LLMRouter:
             reply.failures = failures
             return reply
         raise LLMRouterError("No provider answered. " + " | ".join(failures))
+
+    async def _ask_own(
+        self,
+        agent: Agent,
+        providers: list[AiProvider],
+        messages: list[dict[str, str]],
+        json_mode: bool,
+    ) -> LLMReply:
+        own = next((p for p in providers if p.id == agent.provider_id), None)
+        if own is None:
+            raise LLMRouterError(
+                f"The provider of agent '{agent.slug}' is not active, and nobody else "
+                "may see this content"
+            )
+        # The answer may take minutes; no transaction stays open meanwhile.
+        await self._session.commit()
+        return await self._ask(
+            own,
+            self.model_for(agent, own),
+            messages,
+            provider_fallback.DEEP_FIRST_TOKEN_SECONDS,
+            json_mode=json_mode,
+        )
 
     async def _ask(
         self,

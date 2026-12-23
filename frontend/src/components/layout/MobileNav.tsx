@@ -44,8 +44,9 @@ export function MobileNav({ groups }: MobileNavProps) {
             aria-label="Main"
             className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
           >
-            {groups.map((group) => (
+            {groups.map((group, index) => (
               <div key={group.title}>
+                {index > 0 && <Separator className="bg-edge mx-1 mb-4" />}
                 <div className="flex flex-col gap-1">
                   {group.items.map((item) => (
                     <NavItem key={item.to} {...item} onClick={close} />

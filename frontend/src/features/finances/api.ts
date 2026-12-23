@@ -7,6 +7,7 @@ import {
   paginatedTransactionsSchema,
   transactionSchema,
   transactionsSchema,
+  type Cadence,
   type DomainEntryBody,
   type LinkableDomain,
   type MonthlyKind,
@@ -139,11 +140,11 @@ export function useSetStatusMutation() {
   })
 }
 
-export function useRepeatMonthlyMutation() {
+export function useRepeatMutation() {
   const onSuccess = useInvalidateFinances()
   return useMutation({
-    mutationFn: ({ id, kind }: { id: string; kind: MonthlyKind }) =>
-      apiPost(`/api/finances/transactions/${id}/repeat`, { kind }, transactionSchema),
+    mutationFn: ({ id, ...body }: { id: string; kind: MonthlyKind; cadence: Cadence }) =>
+      apiPost(`/api/finances/transactions/${id}/repeat`, body, transactionSchema),
     onSuccess,
   })
 }

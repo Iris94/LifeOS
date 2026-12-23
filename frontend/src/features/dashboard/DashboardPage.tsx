@@ -21,18 +21,22 @@ import { useOverviewQuery } from '@/features/finances/api'
 import { DOMAIN_HUES } from '@/features/finances/display'
 import { initialAnswer } from '@/features/finances/question'
 import { useGoalsQuery } from '@/features/goals/api'
+import { useProjectsQuery } from '@/features/projects/api'
+import { ProjectMark } from '@/features/projects/ProjectMark'
+import type { Project } from '@/features/projects/schemas'
 import { useScheduleEventsQuery, useScheduleNotesQuery } from '@/features/schedule/api'
 import type { ScheduleEvent } from '@/features/schedule/schemas'
 import { useAgentsQuery } from '@/features/settings/api'
 import { formatDayMonth } from '@/lib/format'
 import { useBriefingQuery, useMarkEventsSeenMutation } from './api'
 import { buildActions, dueText, upcomingEvents, type ActionItem } from './overviewItems'
-import { AmountLead, DateLeaf, OverviewRow } from './OverviewRow'
+import { AmountLead, DateLeaf, OverviewRow, UpcomingRow } from './OverviewRow'
 import { ReadingNote } from './ReadingNote'
 import {
   GoalActions,
   MoneyActions,
   NoteActions,
+  ProjectActions,
   ProposalActions,
   RegistrationActions,
   ServiceActions,
@@ -52,12 +56,14 @@ function ActionRow({
   item,
   featured,
   look,
+  projects,
   onOpenProposal,
   onModifyProposal,
 }: {
   item: ActionItem
   featured: boolean
   look: DomainLook
+  projects?: Project[]
   onOpenProposal: (proposal: AgentProposal) => void
   onModifyProposal: (proposal: AgentProposal) => void
 }) {
@@ -78,6 +84,7 @@ function ActionRow({
       const { proposal } = item
       const { color, agentName } = look(proposal.domain)
       const { amount } = proposal.payload
+      const project = projects?.find((row) => row.id === proposal.payload.project_id)
       const answer = initialAnswer(proposal.payload)
       return (
         <OverviewRow
@@ -86,6 +93,8 @@ function ActionRow({
             // A question about money shows how much it is about.
             proposal.kind === 'finance_question' && typeof amount === 'number' ? (
               <AmountLead value={amount} unit="KM" />
+            ) : project ? (
+              <ProjectMark title={project.title} color={project.color_key} />
             ) : (
               <DomainAvatar domain={proposal.domain} color={color} size={2.25} />
             )
@@ -118,6 +127,18 @@ function ActionRow({
             typeof offered === 'string' ? `. Suggested: ${formatDayMonth(offered)}` : ''
           }`}
           actions={<GoalActions main={main} goal={item.goal} extension={item.extension} />}
+        />
+      )
+    }
+    case 'project': {
+      const { color } = look('projects')
+      return (
+        <OverviewRow
+          color={color}
+          lead={<DateLeaf date={parseISO(item.targetDate)} color={color} />}
+          title={item.project.title}
+          meta={`Project, ${due}`}
+          actions={<ProjectActions main={main} project={item.project} />}
         />
       )
     }
@@ -170,6 +191,7 @@ export function DashboardPage() {
   const overviewQuery = useOverviewQuery()
   const proposalsQuery = useProposalsQuery('pending')
   const goalsQuery = useGoalsQuery()
+  const projectsQuery = useProjectsQuery()
   const vehiclesQuery = useVehiclesQuery()
   const mileage = useCurrentKmQueries(vehiclesQuery.data ?? [])
   const notesQuery = useScheduleNotesQuery()
@@ -196,6 +218,7 @@ export function DashboardPage() {
     Finances: overviewQuery,
     proposals: proposalsQuery,
     Goals: goalsQuery,
+    Projects: projectsQuery,
     Car: vehiclesQuery,
     notes: notesQuery,
   }
@@ -209,6 +232,7 @@ export function DashboardPage() {
       overview: overviewQuery.data,
       proposals: proposalsQuery.data,
       goals: goalsQuery.data,
+      projects: projectsQuery.data,
       vehicles: vehiclesQuery.data,
       currentKm: mileage.currentKm,
       notes: notesQuery.data,
@@ -251,6 +275,7 @@ export function DashboardPage() {
                     item={item}
                     featured={index === 0}
                     look={look}
+                    projects={projectsQuery.data}
                     onOpenProposal={setOpenProposal}
                     onModifyProposal={modifyProposal}
                   />
@@ -276,14 +301,14 @@ export function DashboardPage() {
           ) : events.length === 0 ? (
             <p className="text-text-muted text-sm">No reminders for the days ahead.</p>
           ) : (
-            <ul>
+            <ul className="flex flex-col gap-4">
               {events.map(({ event, date, days }) => {
                 const { color } = look(event.domain ?? 'schedule')
                 return (
-                  <OverviewRow
+                  <UpcomingRow
                     key={event.id}
                     color={color}
-                    lead={<DateLeaf date={date} color={color} />}
+                    date={date}
                     title={event.title}
                     meta={`${EVENT_LABELS[event.kind]}, ${dueText(days)}${
                       event.amount_bam != null

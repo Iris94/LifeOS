@@ -18,6 +18,7 @@ from app.models.schemas import (
     LinkableDomain,
     MonthlyKindRequest,
     PaginatedTransactions,
+    RepeatRequest,
     TransactionCreate,
     TransactionOut,
     TransactionPatch,
@@ -156,6 +157,7 @@ async def create_transaction(
             notes=payload.notes,
             domain=payload.domain,
             extra_domains=list(payload.extra_domains),
+            project_id=payload.project_id,
         )
     _queue_ondemand(background_tasks, row)
     return await _out(session, row)
@@ -171,7 +173,7 @@ async def update_transaction(
     changes = {
         key: value
         for key, value in payload.model_dump(exclude_unset=True).items()
-        if value is not None or key in ("category_id", "domain")
+        if value is not None or key in ("category_id", "domain", "project_id")
     }
     async with _http_errors():
         row = await transactions.update_transaction(session, transaction_id, changes)
@@ -209,12 +211,14 @@ async def set_status(
 @router.post("/transactions/{transaction_id}/repeat", response_model=TransactionOut)
 async def repeat_monthly(
     transaction_id: UUID,
-    payload: MonthlyKindRequest,
+    payload: RepeatRequest,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_db),
 ) -> dict:
     async with _http_errors():
-        row = await transactions.repeat_monthly(session, transaction_id, payload.kind)
+        row = await transactions.repeat_monthly(
+            session, transaction_id, payload.kind, payload.cadence
+        )
     _queue_ondemand(background_tasks, row)
     return await _out(session, row)
 

@@ -23,11 +23,11 @@ const MOBILE_PAGE_SIZE = 10
 export function TransactionsSection({
   currentMonth,
   onEdit,
-  onMonthly,
+  onRepeat,
 }: {
   currentMonth: string
   onEdit: (row: Transaction) => void
-  onMonthly: (row: Transaction) => void
+  onRepeat: (row: Transaction) => void
 }) {
   const isDesktop = useMediaQuery(LAPTOP_QUERY)
   const [month, setMonth] = useState(currentMonth)
@@ -100,9 +100,7 @@ export function TransactionsSection({
         />
       </div>
       {remove.error && (
-        <InlineError className="mb-3">
-          Could not delete it ({remove.error.message}).
-        </InlineError>
+        <InlineError className="mb-3">Could not delete it ({remove.error.message}).</InlineError>
       )}
       <TransactionsTable
         rows={rows}
@@ -111,7 +109,7 @@ export function TransactionsSection({
         emptyText={query ? 'No transaction matches this search.' : 'No transactions this month.'}
         sortable={isDesktop && pageCount === 1}
         onEdit={onEdit}
-        onMonthly={onMonthly}
+        onRepeat={onRepeat}
         onDelete={remove.mutate}
       />
       {isDesktop && pageCount > 1 && (

@@ -46,16 +46,35 @@ async def _scheduler_loop(interval_seconds: int) -> None:
         await asyncio.sleep(interval_seconds)
 
 
+async def _nightly_loop(interval_seconds: int) -> None:
+    """Night work on projects takes long, so it runs beside the scheduler
+    and never holds up the other jobs."""
+    from app.core.database import async_session_factory
+    from app.services.jobs import run_nightly_if_due
+
+    while True:
+        try:
+            async with async_session_factory() as session:
+                await run_nightly_if_due(session)
+        except Exception:
+            logger.exception("Night work failed")
+        await asyncio.sleep(interval_seconds)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    task: asyncio.Task | None = None
+    tasks: list[asyncio.Task] = []
     if settings.scheduler_enabled:
-        task = asyncio.create_task(_scheduler_loop(settings.scheduler_interval_seconds))
+        interval = settings.scheduler_interval_seconds
+        tasks = [
+            asyncio.create_task(_scheduler_loop(interval)),
+            asyncio.create_task(_nightly_loop(interval)),
+        ]
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
 
 

@@ -64,6 +64,11 @@ ACTION_LABELS = {
     "delete_vehicle": "Delete vehicle",
     "set_goal_status": "Change goal status",
     "delete_goal": "Delete goal",
+    "create_project": "Create project",
+    "update_project": "Edit project",
+    "delete_project": "Delete project",
+    "project_work_now": "Work on it now",
+    "project_work_tonight": "Work on it tonight",
 }
 
 _SCHEDULE_KINDS = {
@@ -95,6 +100,12 @@ _HIGH_RISK_KINDS = {
     "delete_vehicle",
     "set_goal_status",
     "delete_goal",
+    # An idea mentioned in passing is asked about first, and work costs tokens.
+    "create_project",
+    "update_project",
+    "delete_project",
+    "project_work_now",
+    "project_work_tonight",
 }
 
 
@@ -211,6 +222,7 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
                 notes=tx.notes,
                 domain=tx.domain,
                 extra_domains=list(tx.extra_domains),
+                project_id=tx.project_id,
             )
             ids.append(str(row.id))
             applied += 1
@@ -307,7 +319,7 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
             changes = {
                 k: v
                 for k, v in patch.model_dump(exclude_unset=True).items()
-                if v is not None or k in ("category_id", "domain", "extra_domains")
+                if v is not None or k in ("category_id", "domain", "extra_domains", "project_id")
             }
             row = await _tx.update_transaction(
                 session, UUID(str(payload["transaction_id"])), changes
@@ -448,6 +460,35 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
             applied += 1
         elif kind == "delete_goal":
             await delete_goal(session, UUID(str(payload["goal_id"])))
+            applied += 1
+        elif kind in ("create_project", "update_project", "delete_project"):
+            from app.models.schemas import ProjectCreate, ProjectUpdate
+            from app.services.projects import projects as _projects
+
+            fields = payload.get("fields") or {}
+            if kind == "create_project":
+                project = await _projects.create_project(
+                    session, ProjectCreate.model_validate(fields)
+                )
+                ids.append(str(project.id))
+            elif kind == "update_project":
+                project = await _projects.update_project(
+                    session,
+                    UUID(str(payload["project_id"])),
+                    ProjectUpdate.model_validate(fields),
+                )
+                ids.append(str(project.id))
+            else:
+                await _projects.delete_project(session, UUID(str(payload["project_id"])))
+            applied += 1
+        elif kind in ("project_work_now", "project_work_tonight"):
+            from app.services.projects import work as _work
+
+            order = _work.start_quick if kind == "project_work_now" else _work.order_tonight
+            project = await order(
+                session, UUID(str(payload["project_id"])), str(payload.get("request") or "")
+            )
+            ids.append(str(project.id))
             applied += 1
         else:
             raise PendingActionStateError(f"Unknown chat action kind '{kind}'")

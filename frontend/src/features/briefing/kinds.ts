@@ -8,5 +8,8 @@ export const KIND_LABELS: Record<AgentProposal['kind'], string> = {
   playbook_amendment: 'Playbook amendment',
   goal_create: 'New goal',
   goal_extend: 'Extend goal deadline',
+  goal_complete: 'Is it done',
+  project_document: 'New version',
+  project_question: 'Question',
   schedule_event_create: 'New calendar event',
 }

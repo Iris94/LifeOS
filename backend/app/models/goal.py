@@ -25,7 +25,7 @@ class Goal(Base):
             name="ck_goals_status",
         ),
         CheckConstraint(
-            "domain IS NULL OR domain IN ('body', 'goals', 'finances', 'car', 'schedule')",
+            "domain IS NULL OR domain IN ('body', 'goals', 'finances', 'car', 'schedule', 'projects')",
             name="ck_goals_domain",
         ),
         CheckConstraint(

@@ -27,31 +27,25 @@ function presentationText(proposal: AgentProposal, agentName: string): string {
   return lines.join('\n')
 }
 
-/** Modify: fresh chat, clean slate. Neuro presents the proposal as it
+/** Modify: an event chat (clean, never stored). Neuro presents the proposal as it
  * stands and asks what to change; the proposing agent then revises it
  * server-side and the user accepts/rejects the revision in the chat. */
 export function useModifyProposal() {
   const agentsQuery = useAgentsQuery()
-  const setChatAgent = useUiStore((state) => state.setChatAgent)
-  const setChatModify = useUiStore((state) => state.setChatModify)
-  const setChatOpen = useUiStore((state) => state.setChatOpen)
-  const setActiveConversationId = useUiStore((state) => state.setActiveConversationId)
-  const clearChatMessages = useUiStore((state) => state.clearChatMessages)
+  const startEventChat = useUiStore((state) => state.startEventChat)
   const appendChatMessage = useUiStore((state) => state.appendChatMessage)
 
   return (proposal: AgentProposal) => {
     const agent = agentsQuery.data?.find((candidate) => candidate.id === proposal.agent_id)
-    setChatAgent('neuro')
-    setActiveConversationId(crypto.randomUUID())
-    clearChatMessages()
-    setChatModify({
-      proposalId: proposal.id,
-      title: proposal.title,
-      agentSlug: agent?.slug ?? 'neuro',
-      kind: proposal.kind,
-      payload: proposal.payload,
+    startEventChat({
+      modify: {
+        proposalId: proposal.id,
+        title: proposal.title,
+        agentSlug: agent?.slug ?? 'neuro',
+        kind: proposal.kind,
+        payload: proposal.payload,
+      },
     })
-    setChatOpen(true)
     appendChatMessage('agent', presentationText(proposal, agent?.name ?? 'the agent'), 'neuro')
   }
 }

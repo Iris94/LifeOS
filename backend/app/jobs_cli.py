@@ -66,7 +66,7 @@ def main() -> None:
     due.add_argument("--as-of", default=None, help="YYYY-MM-DD (default: today)")
     run = sub.add_parser("run", help="Run one job now")
     run.add_argument("--domain", required=True)
-    run.add_argument("--cadence", required=True, help="daily | weekly | monthly | proposal_review | opinion_review | memory")
+    run.add_argument("--cadence", required=True, help="daily | weekly | monthly | proposal_review | opinion_review | memory | nightly")
     run.add_argument("--as-of", default=None, help="YYYY-MM-DD (default: today)")
     run.add_argument("--period-start", default=None)
     run.add_argument("--period-end", default=None)

@@ -136,6 +136,22 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
         description="Lightweight schedule opinion every pseudo-random 14–21 days",
     ),
     JobDefinition(
+        "projects_weekly", "projects", "weekly", "project_review", weekday=4,
+        description="Weekly projects review over open projects and deadlines (runs on Fridays)",
+    ),
+    JobDefinition(
+        "projects_monthly", "projects", "monthly", "project_review", month_day=6,
+        description="Monthly projects synthesis over the previous month (runs on the 6th)",
+    ),
+    JobDefinition(
+        "projects_opinion", "projects", "opinion_review", "project_opinion",
+        description="Lightweight projects opinion every pseudo-random 14–21 days",
+    ),
+    JobDefinition(
+        "projects_nightly", "projects", "nightly", "project_nightly",
+        description="Reads new commits and writes architecture versions, after 04:00 (gated in Python)",
+    ),
+    JobDefinition(
         "neuro_daily", "neuro", "daily", "neuro_daily",
         description="Neuro daily briefing from unread reports and proposals",
     ),
@@ -245,6 +261,8 @@ def is_due(
 ) -> bool:
     if definition.cadence == "memory":
         return False  # event-driven from chat; manual runs still work
+    if definition.cadence == "nightly":
+        return False  # has its own loop: run_nightly_if_due
     if definition.cadence == "council":
         # One council per calendar quarter, on a pseudo-random day in
         # the first 14 days of the quarter: gaps between consecutive
@@ -377,6 +395,29 @@ async def _dispatch(session: AsyncSession, definition: JobDefinition, run: JobRu
             period_end=run.period_end,
             job_run_id=run.id,
         )
+    if definition.handler == "project_review":
+        from app.services.projects import reviews
+
+        return await reviews.run_project_review(
+            session,
+            cadence=definition.cadence,
+            period_start=run.period_start,
+            period_end=run.period_end,
+            job_run_id=run.id,
+        )
+    if definition.handler == "project_opinion":
+        from app.services.projects import reviews
+
+        return await reviews.run_project_opinion_review(
+            session,
+            period_start=run.period_start,
+            period_end=run.period_end,
+            job_run_id=run.id,
+        )
+    if definition.handler == "project_nightly":
+        from app.services.projects import work
+
+        return await work.run_nightly(session)
     if definition.handler == "schedule_review":
         from app.services.schedule import reviews
 
@@ -505,6 +546,12 @@ async def run_ondemand_analysis(session: AsyncSession, domain: str) -> dict:
         return await reviews.run_schedule_review(
             session, cadence="ondemand", period_start=start, period_end=today
         )
+    if domain == "projects":
+        from app.services.projects import reviews
+
+        return await reviews.run_project_review(
+            session, cadence="ondemand", period_start=start, period_end=today
+        )
     return {"outcome": "no_agent", "domain": domain}
 
 
@@ -594,7 +641,7 @@ async def run_job(
     if (
         outcome not in SKIPPED_OUTCOMES
         and definition.cadence in ("weekly", "monthly")
-        and definition.domain in ("body", "finances", "car", "goals", "schedule")
+        and definition.domain in ("body", "finances", "car", "goals", "schedule", "projects")
     ):
         # Only synthesis reviews consume the inbox: they re-query the
         # same tables into the domain document. Daily ops, opinion and
@@ -689,6 +736,31 @@ async def run_due_jobs(
         except Exception:
             logger.exception("Scheduled job %s failed", definition.key)
     return runs
+
+
+# Local hours in which the night work may start. Before four, late work of
+# the day before could still be missing; after noon it would surprise the user.
+NIGHTLY_FROM_HOUR = 4
+NIGHTLY_UNTIL_HOUR = 12
+
+
+async def run_nightly_if_due(
+    session: AsyncSession, *, now: datetime | None = None
+) -> JobRun | None:
+    """Starts the night work once per local day, whatever came of it. A
+    failed project is retried inside the run and continues the next night."""
+    from app.services.finances.dates import LOCAL_TZ
+
+    now = now or datetime.now(LOCAL_TZ)
+    if not NIGHTLY_FROM_HOUR <= now.hour < NIGHTLY_UNTIL_HOUR:
+        return None
+    today = now.date()
+    definition = find_definition("projects", "nightly")
+    if any(run.period_end == today for run in await _runs_for(session, definition.key)):
+        return None
+    return await run_job(
+        session, domain="projects", cadence="nightly", trigger="scheduler", as_of=today
+    )
 
 
 async def list_job_runs(session: AsyncSession, limit: int = 20) -> list[JobRun]:

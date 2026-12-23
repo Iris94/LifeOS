@@ -24,6 +24,7 @@ from app.services.jobs import (
     period_for,
     run_job,
 )
+from app.models.council_session import CouncilSession
 from app.services.neuro import ensure_daily_briefing, maybe_compress_neuro_memory
 
 TODAY = date(2026, 12, 16)
@@ -485,6 +486,33 @@ def test_daily_briefing_presents_once_per_day(fake_session, monkeypatch, client)
     assert len([c for c in FakeEngine.calls if c["task"] == "neuro_daily_briefing"]) == 2
     assert str(late.id) in refreshed["reportIds"]
     assert refreshed["unseenCount"] == 2
+
+
+def test_briefing_keeps_only_what_can_be_spoken():
+    text = (
+        "- [finances] Ledger needs a decision from you.\n"
+        "- The bill is 200 KM. It is due on 23 December.\n"
+        "- Buy a new tracksuit is close. \"Laptop\" waits.\n"
+        "- Kupi poklon mami uskoro, možda. **Training** looks steady"
+    )
+    assert neuro_module.speakable(text, ["Buy a new tracksuit", "Training"]) == (
+        "Ledger needs a decision from you. Training looks steady."
+    )
+
+
+def test_unseen_council_does_not_rebuild_the_briefing_every_time(fake_session, monkeypatch):
+    _patch_engines(monkeypatch)
+    _seed_agents(fake_session)
+    now = datetime.now(timezone.utc)
+    fake_session.add(
+        CouncilSession(
+            title="Council", summary="All steady.", transcript=[], created_at=now
+        )
+    )
+    first = asyncio.run(ensure_daily_briefing(fake_session))
+    first.updated_at = now + timedelta(minutes=1)
+    asyncio.run(ensure_daily_briefing(fake_session))
+    assert [c["task"] for c in FakeEngine.calls] == ["neuro_daily_briefing"]
 
 
 def test_neuro_memory_compresses_after_ten_messages(fake_session, monkeypatch):

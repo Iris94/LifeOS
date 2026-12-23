@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { X } from 'lucide-react'
 import { AGENT_COLOR_OPTIONS, type AgentColor } from '@/components/agent/agentAppearance'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ColorPicker } from '@/components/widgets/ColorPicker'
 import { cn } from '@/lib/utils'
 import { useCreateAgentMutation, useUpdateAgentMutation } from './api'
 import type { Agent, DomainOption, Provider } from './schemas'
@@ -206,48 +206,11 @@ export function AgentForm({
           </label>
 
           {!neuro && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-text text-[13px] font-medium" id="agent-color-label">
-                Color
-              </span>
-              <div
-                role="group"
-                aria-labelledby="agent-color-label"
-                className="flex flex-wrap gap-2"
-              >
-                <button
-                  type="button"
-                  aria-label="No color"
-                  aria-pressed={form.color_key === null}
-                  title="No color"
-                  onClick={() => setForm({ ...form, color_key: null })}
-                  className={cn(
-                    'border-edge bg-secondary text-text-muted hover:bg-secondary-hover flex size-8 items-center justify-center rounded-full border transition-colors',
-                    form.color_key === null && 'outline-gold outline-2 outline-offset-2',
-                  )}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-                {AGENT_COLOR_OPTIONS.map(({ key, label, value }) => {
-                  const pressed = form.color_key === key
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-label={label}
-                      aria-pressed={pressed}
-                      title={label}
-                      onClick={() => setForm({ ...form, color_key: pressed ? null : key })}
-                      style={{ backgroundColor: value }}
-                      className={cn(
-                        'size-8 rounded-full transition-transform hover:scale-105',
-                        pressed && 'outline-gold outline-2 outline-offset-2',
-                      )}
-                    />
-                  )
-                })}
-              </div>
-            </div>
+            <ColorPicker
+              options={AGENT_COLOR_OPTIONS}
+              value={form.color_key}
+              onChange={(color_key) => setForm({ ...form, color_key })}
+            />
           )}
 
           {!neuro && (

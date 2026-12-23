@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,6 +15,7 @@ import {
 import { DOMAIN_LABELS, UNSORTED } from './display'
 import type { LinkableDomain, Transaction, TransactionPatchBody, TransactionType } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
+import { PROJECTS_KEY, useProjectsQuery } from '@/features/projects/api'
 
 const TYPE_OPTIONS = [
   { value: 'income', label: 'Income' },
@@ -43,6 +45,8 @@ export function TransactionModal({
   const create = useCreateTransactionMutation()
   const update = useUpdateTransactionMutation()
   const categories = useCategoriesQuery()
+  const projects = useProjectsQuery()
+  const queryClient = useQueryClient()
   const [initial] = useState(() => ({
     type: transaction?.type ?? ('expense' as TransactionType),
     title: transaction?.title ?? '',
@@ -52,6 +56,7 @@ export function TransactionModal({
     category: transaction?.category_id ?? '',
     domain: transaction?.domain ?? '',
     extra_domains: (transaction?.extra_domains ?? []) as LinkableDomain[],
+    project: transaction?.project_id ?? '',
   }))
   const [form, setForm] = useState(initial)
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
@@ -67,6 +72,12 @@ export function TransactionModal({
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const busy = create.isPending || update.isPending
   const error = create.error ?? update.error
+
+  const onSuccess = () => {
+    // A project shows what was spent on it.
+    void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] })
+    onClose()
+  }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -84,8 +95,9 @@ export function TransactionModal({
           notes,
           domain: (form.domain || null) as LinkableDomain | null,
           extra_domains: form.extra_domains.filter((value) => value !== form.domain),
+          ...(form.project ? { project_id: form.project } : {}),
         },
-        { onSuccess: onClose },
+        { onSuccess },
       )
       return
     }
@@ -101,7 +113,8 @@ export function TransactionModal({
     if (JSON.stringify(extraDomains) !== JSON.stringify(initial.extra_domains)) {
       body.extra_domains = extraDomains
     }
-    update.mutate({ id: transaction.id, body }, { onSuccess: onClose })
+    if (form.project !== initial.project) body.project_id = form.project || null
+    update.mutate({ id: transaction.id, body }, { onSuccess })
   }
 
   return (
@@ -170,7 +183,10 @@ export function TransactionModal({
         </label>
         <label className="field-label">
           Domain tag (optional)
-          <Select value={form.domain} onChange={(event) => set({ domain: event.target.value })}>
+          <Select
+            value={form.domain}
+            onChange={(event) => set({ domain: event.target.value, project: '' })}
+          >
             <option value="">No domain</option>
             {Object.entries(DOMAIN_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
@@ -179,6 +195,19 @@ export function TransactionModal({
             ))}
           </Select>
         </label>
+        {(form.domain === 'projects' || form.project) && (
+          <label className="field-label">
+            Which project (optional)
+            <Select value={form.project} onChange={(event) => set({ project: event.target.value })}>
+              <option value="">No single project</option>
+              {(projects.data ?? []).map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.title}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <fieldset className="field-label">
           <span>Also visible in (optional)</span>
           <span className="flex flex-wrap gap-2">

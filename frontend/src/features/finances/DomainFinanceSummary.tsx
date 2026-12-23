@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/widgets/Card'
 import { formatDayMonth } from '@/lib/format'
 import { useDomainEntriesQuery } from './api'
-import { KIND_LABEL, TYPE_LABEL, money } from './display'
+import { kindLabel, TYPE_LABEL, money } from './display'
 import type { LinkableDomain, Transaction } from './schemas'
 import { TransactionModal } from './TransactionModal'
 
@@ -51,7 +51,7 @@ export function DomainFinanceSummary({ domain }: { domain: LinkableDomain }) {
             title={row.title}
             lines={[
               `${formatDayMonth(row.at.slice(0, 10))} • ${TYPE_LABEL[row.type]}${
-                row.kind ? ` • ${KIND_LABEL[row.kind]}` : ''
+                row.kind ? ` • ${kindLabel(row)}` : ''
               }${row.status === 'expected' ? ' • Expected' : ''}`,
             ]}
             style={row.status === 'expected' ? { opacity: 0.5 } : undefined}
@@ -76,7 +76,9 @@ export function DomainFinanceSummary({ domain }: { domain: LinkableDomain }) {
             <p className="text-gold-text font-semibold tabular-nums">{money(row.amount)}</p>
             {row.notes && <p className="text-text-muted line-clamp-2 text-sm">{row.notes}</p>}
             {row.monthly_id && (
-              <p className="text-text-muted text-xs">This month only — the monthly item stays.</p>
+              <p className="text-text-muted text-xs">
+                This month only — the {row.cadence ?? 'monthly'} item stays.
+              </p>
             )}
           </Card>
         ))}

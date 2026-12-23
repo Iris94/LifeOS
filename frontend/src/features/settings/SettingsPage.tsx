@@ -9,6 +9,7 @@ import { AUTH_CONFIGURED, supabase } from '@/lib/supabase'
 import { AgentForm } from './AgentForm'
 import { AgentsPanel } from './AgentsPanel'
 import { useDomainsQuery, useProvidersQuery } from './api'
+import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProviderForm } from './ProviderForm'
 import { ProvidersPanel } from './ProvidersPanel'
 import { ThemeToggle } from './ThemeToggle'
@@ -83,6 +84,9 @@ export function SettingsPage() {
           <ProvidersPanel testResults={testResults} onTested={recordTest} />
         </div>
       </SideScroller>
+
+      <hr className="rule-fade my-8" />
+      <IntegrationsPanel />
 
       {AUTH_CONFIGURED && (
         <>

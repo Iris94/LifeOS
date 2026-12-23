@@ -7,26 +7,41 @@ import { Tabs } from '@/components/ui/tabs'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import {
   useChangeMonthlyKindMutation,
-  useRepeatMonthlyMutation,
+  useRepeatMutation,
   useSetStatusMutation,
   useStopMonthlyMutation,
 } from './api'
-import { money, monthLabel, TYPE_COLOR } from './display'
-import type { MonthlyKind, Transaction } from './schemas'
+import { money, monthLabel, shiftMonth, TYPE_COLOR } from './display'
+import type { Cadence, MonthlyKind, Transaction, YearlyItem } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
+import { formatDayMonth } from '@/lib/format'
 
 const KIND_OPTIONS = [
   { value: 'subscription', label: 'Subscription' },
   { value: 'recurring', label: 'Recurring' },
 ] as const
 
+const CADENCE_OPTIONS = [
+  { value: 'monthly', label: 'Every month' },
+  { value: 'yearly', label: 'Every year' },
+] as const
+
 const KIND_HELP: Record<MonthlyKind, string> = {
-  subscription: 'Charged by itself, on about the same date every month.',
+  subscription: 'Charged by itself, on about the same date.',
   recurring: 'You pay it yourself. Only the month matters, not the date.',
 }
 
-/** Turns a transaction into a monthly item. */
-export function MakeMonthlyModal({
+/** The first month a repeated transaction is expected in; months that
+ * passed since an old payment are not owed (like the backend). */
+function firstDue(transaction: Transaction, cadence: Cadence, currentMonth: string): string {
+  const step = cadence === 'yearly' ? 12 : 1
+  let due = shiftMonth(transaction.period_month ?? transaction.at.slice(0, 7), step)
+  while (due < currentMonth) due = shiftMonth(due, step)
+  return due
+}
+
+/** Makes a transaction repeat every month or every year. */
+export function RepeatModal({
   transaction,
   currentMonth,
   onClose,
@@ -35,15 +50,16 @@ export function MakeMonthlyModal({
   currentMonth: string
   onClose: () => void
 }) {
+  const [cadence, setCadence] = useState<Cadence>('monthly')
   const [kind, setKind] = useState<MonthlyKind>('subscription')
-  const repeat = useRepeatMonthlyMutation()
-  const isOld = transaction.at.slice(0, 7) < currentMonth
+  const repeat = useRepeatMutation()
+  const due = monthLabel(firstDue(transaction, cadence, currentMonth))
   return (
     <Modal
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Repeat ${transaction.title} every month`}
-      busyLabel={repeat.isPending ? 'Adding to monthly' : undefined}
+      title={`Repeat ${transaction.title}`}
+      busyLabel={repeat.isPending ? `Adding to ${cadence}` : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -52,25 +68,40 @@ export function MakeMonthlyModal({
           <Button
             type="button"
             variant="primary"
-            onClick={() => repeat.mutate({ id: transaction.id, kind }, { onSuccess: onClose })}
+            onClick={() =>
+              repeat.mutate({ id: transaction.id, kind, cadence }, { onSuccess: onClose })
+            }
           >
-            Add to monthly
+            Add to {cadence}
           </Button>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
-        <Tabs<MonthlyKind>
-          options={KIND_OPTIONS}
-          value={kind}
-          onChange={setKind}
-          ariaLabel="How it repeats"
+        <Tabs<Cadence>
+          options={CADENCE_OPTIONS}
+          value={cadence}
+          onChange={setCadence}
+          ariaLabel="How often it repeats"
           className="mb-0"
         />
-        <p className="text-text text-sm">{KIND_HELP[kind]}</p>
+        {/* Income arrives by itself, so there is nothing more to ask. */}
+        {transaction.type === 'expense' && (
+          <>
+            <Tabs<MonthlyKind>
+              options={KIND_OPTIONS}
+              value={kind}
+              onChange={setKind}
+              ariaLabel="How it is paid"
+              className="mb-0"
+            />
+            <p className="text-text text-sm">{KIND_HELP[kind]}</p>
+          </>
+        )}
         <p className="text-text-muted text-sm">
-          {isOld ? 'Starting with this month' : 'From next month'}, {money(transaction.amount)}{' '}
-          appears as expected on the 1st. The real amount replaces it once it is paid.
+          {money(transaction.amount)} appears as expected in {due}, then every{' '}
+          {cadence === 'yearly' ? 'year' : 'month'}. The real amount replaces it once it is{' '}
+          {transaction.type === 'income' ? 'received' : 'paid'}.
         </p>
         {repeat.error && <InlineError>Could not add it ({repeat.error.message}).</InlineError>}
       </div>
@@ -90,7 +121,32 @@ function statusText(row: Transaction, currentMonth: string): string {
   return row.type === 'income' ? 'Waiting to arrive' : 'To pay'
 }
 
-function MonthlyRow({ row, currentMonth }: { row: Transaction; currentMonth: string }) {
+function StopButton({
+  title,
+  disabled,
+  onStop,
+}: {
+  title: string
+  disabled: boolean
+  onStop: () => void
+}) {
+  return (
+    <ConfirmButton
+      variant="ghost"
+      size="icon-sm"
+      className="h-9 min-h-9 min-w-9"
+      disabled={disabled}
+      aria-label={`Stop repeating ${title}`}
+      title="Stop repeating"
+      confirmLabel="Stop repeating?"
+      onConfirm={onStop}
+    >
+      <CircleStop />
+    </ConfirmButton>
+  )
+}
+
+function RepeatingRow({ row, currentMonth }: { row: Transaction; currentMonth: string }) {
   const setStatus = useSetStatusMutation()
   const changeKind = useChangeMonthlyKindMutation()
   const stop = useStopMonthlyMutation()
@@ -160,18 +216,7 @@ function MonthlyRow({ row, currentMonth }: { row: Transaction; currentMonth: str
             >
               <ArrowLeftRight />
             </Button>
-            <ConfirmButton
-              variant="ghost"
-              size="icon-sm"
-              className="h-9 min-h-9 min-w-9"
-              disabled={busy}
-              aria-label={`Stop repeating ${row.title}`}
-              title="Stop repeating"
-              confirmLabel="Stop repeating?"
-              onConfirm={() => stop.mutate(itemId)}
-            >
-              <CircleStop />
-            </ConfirmButton>
+            <StopButton title={row.title} disabled={busy} onStop={() => stop.mutate(itemId)} />
           </>
         )}
       </div>
@@ -193,7 +238,9 @@ export function MonthlyListModal({
   currentMonth: string
   onClose: () => void
 }) {
-  const shown = rows.filter((row) => row.repeats || row.status === 'expected')
+  const shown = rows.filter(
+    (row) => row.cadence !== 'yearly' && (row.repeats || row.status === 'expected'),
+  )
   const expenses = shown.filter((row) => row.type === 'expense')
   const groups = [
     { title: 'Subscriptions', rows: expenses.filter((row) => row.kind === 'subscription') },
@@ -207,7 +254,7 @@ export function MonthlyListModal({
       onOpenChange={(open) => !open && onClose()}
       title="Monthly"
       size="wide"
-      description="To add one, find its payment in the table and choose Repeat monthly."
+      description="To add one, find its payment in the table and choose Repeat."
     >
       {/* Columns, not a grid: a short list never leaves a hole under it. */}
       <div className="laptop:columns-2 -mb-4 gap-x-8">
@@ -219,12 +266,102 @@ export function MonthlyListModal({
             ) : (
               <ul>
                 {group.rows.map((row) => (
-                  <MonthlyRow key={row.id} row={row} currentMonth={currentMonth} />
+                  <RepeatingRow key={row.id} row={row} currentMonth={currentMonth} />
                 ))}
               </ul>
             )}
           </section>
         ))}
+      </div>
+    </Modal>
+  )
+}
+
+/** A yearly item outside its month: when it comes and how much it is. */
+function UpcomingRow({ item }: { item: YearlyItem }) {
+  const stop = useStopMonthlyMutation()
+  return (
+    <li
+      aria-busy={stop.isPending}
+      className="border-edge flex flex-wrap items-center gap-x-3 border-b py-2 last:border-b-0"
+    >
+      <Dot color={TYPE_COLOR[item.type]} expected />
+      <div className="min-w-0 flex-1">
+        <p className="text-text truncate text-sm font-semibold">{item.title}</p>
+        <p className="text-text-muted text-xs">
+          {item.kind === 'subscription'
+            ? `${formatDayMonth(item.next_due)} ${item.next_due.slice(0, 4)}`
+            : monthLabel(item.next_due.slice(0, 7))}
+        </p>
+      </div>
+      <span className="text-gold-text text-sm font-semibold whitespace-nowrap tabular-nums">
+        {money(item.amount)}
+      </span>
+      <StopButton
+        title={item.title}
+        disabled={stop.isPending}
+        onStop={() => stop.mutate(item.id)}
+      />
+      {stop.error && (
+        <InlineError className="w-full text-xs">
+          Could not change it ({stop.error.message}).
+        </InlineError>
+      )}
+    </li>
+  )
+}
+
+/** Everything that repeats once a year: what is due now, then the rest in
+ * the order it comes. */
+export function YearlyListModal({
+  rows,
+  items,
+  currentMonth,
+  onClose,
+}: {
+  rows: Transaction[]
+  items: YearlyItem[]
+  currentMonth: string
+  onClose: () => void
+}) {
+  const due = rows.filter(
+    (row) => row.cadence === 'yearly' && (row.repeats || row.status === 'expected'),
+  )
+  const dueItems = new Set(due.map((row) => row.monthly_id))
+  const upcoming = items.filter((item) => !dueItems.has(item.id))
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Yearly"
+      size="wide"
+      description="To add one, find its payment in the table and choose Repeat."
+    >
+      <div className="laptop:grid-cols-2 grid gap-x-8 gap-y-4">
+        <section aria-label="This month">
+          <h3 className="section-label">This month</h3>
+          {due.length === 0 ? (
+            <p className="text-text-muted py-3 text-sm">Nothing yearly is due now.</p>
+          ) : (
+            <ul>
+              {due.map((row) => (
+                <RepeatingRow key={row.id} row={row} currentMonth={currentMonth} />
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label="Coming up">
+          <h3 className="section-label">Coming up</h3>
+          {upcoming.length === 0 ? (
+            <p className="text-text-muted py-3 text-sm">Nothing else repeats every year.</p>
+          ) : (
+            <ul>
+              {upcoming.map((item) => (
+                <UpcomingRow key={item.id} item={item} />
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </Modal>
   )

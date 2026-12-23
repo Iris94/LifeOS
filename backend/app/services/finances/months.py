@@ -53,12 +53,26 @@ async def _create_expected_rows(session: AsyncSession, month: str) -> None:
     for item in result.scalars().all():
         existing = {row.period_month for row in await item_rows(session, item.id)}
         category_id = await remembered_category(session, item.type, item.title)
-        period = shift_month(item.generated_through, 1)
+        period = next_period(item)
         while period <= month:
             if period not in existing:
                 session.add(_expected_row(item, period, category_id))
-            period = shift_month(period, 1)
-        item.generated_through = month
+            period = shift_month(period, step_months(item))
+        item.generated_through = shift_month(period, -1)
+
+
+def step_months(item: FinanceMonthlyItem) -> int:
+    return 12 if item.cadence == "yearly" else 1
+
+
+def next_period(item: FinanceMonthlyItem) -> str:
+    """The month the next expected row belongs to."""
+    return shift_month(item.generated_through, 1)
+
+
+def latest_period(item: FinanceMonthlyItem) -> str:
+    """The month of the newest row the item has (or had)."""
+    return shift_month(next_period(item), -step_months(item))
 
 
 async def item_rows(session: AsyncSession, item_id: UUID) -> list[FinanceTransaction]:
@@ -89,6 +103,7 @@ def _expected_row(
         period_month=period,
         domain=item.domain,
         extra_domains=list(item.extra_domains or []),
+        project_id=item.project_id,
         source="system",
     )
 

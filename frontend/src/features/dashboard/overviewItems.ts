@@ -4,6 +4,7 @@ import type { AgentProposal } from '@/features/briefing/schemas'
 import type { Vehicle } from '@/features/car/schemas'
 import type { FinanceOverview, Transaction } from '@/features/finances/schemas'
 import type { Goal } from '@/features/goals/schemas'
+import type { Project } from '@/features/projects/schemas'
 import type { ScheduleEvent, ScheduleNote } from '@/features/schedule/schemas'
 
 /* What gets onto the Overview. A row needs a reason: something is late, has
@@ -11,6 +12,7 @@ import type { ScheduleEvent, ScheduleNote } from '@/features/schedule/schemas'
  * own pages. Pure functions over rows the domain pages already load. */
 
 const GOAL_DAYS = 7
+const PROJECT_DAYS = 7
 const REGISTRATION_DAYS = 30
 
 interface Base {
@@ -25,6 +27,7 @@ export type ActionItem = Base &
     | { type: 'proposal'; proposal: AgentProposal }
     /** `extension` is the agent's pending offer to move this deadline. */
     | { type: 'goal'; goal: Goal; targetDate: string; extension: AgentProposal | null }
+    | { type: 'project'; project: Project; targetDate: string }
     | { type: 'registration'; vehicle: Vehicle; expires: string }
     | { type: 'service'; vehicle: Vehicle; currentKm: number; overdueKm: number }
     | { type: 'note'; note: ScheduleNote; onDate: string }
@@ -34,6 +37,7 @@ export interface OverviewData {
   overview?: FinanceOverview
   proposals?: AgentProposal[]
   goals?: Goal[]
+  projects?: Project[]
   vehicles?: Vehicle[]
   /** Current odometer per vehicle id. */
   currentKm?: Record<string, number | null | undefined>
@@ -91,6 +95,20 @@ export function buildActions(data: OverviewData, today: Date): ActionItem[] {
       goal,
       targetDate: goal.target_date,
       extension,
+    })
+  }
+
+  for (const project of data.projects ?? []) {
+    // A paused project is allowed to be late.
+    if (!project.target_date || project.status === 'done' || project.status === 'paused') continue
+    const days = daysUntil(project.target_date, today)
+    if (days > PROJECT_DAYS) continue
+    items.push({
+      key: `project:${project.id}`,
+      type: 'project',
+      days,
+      project,
+      targetDate: project.target_date,
     })
   }
 

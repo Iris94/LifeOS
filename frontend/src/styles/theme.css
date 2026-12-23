@@ -275,6 +275,12 @@
   --color-tag-green: var(--tag-green);
   --color-tag-yellow: var(--tag-yellow);
   --color-tag-slate: var(--tag-slate);
+  --color-tag-clay: var(--tag-clay);
+  --color-tag-wine: var(--tag-wine);
+  --color-tag-cobalt: var(--tag-cobalt);
+  --color-tag-petrol: var(--tag-petrol);
+  --color-tag-pine: var(--tag-pine);
+  --color-tag-olive: var(--tag-olive);
   --color-selected: var(--selected);
   --color-bubble: var(--bubble);
   --color-bubble-user: var(--bubble-user);
@@ -456,7 +462,7 @@
   --data-6: #b9bbbe;
   --data-other: #3c3e43;
 
-  /* Identity palette: the only colours an agent or workout may wear
+  /* Identity palette: the only colours an agent, workout or project may wear
      (DESIGN_SPEC 4.5). Keys are stored and never renamed. */
   --tag-amber: #b8954a; /* brass */
   --tag-orange: #c07440; /* rust */
@@ -468,6 +474,12 @@
   --tag-green: #6f8a55; /* moss */
   --tag-yellow: #a8a070; /* sand */
   --tag-slate: #7c7e84; /* iron */
+  --tag-clay: #c08f78;
+  --tag-wine: #b0596c;
+  --tag-cobalt: #7485c0;
+  --tag-petrol: #4c94ad;
+  --tag-pine: #58a07c;
+  --tag-olive: #96923c;
   /* Coloured cards: the darker facet takes the tag mixed into this base;
      muted text on those cards switches to the stronger tone. */
   --facet-base: #1d1e22;
@@ -600,7 +612,7 @@
   --data-6: #2a2b2f;
   --data-other: #b3b4b1;
 
-  /* Identity palette: the only colours an agent or workout may wear
+  /* Identity palette: the only colours an agent, workout or project may wear
      (DESIGN_SPEC 4.5). Keys are stored and never renamed. */
   --tag-amber: #8f6d24; /* brass */
   --tag-orange: #9c5426; /* rust */
@@ -612,6 +624,12 @@
   --tag-green: #4b6136; /* moss */
   --tag-yellow: #7f7843; /* sand */
   --tag-slate: #55575d; /* iron */
+  --tag-clay: #87563f;
+  --tag-wine: #692a3a;
+  --tag-cobalt: #35477f;
+  --tag-petrol: #1d586b;
+  --tag-pine: #245a40;
+  --tag-olive: #5e5c1e;
   /* Coloured cards: the darker facet takes the tag mixed into this base;
      muted text on those cards switches to the stronger tone. */
   --facet-base: #e4e3dd;

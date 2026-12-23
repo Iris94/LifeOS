@@ -172,6 +172,62 @@ describe('DashboardPage', () => {
     )
   })
 
+  it('answers a project question in words', async () => {
+    const user = userEvent.setup()
+    const posts = renderPage({
+      '/api/proposals': [
+        proposal('p1', {
+          domain: 'projects',
+          kind: 'project_question',
+          title: 'Coffee tracker needs a detail',
+          payload: { project_id: 'x', question: 'Who is it for?' },
+        }),
+      ],
+    })
+    await user.click(await screen.findByRole('button', { name: 'Answer' }))
+    const dialog = within(await screen.findByRole('dialog', { name: /Coffee tracker/ }))
+    expect(dialog.getByRole('button', { name: 'Save answer' })).toBeDisabled()
+    await user.type(dialog.getByLabelText(/Who is it for/), 'For me')
+    await user.click(dialog.getByRole('button', { name: 'Save answer' }))
+    await waitFor(() =>
+      expect(posts[0]).toEqual({
+        method: 'POST',
+        url: '/api/proposals/p1/accept',
+        body: { answer: { text: 'For me' } },
+      }),
+    )
+  })
+
+  it('shows the text of a new version before it is published', async () => {
+    const user = userEvent.setup()
+    const posts = renderPage({
+      '/api/proposals': [
+        proposal('p1', {
+          domain: 'projects',
+          kind: 'project_document',
+          title: 'Coffee tracker: Login',
+          payload: { project_id: 'x', document_id: 'd1' },
+        }),
+      ],
+      '/api/projects/documents/d1': {
+        id: 'd1',
+        project_id: 'x',
+        version: 1,
+        title: 'Login',
+        mode: 'quick',
+        status: 'pending',
+        content_md: 'Use sessions.',
+        path: null,
+        created_at: NOW,
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Review' }))
+    const dialog = within(await screen.findByRole('dialog', { name: /Coffee tracker/ }))
+    expect(await dialog.findByText('Use sessions.')).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Accept and publish' }))
+    await waitFor(() => expect(posts[0]?.url).toBe('/api/proposals/p1/accept'))
+  })
+
   it('shows a workout change before it can be accepted', async () => {
     const user = userEvent.setup()
     const posts = renderPage({

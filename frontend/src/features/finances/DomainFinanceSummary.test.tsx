@@ -20,6 +20,7 @@ const ENTRY = {
   category: 'Other',
   monthly_id: null,
   period_month: null,
+  cadence: null,
   domain: 'body',
   closes_month: null,
   repeats: false,

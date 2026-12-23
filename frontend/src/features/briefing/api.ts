@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FINANCES_KEY } from '@/features/finances/api'
 import { GOALS_KEY } from '@/features/goals/api'
 import { EVENTS_KEY } from '@/features/schedule/api'
+import { PROJECTS_KEY } from '@/features/projects/api'
 import type { FinanceAnswer } from '@/features/finances/question'
 import { apiGet, apiPost } from '@/lib/api-client'
 import {
@@ -13,6 +14,9 @@ import {
   reportsSchema,
   type JobRunBody,
 } from './schemas'
+
+/** What a question asks for: a finance choice, or a sentence. */
+export type ProposalAnswer = FinanceAnswer | { text: string }
 
 export function useProposalsQuery(status: string | undefined = 'pending') {
   const params = new URLSearchParams()
@@ -38,13 +42,14 @@ function useInvalidateForge() {
     void queryClient.invalidateQueries({ queryKey: [GOALS_KEY] })
     void queryClient.invalidateQueries({ queryKey: [EVENTS_KEY] })
     void queryClient.invalidateQueries({ queryKey: ['body-templates'] })
+    void queryClient.invalidateQueries({ queryKey: [PROJECTS_KEY] })
   }
 }
 
 export function useAcceptProposalMutation() {
   const invalidate = useInvalidateForge()
   return useMutation({
-    mutationFn: ({ id, answer }: { id: string; answer?: FinanceAnswer }) =>
+    mutationFn: ({ id, answer }: { id: string; answer?: ProposalAnswer }) =>
       apiPost(`/api/proposals/${id}/accept`, { answer: answer ?? null }, proposalSchema),
     onSuccess: invalidate,
   })

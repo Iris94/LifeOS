@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
+import { Textarea } from '@/components/ui/textarea'
 import { WorkoutProposalDiff } from '@/features/body/WorkoutProposalDiff'
 import { FinanceQuestion } from '@/features/finances/FinanceQuestion'
 import { initialAnswer } from '@/features/finances/question'
 import { formatDayMonth } from '@/lib/format'
-import { useAcceptProposalMutation, useRejectProposalMutation } from './api'
+import { VersionPreview } from '@/features/projects/VersionPreview'
+import { useAcceptProposalMutation, useRejectProposalMutation, type ProposalAnswer } from './api'
 import { KIND_LABELS } from './kinds'
 import type { AgentProposal } from './schemas'
 import { InlineError } from '@/components/feedback/InlineError'
@@ -30,8 +32,11 @@ export function ProposalModal({
   const acceptMutation = useAcceptProposalMutation()
   const rejectMutation = useRejectProposalMutation()
   const isFinance = proposal.kind === 'finance_question'
-  // Undefined while a finance question has no usable answer yet.
-  const [answer, setAnswer] = useState(() =>
+  const isProjectQuestion = proposal.kind === 'project_question'
+  const isVersion = proposal.kind === 'project_document'
+  const needsAnswer = isFinance || isProjectQuestion
+  // Undefined while a question has no usable answer yet.
+  const [answer, setAnswer] = useState<ProposalAnswer | undefined>(() =>
     isFinance ? initialAnswer(proposal.payload) : undefined,
   )
   const busy = acceptMutation.isPending || rejectMutation.isPending
@@ -43,7 +48,9 @@ export function ProposalModal({
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      size={isFinance ? 'default' : 'wide'}
+      size={needsAnswer || proposal.kind === 'goal_complete' ? 'default' : 'wide'}
+      dirty={isProjectQuestion && answer !== undefined}
+      busyLabel={isVersion && acceptMutation.isPending ? 'Writing to GitHub' : undefined}
       title={proposal.title}
       description={`${proposal.domain} · ${KIND_LABELS[proposal.kind]} · ${formatDayMonth(proposal.created_at.slice(0, 10))}`}
       footer={
@@ -54,9 +61,16 @@ export function ProposalModal({
             disabled={busy}
             onClick={() => rejectMutation.mutate(proposal.id, { onSuccess: onClose })}
           >
-            {isFinance ? 'Do not ask again' : 'Reject'}
+            {needsAnswer
+              ? 'Do not ask again'
+              : proposal.kind === 'goal_complete'
+                ? 'Not yet'
+                : 'Reject'}
           </Button>
-          {onModify && proposal.agent_id !== null && (
+          {onModify &&
+            proposal.agent_id !== null &&
+            proposal.kind !== 'goal_complete' &&
+            !isProjectQuestion && (
             <Button
               type="button"
               variant="ghost"
@@ -70,21 +84,43 @@ export function ProposalModal({
           <Button
             type="button"
             variant="primary"
-            disabled={busy || (isFinance && answer === undefined)}
+            disabled={busy || (needsAnswer && answer === undefined)}
             onClick={() =>
               acceptMutation.mutate({ id: proposal.id, answer }, { onSuccess: onClose })
             }
           >
-            {acceptMutation.isPending ? 'Applying…' : isFinance ? 'Save answer' : 'Accept'}
+            {acceptMutation.isPending
+              ? 'Applying…'
+              : needsAnswer
+                ? 'Save answer'
+                : isVersion
+                  ? 'Accept and publish'
+                  : 'Accept'}
           </Button>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
-        {proposal.rationale && <p className="text-text text-sm">{proposal.rationale}</p>}
+        {proposal.rationale && !isVersion && <p className="text-text text-sm">{proposal.rationale}</p>}
         {isFinance ? (
           <FinanceQuestion payload={proposal.payload} onAnswer={setAnswer} />
-        ) : proposal.kind === 'question' ? (
+        ) : isVersion ? (
+          <VersionPreview documentId={String(proposal.payload.document_id)} />
+        ) : isProjectQuestion ? (
+          <label className="field-label">
+            {String(proposal.payload.question ?? '')}
+            <Textarea
+              className="min-h-32"
+              maxLength={4000}
+              onChange={(event) =>
+                setAnswer(event.target.value.trim() ? { text: event.target.value } : undefined)
+              }
+            />
+            <span className="text-text-muted text-xs font-normal">
+              Your answer is added to the project's description.
+            </span>
+          </label>
+        ) : proposal.kind === 'goal_complete' ? null : proposal.kind === 'question' ? (
           <p className="rounded-chat border-edge text-text border p-3 text-base">
             {String(proposal.payload.question ?? '')}
           </p>

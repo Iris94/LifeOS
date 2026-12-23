@@ -141,8 +141,9 @@ def test_clarify_answer_via_neuro_delegates_and_stores_rule(client, fake_session
     docs = fake_session.store[DomainDocument]
     assert len(docs) == 1
     assert "recurring monthly expenses" in docs[0].content_md
-    stored = fake_session.store[ChatMessage]
-    assert [m.agent_slug for m in stored] == ["neuro", "neuro", "ledger"]
+    # An event chat never enters the history.
+    assert fake_session.store[ChatMessage] == []
+    assert body["assistant_message_id"] is None
 
 
 def test_clarify_answer_stores_rule_in_domain_document(client, fake_session, monkeypatch):

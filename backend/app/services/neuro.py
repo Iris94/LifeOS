@@ -10,6 +10,7 @@ keeps a bounded markdown document in the database (domain ``neuro``).
 
 import json
 import logging
+import re
 from datetime import date, datetime, timezone
 from typing import Literal
 
@@ -67,6 +68,48 @@ async def _unpresented(session: AsyncSession):
     return reports, proposals
 
 
+# The briefing is spoken by the avatar: figures, quoted titles and Bosnian
+# words would be read out wrong by an English voice.
+_UNSPEAKABLE = re.compile(r"[\d\"“”„«»čćžšđČĆŽŠĐ]")
+BRIEFING_MAX_SENTENCES = 3
+
+
+def speakable(text: str, titles: list[str] | None = None) -> str:
+    """The sentences of a briefing that can be read aloud, at most three.
+
+    The contract already asks for this; code enforces it, because a model
+    sometimes quotes a title or an amount anyway. Titles of one or two words
+    are not matched: "Schedule" is also an ordinary word."""
+    banned = [t.strip().lower() for t in titles or [] if len(t.split()) >= 3]
+    lines = []
+    for line in text.splitlines():
+        line = re.sub(r"[*_`#]", "", line)
+        line = re.sub(r"^\s*(?:[-•]\s*)?(?:\[[^\]]*\]\s*)?", "", line).strip()
+        if line:
+            lines.append(line if line[-1] in ".!?" else f"{line}.")
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(lines))
+    kept = [
+        s
+        for s in sentences
+        if s
+        and not _UNSPEAKABLE.search(s)
+        and not any(title in s.lower() for title in banned)
+    ]
+    return " ".join(kept[:BRIEFING_MAX_SENTENCES])
+
+
+def _spoken_fallback(has_council: bool, has_proposals: bool, has_reports: bool) -> str:
+    """Said when the model is unavailable or nothing it wrote is speakable."""
+    parts = []
+    if has_council:
+        parts.append("The council has met and its conclusions are ready to read.")
+    if has_proposals:
+        parts.append("Your agents are waiting for a decision from you on the Overview.")
+    if has_reports:
+        parts.append("There are new reports to read.")
+    return " ".join(parts) or "No new domain recommendations today."
+
+
 async def ensure_daily_briefing(
     session: AsyncSession, briefing_date: date | None = None
 ) -> NeuroBriefing:
@@ -94,7 +137,15 @@ async def ensure_daily_briefing(
         and council_row.summary.strip()
         else None
     )
-    if existing is not None and not new_reports and not new_proposals and not council_unseen:
+    # Only a council newer than the briefing is news. An unseen one stays
+    # unseen for days, and the app asks every 30 seconds.
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    council_is_news = (
+        council_unseen is not None
+        and existing is not None
+        and (council_row.created_at or never) > (existing.updated_at or never)
+    )
+    if existing is not None and not new_reports and not new_proposals and not council_is_news:
         return existing
 
     reports, proposals = list(new_reports), list(new_proposals)
@@ -171,29 +222,18 @@ async def ensure_daily_briefing(
                     task="neuro_daily_briefing",
                 )
                 run_id = run.id
-                message = ((run.output_data or {}).get("result") or "").strip()
+                message = speakable(
+                    (run.output_data or {}).get("result") or "",
+                    [p.title for p in proposals] + [r.title for r in reports],
+                )
             except Exception:
                 logger.exception("Neuro briefing generation failed; using fallback")
         if not message:
-            council_line = (
-                [f"- [council] {council_unseen['title']}: {council_unseen['summary'][:200]}"]
-                if council_unseen
-                else []
+            message = _spoken_fallback(
+                council_unseen is not None,
+                any(p.status == "pending" for p in proposals),
+                bool(reports),
             )
-            if existing is not None:
-                lines = council_line + [f"- [{p.domain}] {p.title}" for p in new_proposals[:5]]
-                lines += [f"- [{r.domain}] {r.title}" for r in new_reports[:5]]
-                message = existing.message
-                if lines:
-                    message = message.rstrip() + "\n" + "\n".join(lines)
-            else:
-                lines = council_line + [f"- [{p.domain}] {p.title}" for p in proposals[:5]]
-                lines += [f"- [{r.domain}] {r.title}" for r in reports[:5]]
-                message = (
-                    "New domain recommendations:\n" + "\n".join(lines)
-                    if lines
-                    else "No new domain recommendations today."
-                )
     else:
         message = "No new domain recommendations today."
 

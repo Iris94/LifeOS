@@ -226,7 +226,8 @@ def test_modify_proposal_revises_payload_in_place(client, fake_session, monkeypa
     assert response.status_code == 200
     assert response.json()["reply"] == "Done — now 4 sets."
     assert response.json()["agent"] == "kinetix"
-    assert response.json()["assistant_message_id"]
+    # An event chat never enters the history.
+    assert response.json()["assistant_message_id"] is None
     assert captured["kwargs"].get("task") == "proposal_modify"
     assert proposal.status == "pending"
     assert proposal.title == "Push day v2"

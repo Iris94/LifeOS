@@ -68,9 +68,9 @@ class Api:
     def patch(self, id_: str, **changes):
         return self.client.patch(f"/api/finances/transactions/{id_}", json=changes)
 
-    def repeat(self, id_: str, kind: str) -> dict:
+    def repeat(self, id_: str, kind: str, **more) -> dict:
         response = self.client.post(
-            f"/api/finances/transactions/{id_}/repeat", json={"kind": kind}
+            f"/api/finances/transactions/{id_}/repeat", json={"kind": kind, **more}
         )
         assert response.status_code == 200, response.text
         return response.json()
@@ -317,6 +317,54 @@ def test_an_old_payment_made_monthly_owes_nothing_for_the_months_between(finance
     today(2027, 4, 1)
     finances.repeat(row["id"], "subscription")
     assert finances.overview()["facts"]["reserved"] == 50
+
+
+# --- Yearly items ---
+
+
+def yearly(finances) -> list[tuple]:
+    return [(i["title"], i["amount"], i["next_due"]) for i in finances.overview()["yearly"]]
+
+
+def test_yearly_item_waits_a_year_and_takes_the_last_real_amount(finances, today):
+    today(2027, 3, 10)
+    row = finances.add("expense", "Car insurance", 400, "2027-03-10T08:00")
+    assert finances.repeat(row["id"], "recurring", cadence="yearly")["cadence"] == "yearly"
+    finances.patch(row["id"], amount=420)
+    assert yearly(finances) == [("Car insurance", 420, "2028-03-10")]
+
+    today(2028, 2, 28)
+    assert finances.overview()["facts"]["reserved"] == 0
+    assert all(r["title"] != "Car insurance" for r in finances.month("2028-02"))
+
+    today(2028, 3, 1)
+    finances.overview()
+    overview = finances.overview()
+    assert overview["facts"]["reserved"] == 420
+    (due,) = [r for r in overview["monthly"] if r["title"] == "Car insurance"]
+    assert (due["status"], due["cadence"], due["at"]) == ("expected", "yearly", "2028-03-10T12:00")
+    finances.status(due["id"], "completed", at="2028-03-01T08:00")
+    finances.patch(due["id"], amount=450)
+    assert yearly(finances) == [("Car insurance", 450, "2029-03-10")]
+
+
+def test_an_old_payment_made_yearly_is_due_on_its_next_anniversary(finances, today):
+    later = finances.add("expense", "Hosting", 90, "2027-01-12T08:00")
+    today(2029, 6, 1)
+    finances.repeat(later["id"], "subscription", cadence="yearly")
+    assert finances.overview()["facts"]["reserved"] == 0
+    assert yearly(finances) == [("Hosting", 90, "2030-01-12")]
+
+
+def test_stopping_a_yearly_item_keeps_what_is_still_owed(finances, client, today):
+    row = finances.add("expense", "Membership", 60, "2027-01-10T08:00")
+    item = finances.repeat(row["id"], "recurring", cadence="yearly")["monthly_id"]
+    today(2028, 1, 5)
+    finances.overview()
+    today(2028, 3, 5)
+    assert client.delete(f"/api/finances/monthly/{item}").status_code == 204
+    assert finances.overview()["facts"]["reserved"] == 60
+    assert yearly(finances) == []
 
 
 # --- Closing a month ---

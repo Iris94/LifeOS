@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedPill } from '@/components/ui/segmented-pill'
 import { Select } from '@/components/ui/select'
+import { ColorPicker } from '@/components/widgets/ColorPicker'
 import { cn } from '@/lib/utils'
 import { useCreateTemplateMutation, useUpdateTemplateMutation } from './api'
 import { ExercisePicker } from './ExercisePicker'
@@ -273,48 +274,11 @@ export function WorkoutEditor({
                 </label>
               )}
 
-              <div className="flex flex-col gap-1.5">
-                <span className="text-text text-[13px] font-medium" id="workout-color-label">
-                  Color
-                </span>
-                <div
-                  role="group"
-                  aria-labelledby="workout-color-label"
-                  className="flex flex-wrap gap-2"
-                >
-                  <button
-                    type="button"
-                    aria-label="No color"
-                    aria-pressed={colorKey === null}
-                    title="No color"
-                    onClick={() => setColorKey(null)}
-                    className={cn(
-                      'border-edge bg-secondary text-text-muted hover:bg-secondary-hover flex size-7 items-center justify-center rounded-full border transition-colors',
-                      colorKey === null && 'outline-gold outline-2 outline-offset-2',
-                    )}
-                  >
-                    <X aria-hidden="true" className="size-3.5" />
-                  </button>
-                  {WORKOUT_COLOR_OPTIONS.map(({ key, label, value }) => {
-                    const pressed = colorKey === key
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-label={label}
-                        aria-pressed={pressed}
-                        title={label}
-                        onClick={() => setColorKey(pressed ? null : key)}
-                        style={{ backgroundColor: value }}
-                        className={cn(
-                          'size-7 rounded-full transition-transform hover:scale-105',
-                          pressed && 'outline-gold outline-2 outline-offset-2',
-                        )}
-                      />
-                    )
-                  })}
-                </div>
-              </div>
+              <ColorPicker
+                options={WORKOUT_COLOR_OPTIONS}
+                value={colorKey}
+                onChange={setColorKey}
+              />
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-text text-[13px] font-medium" id="workout-icon-label">

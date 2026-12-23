@@ -16,24 +16,29 @@ export const KIND_LABEL: Record<NonNullable<Transaction['kind']>, string> = {
   recurring: 'Recurring',
   planned: 'Planned',
 }
+/** The kind, and that it comes once a year when it does. */
+export function kindLabel(row: Pick<Transaction, 'kind' | 'cadence'>): string {
+  if (!row.kind) return ''
+  return row.cadence === 'yearly' ? `${KIND_LABEL[row.kind]}, yearly` : KIND_LABEL[row.kind]
+}
 export const TYPE_COLOR: Record<TransactionType, string> = {
   income: 'var(--flow-income)',
   expense: 'var(--flow-expense)',
   savings: 'var(--flow-savings)',
 }
 
-/** Slices are painted per group where they are drawn (`paintGroups`), so
- * the donut and its lists agree; this is only the colour before that. */
+/** Entries of a group have no colour of their own: the group's hue is on
+ * its donut slice and at the title of its list. */
 const UNRANKED = 'var(--data-other)'
 
-/** One hue per list (DESIGN_SPEC 5.1). Domain lists take their agent's
- * colour when it has one (see `domainHue`), else these. */
+/** One hue per group (DESIGN_SPEC 5.1). Domains take their agent's colour
+ * when it has one (see `domainHue`), else DOMAIN_HUES. */
 const GROUP_HUES = {
   categories: 'var(--gold)',
-  subscriptions: 'var(--tag-blue)',
-  recurring: 'var(--tag-violet)',
-  monthlyIncome: 'var(--flow-income)',
-  otherIncome: 'var(--gold)',
+  monthly: 'var(--tag-blue)',
+  yearly: 'var(--tag-violet)',
+  extraMoney: 'var(--flow-savings)',
+  planned: 'var(--gold)',
 }
 export const DOMAIN_HUES: Record<string, string> = {
   finances: 'var(--tag-blue)',
@@ -41,6 +46,7 @@ export const DOMAIN_HUES: Record<string, string> = {
   car: 'var(--tag-orange)',
   goals: 'var(--tag-rose)',
   schedule: 'var(--tag-teal)',
+  projects: 'var(--tag-petrol)',
 }
 
 /** The hue of a domain's list: its agent's colour, if the agent has one. */
@@ -86,147 +92,124 @@ export const DOMAIN_LABELS: Record<string, string> = {
   goals: 'Goals',
   car: 'Car',
   schedule: 'Schedule',
+  projects: 'Projects',
 }
 
-/** Rows tagged with an origin domain, grouped per domain. They are kept
- * out of the category/monthly groups so every amount counts once. */
-function domainGroups(
-  overview: FinanceOverview,
-  type: TransactionType,
-  domainHue: DomainHue,
-): SliceGroup[] {
+/** Primary domain owns the chart group; extra-only rows (visible in other
+ * domains) group under their first extra domain so nothing disappears. */
+function groupDomain(row: Transaction): string | undefined {
+  return row.domain ?? row.extra_domains[0]
+}
+
+/** One group per domain. Its rows are kept out of the other groups, so every
+ * amount counts once. */
+function domainGroups(rows: Transaction[], domainHue: DomainHue): SliceGroup[] {
   const byDomain = new Map<string, Transaction[]>()
-  for (const row of overview.domain_rows ?? []) {
-    // Primary domain owns the chart group; extra-only rows (visible in
-    // other domains) group under their first extra domain so nothing
-    // disappears from the charts.
-    const group = row.domain ?? row.extra_domains?.[0]
-    if (row.type !== type || !group) continue
-    byDomain.set(group, [...(byDomain.get(group) ?? []), row])
+  for (const row of rows) {
+    const domain = groupDomain(row)
+    if (domain) byDomain.set(domain, [...(byDomain.get(domain) ?? []), row])
   }
   return [...byDomain.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([domain, rows]) => ({
+    .map(([domain, domainRows]) => ({
       title: DOMAIN_LABELS[domain] ?? domain,
       hue: domainHue(domain) ?? DOMAIN_HUES[domain] ?? 'var(--data-2)',
-      slices: rowSlices(rows),
+      slices: rowSlices(domainRows),
       emptyText: 'Nothing here yet.',
     }))
 }
 
-export function incomeGroups(overview: FinanceOverview, domainHue: DomainHue): SliceGroup[] {
-  const monthly = overview.monthly.filter(
-    (row) =>
-      row.type === 'income' &&
-      row.status !== 'skipped' &&
-      !row.domain &&
-      !(row.extra_domains?.length ?? 0),
+/** The month's income or expenses in its main groups, every amount exactly
+ * once: one-off money by category, what repeats by name, then the domains. */
+export function monthGroups(
+  overview: FinanceOverview,
+  type: 'income' | 'expense',
+  domainHue: DomainHue,
+): SliceGroup[] {
+  const rows = overview.monthly.filter(
+    (row) => row.type === type && row.status !== 'skipped' && !groupDomain(row),
   )
-  return [
-    {
-      title: 'Monthly income',
-      hue: GROUP_HUES.monthlyIncome,
-      slices: rowSlices(monthly),
-      emptyText: 'No income repeats yet.',
-    },
-    {
-      title: 'Other income',
-      hue: GROUP_HUES.otherIncome,
-      slices: categorySlices(overview.income),
-      emptyText: 'Nothing else this month.',
-    },
-    ...domainGroups(overview, 'income', domainHue),
-  ]
-}
-
-/** Every expense of the month exactly once: one-off ones by category, the
- * monthly ones by name. A linked domain becomes one more group here. */
-export function expenseGroups(overview: FinanceOverview, domainHue: DomainHue): SliceGroup[] {
-  const monthly = monthlyExpenses(overview).filter(
-    (row) => !row.domain && !(row.extra_domains?.length ?? 0),
-  )
-  const ofKind = (kind: Transaction['kind']) => monthly.filter((row) => row.kind === kind)
-  return [
+  // A paid planned row is already in the category totals.
+  const planned = rows.filter((row) => row.kind === 'planned' && row.status === 'expected')
+  const yearly = rows.filter((row) => row.cadence === 'yearly')
+  const groups: SliceGroup[] = [
     {
       title: 'Categories',
       hue: GROUP_HUES.categories,
-      slices: categorySlices(overview.expenses),
-      emptyText: 'Nothing spent yet this month.',
+      slices: [
+        ...categorySlices(type === 'income' ? overview.income : overview.expenses),
+        ...rowSlices(planned),
+      ],
+      emptyText: type === 'income' ? 'Nothing else this month.' : 'Nothing spent yet this month.',
     },
     {
-      title: 'Subscriptions',
-      hue: GROUP_HUES.subscriptions,
-      slices: rowSlices(ofKind('subscription')),
-      emptyText: 'No subscriptions this month.',
+      title: 'Monthly',
+      hue: GROUP_HUES.monthly,
+      slices: rowSlices(rows.filter((row) => row.kind !== 'planned' && row.cadence !== 'yearly')),
+      emptyText: 'Nothing repeats every month yet.',
     },
-    {
-      title: 'Recurring',
-      hue: GROUP_HUES.recurring,
-      slices: rowSlices(ofKind('recurring')),
-      emptyText: 'Nothing recurring this month.',
-    },
-    ...domainGroups(overview, 'expense', domainHue),
+  ]
+  // Most months have nothing yearly, so the group shows only when it counts.
+  if (yearly.length > 0) {
+    groups.push({
+      title: 'Yearly',
+      hue: GROUP_HUES.yearly,
+      slices: rowSlices(yearly),
+      emptyText: '',
+    })
+  }
+  return [
+    ...groups,
+    ...domainGroups(
+      overview.domain_rows.filter((row) => row.type === type),
+      domainHue,
+    ),
   ]
 }
 
-/** One whole: this month's money, received plus still expected. While the
- * salary is missing, the reserved parts are carved out of it. */
+export function savingsGroups(overview: FinanceOverview, domainHue: DomainHue): SliceGroup[] {
+  const planned = overview.savings_planned.filter((row) => !groupDomain(row))
+  return [
+    {
+      title: 'Extra money',
+      hue: GROUP_HUES.extraMoney,
+      slices: [
+        { key: 'extra', label: 'Saved so far', value: overview.savings_total, color: UNRANKED },
+      ].filter((slice) => slice.value > 0),
+      emptyText: 'Nothing saved yet.',
+    },
+    {
+      title: 'Planned',
+      hue: GROUP_HUES.planned,
+      slices: rowSlices(planned),
+      emptyText: '',
+    },
+    ...domainGroups(overview.savings_planned, domainHue),
+  ].filter((group) => group.title !== 'Planned' || group.slices.length > 0)
+}
+
+/** Where this month's money is, always the same four parts. Income that has
+ * not arrived is only mentioned under the chart. */
 export function overviewSlices({ facts }: FinanceOverview): Slice[] {
   return [
     { key: 'spent', label: 'Spent', value: facts.spent, color: TYPE_COLOR.expense },
     {
       key: 'reserved',
-      label: 'Reserved for this month',
+      label: 'Reserved',
       value: facts.reserved,
       color: TYPE_COLOR.expense,
       expected: true,
     },
-    {
-      key: 'setAside',
-      label: 'Set aside for later',
-      value: facts.set_aside,
-      color: TYPE_COLOR.savings,
-      expected: true,
-    },
-    {
-      key: 'available',
-      label: 'Available',
-      value: Math.max(0, facts.available),
-      color: TYPE_COLOR.income,
-    },
-    {
-      key: 'expectedIncome',
-      label: 'Expected income, not counted yet',
-      value: Math.max(0, facts.expected_income + Math.min(0, facts.available)),
-      color: TYPE_COLOR.income,
-      expected: true,
-    },
-  ].filter((slice) => slice.value > 0)
-}
-
-export function savingsSlices(overview: FinanceOverview): Slice[] {
-  const colors = ['var(--data-1)', 'var(--data-3)', 'var(--data-5)']
-  return [
-    {
-      key: 'extra',
-      label: 'Extra money so far',
-      value: overview.savings_total,
-      color: TYPE_COLOR.savings,
-    },
-    ...overview.savings_planned.map((row, index) => ({
-      key: row.id,
-      label: row.title,
-      value: row.amount,
-      color: colors[index % colors.length],
-      expected: true,
-      tag: 'planned',
-    })),
-  ].filter((slice) => slice.value > 0)
+    { key: 'savings', label: 'Savings', value: facts.set_aside, color: TYPE_COLOR.savings },
+    { key: 'left', label: 'Left', value: Math.max(0, facts.available), color: TYPE_COLOR.income },
+  ]
 }
 
 /** Monthly expenses that count this month, paid or not. */
 export function monthlyExpenses(overview: FinanceOverview): Transaction[] {
-  return overview.monthly.filter((row) => row.type === 'expense' && row.status !== 'skipped')
+  return overview.monthly.filter(
+    (row) => row.type === 'expense' && row.status !== 'skipped' && row.cadence !== 'yearly',
+  )
 }
 
 export function sumAmounts(rows: { amount: number }[]): number {

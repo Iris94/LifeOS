@@ -94,7 +94,12 @@ class TestConnectionResponse(BaseModel):
 
 # Assignable agent card colours (keys into the theme's --tag-* tokens;
 # gold is deliberately absent — it belongs to Neuro).
-AgentColor = Literal["orange", "teal", "amber", "violet", "rose", "blue"]
+# The identity palette (frontend palette.ts). Keys are stored, never renamed.
+IdentityColor = Literal[
+    "amber", "orange", "clay", "red", "wine", "rose", "violet", "cobalt",
+    "blue", "petrol", "teal", "pine", "green", "olive", "yellow", "slate",
+]
+AgentColor = IdentityColor
 
 
 class AgentCreate(BaseModel):
@@ -306,6 +311,7 @@ ExerciseMode = Literal["reps", "time"]
 WorkoutColor = Literal[
     "gold", "red", "orange", "yellow", "green",
     "teal", "blue", "violet", "rose", "slate",
+    "clay", "wine", "cobalt", "petrol", "pine", "olive",
 ]
 WorkoutIcon = Literal[
     "dumbbell", "flame", "timer", "pulse", "footprints",
@@ -786,7 +792,7 @@ class VinDecodeOut(BaseModel):
 # --- Goals domain ---
 
 GoalStatus = Literal["active", "extended", "completed", "failed"]
-GoalDomain = Literal["body", "goals", "finances", "car", "schedule"]
+GoalDomain = Literal["body", "goals", "finances", "car", "schedule", "projects"]
 
 
 class GoalCreate(BaseModel):
@@ -864,7 +870,7 @@ class GoalOut(BaseModel):
 # --- Schedule domain ---
 
 ScheduleEventKind = Literal["event", "birthday", "deadline", "appointment", "reminder"]
-ScheduleDomain = Literal["body", "goals", "finances", "car", "schedule"]
+ScheduleDomain = Literal["body", "goals", "finances", "car", "schedule", "projects"]
 
 
 class ScheduleEventCreate(BaseModel):
@@ -1146,6 +1152,162 @@ class EventsSeenRequest(BaseModel):
     proposal_ids: list[UUID] = Field(default_factory=list)
 
 
+# --- Projects domain ---
+
+ProjectStatus = Literal["idea", "shaping", "active", "paused", "done"]
+RepoName = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+]
+
+
+class ProjectCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+    status: ProjectStatus = "idea"
+    # Without one the server picks the colour the fewest projects wear.
+    color_key: IdentityColor | None = None
+    target_date: date | None = None
+    budget_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    goal_id: UUID | None = None
+    extra_domains: list[ScheduleDomain] = Field(default_factory=list)
+    repo_full_name: RepoName | None = None
+    repo_branch: str | None = Field(default=None, min_length=1, max_length=200)
+    nightly_enabled: bool = False
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_project_title(cls, value: Any) -> Any:
+        return _non_empty(value) if isinstance(value, str) else value
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _clean_project_description(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+
+class ProjectUpdate(BaseModel):
+    """Only the fields that are sent change."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=20000)
+    progress_md: str | None = Field(default=None, max_length=20000)
+    status: ProjectStatus | None = None
+    color_key: IdentityColor | None = None
+    target_date: date | None = None
+    budget_bam: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    goal_id: UUID | None = None
+    extra_domains: list[ScheduleDomain] | None = None
+    repo_full_name: RepoName | None = None
+    repo_branch: str | None = Field(default=None, min_length=1, max_length=200)
+    nightly_enabled: bool | None = None
+    nightly_request: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _clean_project_title(cls, value: Any) -> Any:
+        return _non_empty(value) if isinstance(value, str) else value
+
+
+class ProjectWorkRequest(BaseModel):
+    """An order for the agent: a quick answer now or a deep one tonight."""
+
+    request: str = Field(default="", max_length=4000)
+    when: Literal["now", "tonight"] = "now"
+
+
+class ProjectItemOut(BaseModel):
+    id: str
+    text: str
+    done_when: str = ""
+    status: str = "open"
+    note: str = ""
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    description: str
+    progress_md: str
+    progress_previous_md: str
+    progress_updated_at: datetime | None
+    status: ProjectStatus
+    color_key: IdentityColor | None
+    target_date: date | None
+    budget_bam: Decimal | None
+    goal_id: UUID | None
+    extra_domains: list[str] = Field(default_factory=list)
+    repo_full_name: str | None
+    repo_branch: str
+    nightly_enabled: bool
+    nightly_request: str | None
+    last_checked_at: datetime | None
+    work_note: str
+    work_failed: bool
+    # Computed for the page.
+    working: bool = False
+    spent_bam: Decimal = Decimal("0")
+    latest_version: int | None = None
+    waiting_document_id: UUID | None = None
+    items: list[ProjectItemOut] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectDocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    project_id: UUID
+    version: int | None
+    title: str
+    mode: str
+    status: str
+    content_md: str
+    path: str | None
+    commit_sha: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- Integrations ---
+
+
+class IntegrationOut(BaseModel):
+    kind: str
+    label: str
+    secret_label: str
+    help: str
+    connected: bool
+    status: str
+    last_error: str
+    last_tested_at: datetime | None
+
+
+class IntegrationSecret(BaseModel):
+    secret: str = Field(min_length=8, max_length=1000)
+
+    @field_validator("secret", mode="before")
+    @classmethod
+    def _strip_secret(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+
+class IntegrationTestOut(BaseModel):
+    ok: bool
+    detail: str = ""
+
+
+class RepositoryOut(BaseModel):
+    full_name: str
+    default_branch: str
+    private: bool
+    description: str = ""
+    language: str | None = None
+    pushed_at: datetime | None = None
+
+
 # --- Finances ---
 
 FinanceEntryType = Literal["income", "expense"]
@@ -1171,10 +1333,11 @@ class TransactionCreate(BaseModel):
     notes: FinanceNotes = ""
     # Optional origin-domain tag: the row then also shows in that
     # domain's Connected services section and job facts.
-    domain: Literal["body", "goals", "car", "schedule"] | None = None
+    domain: Literal["body", "goals", "car", "schedule", "projects"] | None = None
     # Additional visibility domains (multi-pick); primary domain above
     # still owns counting/grouping so the row is counted once.
-    extra_domains: list[Literal["body", "goals", "car", "schedule"]] = Field(default_factory=list)
+    extra_domains: list[Literal["body", "goals", "car", "schedule", "projects"]] = Field(default_factory=list)
+    project_id: UUID | None = None
 
 
 class TransactionPatch(BaseModel):
@@ -1187,8 +1350,9 @@ class TransactionPatch(BaseModel):
     at: datetime | None = None
     notes: FinanceNotes | None = None
     category_id: UUID | None = None
-    domain: Literal["body", "goals", "car", "schedule"] | None = None
-    extra_domains: list[Literal["body", "goals", "car", "schedule"]] | None = None
+    domain: Literal["body", "goals", "car", "schedule", "projects"] | None = None
+    extra_domains: list[Literal["body", "goals", "car", "schedule", "projects"]] | None = None
+    project_id: UUID | None = None
 
 
 class TransactionStatusRequest(BaseModel):
@@ -1200,7 +1364,14 @@ class MonthlyKindRequest(BaseModel):
     kind: FinanceMonthlyKind
 
 
-LinkableDomain = Literal["body", "goals", "car", "schedule"]
+FinanceCadence = Literal["monthly", "yearly"]
+
+
+class RepeatRequest(MonthlyKindRequest):
+    cadence: FinanceCadence = "monthly"
+
+
+LinkableDomain = Literal["body", "goals", "car", "schedule", "projects"]
 
 
 class DomainEntryCreate(BaseModel):
@@ -1230,8 +1401,10 @@ class TransactionOut(BaseModel):
     period_month: str | None
     domain: str | None = None
     extra_domains: list[str] = Field(default_factory=list)
+    project_id: UUID | None = None
     closes_month: str | None
-    repeats: bool  # the monthly item is still active
+    repeats: bool  # the item behind it is still active
+    cadence: FinanceCadence | None = None
     source: Literal["manual", "sms", "system"]
     clarification: ClarificationOut | None = None
 
@@ -1256,6 +1429,15 @@ class FinanceCategoryTotal(BaseModel):
     amount: float
 
 
+class FinanceYearlyItem(BaseModel):
+    id: UUID
+    type: Literal["income", "expense"]
+    kind: FinanceMonthlyKind
+    title: str
+    amount: float
+    next_due: date
+
+
 class FinanceOverviewOut(BaseModel):
     month: str
     facts: FinanceMonthFacts
@@ -1264,7 +1446,9 @@ class FinanceOverviewOut(BaseModel):
     expenses: list[FinanceCategoryTotal]
     savings_total: float
     savings_planned: list[TransactionOut]
+    # Rows of repeating items, monthly and yearly (see ``cadence``).
     monthly: list[TransactionOut]
+    yearly: list[FinanceYearlyItem] = Field(default_factory=list)
     # Rows tagged with an origin domain (this month, plus overdue expected);
     # the charts group these separately so nothing is counted twice.
     domain_rows: list[TransactionOut] = Field(default_factory=list)

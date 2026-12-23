@@ -49,6 +49,12 @@ _DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "datum", "rođendan", "rodend", "rodjen", "podsjet", "kalendar",
         "zakaz", "termin", "kada", "birthday", "reminder", "schedule",
     ),
+    "projects": (
+        "projek", "project", "repozit", "repositor", "github", "arhitektur",
+        "architectur",
+        "specifikacij", "aplikacij", "backend", "frontend", "commit",
+        "ideja za app", "ideju za app", "programira",
+    ),
 }
 
 
@@ -106,6 +112,35 @@ def tied_domains(message: str, limit: int = 2) -> list[str]:
         if scores.get(domain, 0) == top
     ]
     return tied[:limit] if len(tied) > 1 else []
+
+
+# Words in a title that say nothing about which project it is.
+_COMMON_TITLE_WORDS = {
+    "tracker", "website", "rework", "manager", "system", "personal", "mobile",
+    "aplikacija", "stranica", "sistem", "novi", "nova",
+}
+
+
+def _plain(text: str) -> str:
+    return f" {' '.join(re.findall(r'[^\W_]+', text.lower()))} "
+
+
+def names_project(message: str, titles: list[str]) -> str | None:
+    """How a message names one of the user's projects: ``"title"`` for the
+    whole title, ``"word"`` for a telling word of it, else None."""
+    text = _plain(message)
+    word_hit = False
+    for title in titles:
+        plain = _plain(title)
+        if len(plain.strip()) >= 3 and plain in text:
+            return "title"
+        # The start of a word is enough: "Tetrisu", "Tetrisom".
+        word_hit = word_hit or any(
+            f" {word}" in text
+            for word in plain.split()
+            if len(word) >= 5 and word not in _COMMON_TITLE_WORDS
+        )
+    return "word" if word_hit else None
 
 
 # Domains whose delegated turn can also APPLY the requested action

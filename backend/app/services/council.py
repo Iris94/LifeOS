@@ -29,7 +29,7 @@ from app.services.agent_engine import AgentEngine, find_domain_agent
 
 logger = logging.getLogger(__name__)
 
-DOMAIN_ORDER = ("body", "finances", "car", "goals", "schedule")
+DOMAIN_ORDER = ("body", "finances", "car", "goals", "schedule", "projects")
 VIEW_WINDOW_DAYS = 3
 
 

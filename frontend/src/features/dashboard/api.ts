@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost, apiPostStream } from '@/lib/api-client'
 import {
   briefingSchema,
@@ -72,18 +72,19 @@ export interface ChatInput {
 /** Real chat: POST /api/chat {message, agent} -> the chosen agent (backend).
  * Neuro context comes from its memory and the domain documents; a worker
  * agent gets only its own domain document. */
-export function useChatHistoryQuery(agent: string, conversationId?: string | null) {
+export function useChatHistoryQuery(agent: string, conversationId: string | null) {
   return useQuery({
-    queryKey: ['chat-history', agent, conversationId ?? 'all'],
+    queryKey: ['chat-history', agent, conversationId],
     queryFn: ({ signal }) =>
       apiGet(
-        `/api/chat/history?agent=${encodeURIComponent(agent)}&limit=200${
-          conversationId ? `&conversation_id=${encodeURIComponent(conversationId)}` : ''
-        }`,
+        `/api/chat/history?agent=${encodeURIComponent(agent)}&limit=200&conversation_id=${encodeURIComponent(conversationId ?? '')}`,
         chatHistorySchema,
         signal,
       ),
     staleTime: 0,
+    // Without an id the API answers with every message ever sent; a new
+    // chat has no history to show.
+    enabled: conversationId !== null,
   })
 }
 
@@ -129,17 +130,37 @@ export async function sendChatStream(
   return final
 }
 
-export function useChatActionsQuery(conversationId?: string | null) {
+export function useChatActionsQuery(conversationId: string | null) {
   return useQuery({
-    queryKey: ['chat-actions', conversationId ?? 'all'],
+    queryKey: ['chat-actions', conversationId],
     queryFn: ({ signal }) =>
       apiGet(
-        `/api/chat/actions${conversationId ? `?conversation_id=${encodeURIComponent(conversationId)}` : ''}`,
+        `/api/chat/actions?conversation_id=${encodeURIComponent(conversationId ?? '')}`,
         chatActionsSchema,
         signal,
       ),
     staleTime: 0,
-    enabled: conversationId !== undefined,
+    enabled: conversationId !== null,
+  })
+}
+
+/** Lists from outside or from Settings, which no chat turn can change. */
+const NOT_CHANGED_BY_CHAT = new Set<unknown>([
+  'body-exercises',
+  'car-makes',
+  'car-models',
+  'car-vin',
+  'domains',
+  'integrations',
+  'providers',
+])
+
+/** Agents write through the chat in every domain, and one message may reach
+ * several. Everything on screen is asked for again; the rest only when it
+ * is opened. */
+export function refreshAfterChat(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({
+    predicate: ({ queryKey }) => !NOT_CHANGED_BY_CHAT.has(queryKey[0]),
   })
 }
 
@@ -150,11 +171,7 @@ export function useChatActionMutation(decision: ChatActionDecision) {
   return useMutation({
     mutationFn: (actionId: string) =>
       apiPost(`/api/chat/actions/${actionId}/${decision}`, undefined, chatActionSchema),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chat-actions'] })
-      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
-    },
+    onSuccess: () => refreshAfterChat(queryClient),
   })
 }
 
@@ -162,13 +179,6 @@ export function useChatMutation() {
   const queryClient = useQueryClient()
   return useMutation<ChatResponse, Error, ChatInput>({
     mutationFn: (body) => apiPost('/api/chat', body, chatResponseSchema),
-    onSuccess: (_response, variables) => {
-      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
-      if (variables.proposal_id) {
-        // The proposal changed in place; the Overview must show the revision.
-        void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
-      }
-    },
+    onSuccess: () => refreshAfterChat(queryClient),
   })
 }

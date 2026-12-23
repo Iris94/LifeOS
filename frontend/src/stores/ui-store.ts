@@ -86,10 +86,18 @@ interface UiState {
   /**
    * Active Neuro conversation (chat session) id, generated client-side;
    * null until the first message of a new chat. Lives in sessionStorage:
-   * the same browser session resumes it, a new browser session starts a
-   * fresh conversation (old ones stay reachable via chat history).
+   * the same tab resumes it for CHAT_IDLE_MS after its last use, otherwise
+   * opening the chat starts a new one (old ones stay in the history).
    */
   activeConversationId: string | null
+  /** When the active conversation was last used (ms), for the idle limit. */
+  activeConversationAt: number
+  /**
+   * Set while the open chat was started by an event (Modify a proposal, an
+   * agent's question about an entry). Such a chat is never stored, never in
+   * the history and never reopened; `activeConversationId` stays untouched.
+   */
+  eventConversationId: string | null
   /** Proposal being revised through chat (session only), if the user came
    * in via Overview → Modify. */
   chatModify: ChatModifyContext | null
@@ -122,8 +130,15 @@ interface UiState {
   setChatPending: (pending: boolean) => void
   setChatPhase: (phase: ChatPhase | null) => void
   setChatAgent: (slug: string) => void
-  setActiveConversationId: (id: string | null) => void
-  clearChatMessages: () => void
+  /** Marks a conversation as the one in use right now. */
+  setActiveConversationId: (id: string) => void
+  /** Shows an ordinary conversation (null: a new, empty one). */
+  openConversation: (id: string | null) => void
+  /** Opens a clean, unstored chat for one event. */
+  startEventChat: (context: {
+    modify?: ChatModifyContext
+    clarify?: ChatClarifyContext
+  }) => void
   setChatModify: (modify: ChatModifyContext | null) => void
   setChatClarify: (clarify: ChatClarifyContext | null) => void
   appendChatMessage: (
@@ -142,23 +157,50 @@ interface UiState {
   setWatchedFoodId: (id: string | null, generation?: number) => void
 }
 
-const CONVERSATION_SESSION_KEY = 'lifeos-conversation-id'
+const CONVERSATION_SESSION_KEY = 'lifeos-conversation'
 
-function readSessionConversationId(): string | null {
+/**
+ * A tab left open overnight, or restored by the browser, still has its
+ * sessionStorage; after this long without a message it is a new session.
+ */
+export const CHAT_IDLE_MS = 4 * 60 * 60 * 1000
+
+function readSessionConversation(): { id: string | null; at: number } {
   try {
-    return window.sessionStorage.getItem(CONVERSATION_SESSION_KEY)
+    const stored = JSON.parse(window.sessionStorage.getItem(CONVERSATION_SESSION_KEY) ?? 'null')
+    if (typeof stored?.id === 'string' && typeof stored.at === 'number') {
+      return { id: stored.id, at: stored.at }
+    }
   } catch {
-    return null
+    // Unreadable or blocked storage: start fresh.
   }
+  return { id: null, at: 0 }
 }
 
-function writeSessionConversationId(id: string | null) {
+function writeSessionConversation(id: string | null, at: number) {
   try {
-    if (id) window.sessionStorage.setItem(CONVERSATION_SESSION_KEY, id)
+    if (id) window.sessionStorage.setItem(CONVERSATION_SESSION_KEY, JSON.stringify({ id, at }))
     else window.sessionStorage.removeItem(CONVERSATION_SESSION_KEY)
   } catch {
     // Ignore storage failures; the conversation still works in-memory.
   }
+}
+
+/** Leaves an event chat (or any chat) with nothing of it on screen. */
+const CLEAN_CHAT = {
+  chatMessages: [],
+  chatModify: null,
+  chatClarify: null,
+  eventConversationId: null,
+}
+
+const storedConversation = readSessionConversation()
+
+/** The conversation on screen: the event's own one, or the ordinary one. */
+export function shownConversationId(
+  state: Pick<UiState, 'eventConversationId' | 'activeConversationId'>,
+): string | null {
+  return state.eventConversationId ?? state.activeConversationId
 }
 
 export const useUiStore = create<UiState>()(
@@ -169,7 +211,9 @@ export const useUiStore = create<UiState>()(
       chatOpen: false,
       chatMessages: [],
       chatAgent: 'neuro',
-      activeConversationId: readSessionConversationId(),
+      activeConversationId: storedConversation.id,
+      activeConversationAt: storedConversation.at,
+      eventConversationId: null,
       chatModify: null,
       chatClarify: null,
       chatPending: false,
@@ -183,15 +227,43 @@ export const useUiStore = create<UiState>()(
       watchedFoodGeneration: null,
       setPhaseOverride: (phase) => set({ phaseOverride: phase }),
       setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
-      setChatOpen: (open) => set({ chatOpen: open }),
+      setChatOpen: (open) => {
+        const state = get()
+        // The composer asks to open on every focus; only a real opening
+        // decides which conversation is shown.
+        if (!open || state.chatOpen) {
+          set({ chatOpen: open })
+          return
+        }
+        if (state.eventConversationId) set(CLEAN_CHAT)
+        const idle = Date.now() - state.activeConversationAt > CHAT_IDLE_MS
+        if (state.activeConversationId && idle && !state.chatPending) {
+          state.openConversation(null)
+        }
+        set({ chatOpen: true })
+      },
       setChatPending: (pending) => set({ chatPending: pending }),
       setChatPhase: (phase) => set({ chatPhase: phase }),
       setChatAgent: (slug) => set({ chatAgent: slug }),
       setActiveConversationId: (id) => {
-        writeSessionConversationId(id)
-        set({ activeConversationId: id })
+        const at = Date.now()
+        writeSessionConversation(id, at)
+        set({ activeConversationId: id, activeConversationAt: at })
       },
-      clearChatMessages: () => set({ chatMessages: [] }),
+      openConversation: (id) => {
+        const at = Date.now()
+        writeSessionConversation(id, at)
+        set({ ...CLEAN_CHAT, activeConversationId: id, activeConversationAt: at, chatPhase: null })
+      },
+      startEventChat: ({ modify, clarify }) =>
+        set({
+          ...CLEAN_CHAT,
+          eventConversationId: crypto.randomUUID(),
+          chatModify: modify ?? null,
+          chatClarify: clarify ?? null,
+          chatAgent: 'neuro',
+          chatOpen: true,
+        }),
       setChatModify: (modify) => set({ chatModify: modify }),
       setChatClarify: (clarify) => set({ chatClarify: clarify }),
       appendChatMessage: (role, text, agent, options) =>
@@ -246,10 +318,14 @@ export const useUiStore = create<UiState>()(
         // activeConversationId deliberately NOT persisted: it lives in
         // sessionStorage so a new browser session starts a new chat.
       }),
-      onRehydrateStorage: () => (state) => {
-        // Older persisted blobs still carry a conversation id; the
-        // session-storage value (or null for a new session) always wins.
-        state?.setActiveConversationId(readSessionConversationId())
+      merge: (persisted, current) => {
+        // Only these two: older blobs still carry a conversation id.
+        const { phaseOverride, mobileNavOpen } = (persisted ?? {}) as Partial<UiState>
+        return {
+          ...current,
+          phaseOverride: phaseOverride ?? current.phaseOverride,
+          mobileNavOpen: mobileNavOpen ?? current.mobileNavOpen,
+        }
       },
     },
   ),

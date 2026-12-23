@@ -74,7 +74,7 @@
   a concrete-grey background, bone surfaces (#eeede8), a graphite table
   header band (`--table-head`/`--on-table-head`) and graphite active nav as
   anchors, a darker `--gold` and `--gold-text`. Identity colour on a card
-  (agent or workout `color_key`, only from the 10-colour palette in
+  (agent or workout `color_key`, only from the 16-colour palette in
   `components/widgets/palette.ts`) fills the card's darker facet
   (`facetCardStyle` in `components/widgets/facet.ts`), in a table cell a
   3px left edge (`edgeBackground`) — never a pastel wash. Table tints are
@@ -172,10 +172,10 @@
   donut; what has not happened yet is drawn at 50% opacity. Data colours
   are `--data-1…6`/`--data-other` (gold and graphite steps that alternate
   in lightness), never identity tags. Breakdown donuts (finance income/
-  expenses) colour by group (`components/charts/groups.ts`): each list has
-  one hue (categories gold, subscriptions steel, recurring slate, a domain
-  list its agent's colour) and its entries step down in shade in list
-  order; past 5 entries a group shares one donut slice.
+  expenses/savings) show **only the main groups** (`groupSlices` in
+  `components/charts/groups.ts`), each in one hue: categories gold, monthly
+  steel, yearly slate, a domain its agent's colour. The entries are in the
+  lists next to the donut, with the group's dot at the list title.
   Hue appears in charts only as meaning (`--flow-*`).
 - **Shadows:** a drop shadow means "you can click this whole card", so only
   `CardButton`, `AddCardButton` and clickable mobile rows of `DataTable`
@@ -208,14 +208,14 @@
   protected: no domain, no deactivating, no deleting (409). An agent's
   instructions live in `agents.instructions` (`AgentEngine._load_spec`
   prefers them over the spec file). An agent may carry an optional
-  `color_key` mapped to the theme identity tags `--tag-*` (`orange`,
-  `teal`, `amber`, `violet`, `rose`, `blue`, shown as Rust, Patina, Brass,
-  Slate, Oxblood, Steel — never gold); null is the plain card. Keys are
+  `color_key` from the identity palette (`--tag-*`, `palette.ts`, never gold;
+  projects and workouts use the same one, projects as `ProjectMark`); null is the plain card. Keys are
   stored and never renamed; only token values and labels may change.
   Neuro's colour cannot be set (409) — his gold is the avatar's. Chat has no memory: each message goes
   to the model alone, although every run is logged with its input and
   output in `agent_runs`.
-- Domains are fixed code keys (`body`, `goals`, `finances`, `car`, `schedule`) in
+- Domains are fixed code keys (`body`, `goals`, `finances`, `car`, `schedule`,
+  `projects`) in
   `backend/app/core/domains.py`, served by `GET /api/domains` — the
   frontend takes the list from there and never rewrites it.
   `agent_reports.domain` uses the same keys. A new domain is a code
@@ -323,12 +323,17 @@
   unread reports.
   Proposal details open from a row's button → wide `Modal` with a per-domain
   diff renderer (body: `WorkoutProposalDiff`). Neuro's daily briefing
-  (`GET /api/dashboard/briefing`, max 10 sentences, regenerated when new
-  events land the same day; shown under To read) and chat (fullscreen
+  (`GET /api/dashboard/briefing`, max 3 sentences, regenerated when new
+  events land the same day; shown under To read; it is spoken by the
+  avatar, so `speakable()` in `neuro.py` drops any sentence with digits,
+  quotes, titles or Bosnian letters) and chat (fullscreen
   themed overlay sibling to the footer; stored threads per agent in `chat_messages` grouped into
   conversations by `conversation_id` (client-generated per chat session,
-  persisted in the browser; the history panel lists sessions and starts
-  new ones), but one conversational surface: Neuro's. Sub-agents are never chat targets —
+  kept in sessionStorage: opening the chat resumes it only in the same tab
+  and within `CHAT_IDLE_MS` (4 h) of its last message, otherwise a new chat
+  starts; chats started by an event, Modify or an entry clarification, use
+  `startEventChat`, are never stored, listed or reopened; the history panel
+  lists sessions and starts new ones), but one conversational surface: Neuro's. Sub-agents are never chat targets —
   in the overlay they sit as indicators under Neuro's avatar in the
   right panel (equal width to the history panel on the left, the chat
   column widest between them, the footer composer centred under it)
@@ -370,6 +375,35 @@
   alike; the avatar bubble shows only DB briefings/replies, no canned text.
   Personality/instructions never carry tables, methods or formats —
   those belong to code and task contracts.
+  Agents write only English, chat replies included, whatever language the
+  user writes in: `LANGUAGE_RULE` in `agent_engine.py` is appended last to
+  every run. The only exception is the council's Bosnian translation.
+- The Projects domain (`docs/PROJECTS_SPEC.md`): frontend
+  `frontend/src/features/projects/` (cards, one project opened in place via
+  `?project=<id>`) talks to `backend/app/api/projects.py` (`/api/projects`)
+  and `backend/app/services/projects/`. Worker agent Atlas
+  (`agents_specs/projects.md`) writes architecture versions for a linked
+  GitHub repository. A version is a `project_document` proposal; Accept on
+  the Overview is the only approval and commits it straight to the branch,
+  only ever inside `docs/lifeos/`. A correction of the current version changes
+  only the named chapters of its file and never the user's `## Response`.
+  Architecture text never stays in the database: after GitHub confirms, one
+  transaction writes the fact to the agent's inbox and clears the text. `quick` (page or chat) is one short
+  piece of work; `deep` runs at night in its own loop next to the scheduler
+  (04:00 to 12:00 Sarajevo, `SCHEDULER_ENABLED=true`) or with
+  `python -m app.jobs_cli run --domain projects --cadence nightly --force`.
+  Without new commits, an order or a missing first version no model is
+  called. Never read a whole repository; the forbidden-file list is in code.
+  Tasks with repository content (`OWN_PROVIDER_TASKS`) go only to the
+  agent's own provider and never fall back. The one text the agent writes
+  without asking is `progress_md`, through Python, with the previous text
+  kept. Chat never links a repository. Money belongs to a project through
+  `transactions.project_id`; the budget reserves nothing.
+- Integrations (`/api/integrations`, Settings) hold one encrypted secret per
+  outside service (`github`, `exa`, `tavily`); a secret is never returned.
+  Web search is a shared tool, `backend/app/services/research.py`, never a
+  domain or an agent: the agent asks for queries in JSON, Python runs them
+  (Exa 40 a day, then Tavily 30 a day; the free plans can never run out). Neuro searches only when the user asks.
 - Finances (`docs/FINANCES_SPEC.md`): own services under
   `backend/app/services/finances/` and frontend under
   `frontend/src/features/finances/` — same principles as Body, no shared
@@ -378,16 +412,18 @@
   `income`/`expense`/`savings`, `kind` is `subscription`/`recurring`/
   `planned` or empty, `status` is `expected`/`completed`/`skipped`; expected
   always shows at 50% opacity. Available = received − spent − reserved − set
-  aside; expected income is never counted before it arrives. Monthly items
-  (`finance_monthly_items`) are made only from a table row and get one row
-  per month (`months.py`). What is left of a closed month becomes one
+  aside; expected income is never counted before it arrives. Repeating
+  items (`finance_monthly_items`, `cadence` `monthly` or `yearly`) are made
+  only from a table row and get one row per month or per year
+  (`months.py`); a yearly item has no row outside its month, so the
+  overview lists it in `yearly` with its next date. What is left of a closed month becomes one
   savings row, recounted until the user corrects it. The overview sends
   one-off totals per category and the monthly rows separately, so the
   Expenses donut shows every expense exactly once; a linked domain will be
-  one more group in `expenseGroups`. Sample data:
+  one more group in `monthGroups`. Sample data:
   `python -m app.finance_test_scenario seed|cleanup --apply`. Days and months are
   Europe/Sarajevo (`dates.py`), never UTC. Colours and labels live in
-  `display.ts`; a chart colour belongs to its group (`paintGroups`), not
+  `display.ts`; a chart colour belongs to its group (`groupSlices`), not
   to the entry's rank across groups.
 - The finance agent may do exactly one write, and Python does it for the
   agent: the daily job sorts new titles into categories (at most one new

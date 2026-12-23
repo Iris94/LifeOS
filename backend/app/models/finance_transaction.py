@@ -49,7 +49,7 @@ class FinanceTransaction(Base):
         ),
         CheckConstraint("source IN ('manual', 'sms', 'system')", name="ck_transactions_source"),
         CheckConstraint(
-            "domain IS NULL OR domain IN ('body', 'goals', 'car', 'schedule')",
+            "domain IS NULL OR domain IN ('body', 'goals', 'car', 'schedule', 'projects')",
             name="ck_transactions_domain",
         ),
         CheckConstraint("type = 'savings' OR amount_bam > 0", name="ck_transactions_amount"),
@@ -89,6 +89,10 @@ class FinanceTransaction(Base):
     # the amount is still counted exactly once.
     extra_domains: Mapped[list[str]] = mapped_column(
         ARRAY(String(20)), default=list, server_default="{}", nullable=False
+    )
+    # Which project the money was for; the domain tag alone does not say.
+    project_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), index=True, nullable=True
     )
     closes_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False)

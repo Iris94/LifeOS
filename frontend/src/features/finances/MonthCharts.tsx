@@ -1,15 +1,14 @@
 import { Chart } from '@/components/charts/Chart'
 import { SliceList } from '@/components/charts/SliceList'
-import { paintGroups } from '@/components/charts/groups'
+import { groupSlices } from '@/components/charts/groups'
 import { agentColorValue } from '@/components/agent/agentAppearance'
 import { useAgentsQuery } from '@/features/settings/api'
 import type { Slice } from '@/components/charts/types'
 import {
-  expenseGroups,
-  incomeGroups,
   money,
+  monthGroups,
   overviewSlices,
-  savingsSlices,
+  savingsGroups,
   sumAmounts,
   type SliceGroup,
 } from './display'
@@ -23,7 +22,8 @@ interface BreakdownProps {
   centerLabel: string
   centerValue: string
   emptyText: string
-  /** Either one list, or several that together make the whole. */
+  /** Either one list, or main groups: the donut shows the groups, the
+   * lists next to it their entries. */
   slices?: Slice[]
   groups?: SliceGroup[]
   note?: string
@@ -36,17 +36,15 @@ function Breakdown({
   centerLabel,
   centerValue,
   emptyText,
-  groups: rawGroups,
-  slices: ownSlices,
+  groups,
+  slices: ownSlices = [],
   note,
 }: BreakdownProps) {
-  const ranked = rawGroups ? paintGroups(rawGroups) : undefined
-  const groups = ranked?.groups
-  const slices = ranked?.donut ?? ownSlices ?? []
+  const slices = (groups ? groupSlices(groups) : ownSlices).filter((slice) => slice.value > 0)
   if (slices.length === 0) return <p className="text-text-muted text-sm">{emptyText}</p>
   const total = slices.reduce((value, slice) => value + slice.value, 0)
   return (
-    <div className="flex flex-col items-center gap-8 laptop:min-h-72 laptop:flex-row laptop:gap-6 desktop:min-h-80 desktop:gap-12">
+    <div className="laptop:min-h-72 laptop:flex-row laptop:gap-6 desktop:min-h-80 desktop:gap-12 flex flex-col items-center gap-8">
       <Chart
         type="donut"
         label={label}
@@ -67,7 +65,7 @@ function Breakdown({
           </div>
         ) : (
           <div className="max-w-2xl">
-            <SliceList slices={slices} total={total} formatValue={money} />
+            <SliceList slices={ownSlices} total={total} formatValue={money} />
           </div>
         )}
         {note && <p className="text-text-muted text-sm">{note}</p>}
@@ -78,7 +76,10 @@ function Breakdown({
 
 function availableText({ facts }: FinanceOverview): string {
   if (facts.available >= 0) {
-    return `You have ${money(facts.in_hand)} in hand this month. Agents plan only with what is available.`
+    const inHand = `You have ${money(facts.in_hand)} in hand this month.`
+    return facts.expected_income > 0
+      ? `${inHand} ${money(facts.expected_income)} of income is still expected and not counted.`
+      : `${inHand} Agents plan only with what is left.`
   }
   const missing = money(-facts.available)
   return facts.expected_income > 0
@@ -96,7 +97,7 @@ export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: Financ
   if (tab === 'income') {
     return (
       <Breakdown
-        groups={incomeGroups(overview, domainHue)}
+        groups={monthGroups(overview, 'income', domainHue)}
         label="Income this month"
         centerLabel="Received"
         centerValue={money(facts.received)}
@@ -113,7 +114,7 @@ export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: Financ
     const planned = sumAmounts(overview.savings_planned)
     return (
       <Breakdown
-        slices={savingsSlices(overview)}
+        groups={savingsGroups(overview, domainHue)}
         label="Savings"
         centerLabel={planned > 0 ? "With this month's plan" : 'Saved so far'}
         centerValue={money(overview.savings_total + planned)}
@@ -128,7 +129,7 @@ export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: Financ
   if (tab === 'expenses') {
     return (
       <Breakdown
-        groups={expenseGroups(overview, domainHue)}
+        groups={monthGroups(overview, 'expense', domainHue)}
         label="Expenses this month"
         centerLabel="Spent"
         centerValue={money(facts.spent)}
@@ -141,9 +142,13 @@ export function MonthCharts({ tab, overview }: { tab: MonthTab; overview: Financ
     <Breakdown
       slices={overviewSlices(overview)}
       label="Where this month's money is"
-      centerLabel="Available"
+      centerLabel="Left"
       centerValue={money(Math.max(0, facts.available))}
-      emptyText="Nothing here yet this month. Start with Manual entry."
+      emptyText={
+        facts.expected_income > 0
+          ? `Nothing here yet this month. ${money(facts.expected_income)} of income is expected.`
+          : 'Nothing here yet this month. Start with Manual entry.'
+      }
       note={availableText(overview)}
     />
   )

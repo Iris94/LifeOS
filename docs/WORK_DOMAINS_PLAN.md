@@ -1,6 +1,7 @@
 # LifeOS — plan: radne domene i integracije
 
-Status: rasprava, ništa nije implementirano. Gradi se po fazama iz
+Status: `projects`, okvir za integracije (GitHub, Exa, Tavily) i pretraga
+interneta su u kodu od 2026-12-23. Ostalo je rasprava. Gradi se po fazama iz
 [`ARCHITECTURE.md`](ARCHITECTURE.md); svaka domena dobija svoj `*_SPEC.md`
 prije koda. Nepoznanice su označene [TO CONFIRM].
 
@@ -73,10 +74,10 @@ opcija; slike iz search API-ja nemaju licencu i ne koriste se.
 - **Telegram** — bot token (BotFather). Kanal za odobravanje za sve
   domene, upload slika, obavijesti. [TO CONFIRM: i chat s Neurom ili samo
   odobravanje?]
-- **GitHub** — fine-grained PAT samo za odabrane repoe. Prvo čitanje,
-  zatim commit `.md` dokumenata na posebnu granu + PR, nikad direktno na
-  `main`; u OpenChamberu se dokumenti vide nakon pulla. [TO CONFIRM: jedan
-  ili više naloga/organizacija?]
+- **GitHub** — fine-grained PAT samo za odabrane lične repoe (repoi firme
+  se ne povezuju). Prvo čitanje, zatim commit odobrenih `.md` dokumenata
+  direktno na `main`, samo u poseban folder (odluka 2026-12-23, vidi
+  [`PROJECTS_SPEC.md`](PROJECTS_SPEC.md)).
 - **Meta** — Meta app + dugotrajni Page token; dozvole za objavljivanje
   (za vlastitu stranicu u dev modu obično bez app reviewa [TO CONFIRM]).
   [TO CONFIRM: samo Facebook ili i Instagram?]
@@ -123,7 +124,7 @@ izričito želim). `nav-config.test.ts` se ažurira zajedno s rasporedom.
 ## 6. Redoslijed faza
 
 1. Okvir za integracije u Settings → Telegram (kanal za odobravanje).
-2. `projects` + GitHub: prvo čitanje, zatim commit dokumenata kroz PR.
+2. `projects` + GitHub, po fazama iz [`PROJECTS_SPEC.md`](PROJECTS_SPEC.md).
 3. `workshop` + Meta + privremeno spremanje slika.
 4. Research servis (ranije ako `projects` treba pretragu).
 5. `work`: Outlook + agent mailbox.

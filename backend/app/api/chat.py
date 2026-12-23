@@ -24,11 +24,13 @@ from app.models.schemas import (
     ChatSegment,
     GoalCreate,
     GoalUpdate,
+    ProjectCreate,
+    ProjectUpdate,
     ScheduleExtractOut,
     TemplateCreate,
     TransactionCreate,
 )
-from app.services import chat_history, documents, neuro
+from app.services import chat_history, documents, neuro, research
 from app.services.agent_engine import (
     AgentEngine,
     AgentEngineError,
@@ -40,11 +42,17 @@ from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.car.errors import CarNotFoundError, CarValidationError
 from app.services.finances.errors import FinanceValidationError
 from app.services.car.vehicles import list_entries, list_vehicles
-from app.services.chat_routing import actionable_tied_domains, route_domain, tied_domains
+from app.services.chat_routing import (
+    actionable_tied_domains,
+    names_project,
+    route_domain,
+    tied_domains,
+)
 from app.services.finances.dates import local_today
 from app.services.goals.goals import create_goal, delete_goal, list_goals, set_status, update_goal
 from app.services.llm_router import LLMRouterError
 from app.services.orchestrator import actions as orchestrator_actions
+from app.services.projects.errors import ProjectBusyError, ProjectValidationError
 from app.services.proposals import (
     ProposalNotFoundError,
     ProposalStateError,
@@ -118,6 +126,19 @@ class BodyExtractOut(BaseModel):
     reply: str = Field(min_length=1)
     requires_confirmation: bool = False
     actions: list[BodyActionIn] = Field(default_factory=list)
+
+
+class ProjectActionIn(BaseModel):
+    action: str
+    project_id: str | None = None
+    fields: dict | None = None
+    request: str | None = None
+
+
+class ProjectExtractOut(BaseModel):
+    reply: str = Field(min_length=1)
+    requires_confirmation: bool = False
+    actions: list[ProjectActionIn] = Field(default_factory=list, max_length=10)
 
 
 class ProposalModifyOut(BaseModel):
@@ -689,6 +710,15 @@ async def _finance_extract_turn(
         input_data["recent_messages"] = recent_override
         slim["recent_messages"] = len(recent_override)
     input_data["current_date"] = local_today().isoformat()
+    from app.services.projects.projects import list_projects
+
+    projects = [
+        {"id": str(row.id), "title": row.title}
+        for row in await list_projects(session)
+        if row.status != "done"
+    ]
+    if projects:
+        input_data["projects"] = projects
     slim["task"] = "finance_extract"
     run = await engine.run_agent(
         agent.slug,
@@ -715,6 +745,8 @@ async def _finance_extract_turn(
         ):
             raise ValueError(f"Unknown finance action '{action.action}'")
         if action.action == "create_transaction" and action.transaction is not None:
+            if str(action.transaction.project_id) not in {row["id"] for row in projects}:
+                action.transaction.project_id = None
             items.append(
                 {
                     "agent_slug": agent.slug,
@@ -966,6 +998,98 @@ async def _body_extract_turn(
     return out, run, applied, items
 
 
+_PROJECT_ACTIONS = {
+    "create_project": "create_project",
+    "update_project": "update_project",
+    "delete_project": "delete_project",
+    "work_now": "project_work_now",
+    "work_tonight": "project_work_tonight",
+}
+# A repository is connected on the page, where the token's list is.
+_PROJECT_CHAT_FIELDS = (
+    "title", "description", "status", "target_date", "budget_bam", "nightly_enabled",
+)
+
+
+async def _project_extract_turn(
+    session: AsyncSession,
+    engine: AgentEngine,
+    agent: Agent,
+    message: str,
+    *,
+    triggered_by: str,
+    recent_override: list[dict] | None = None,
+) -> tuple[ProjectExtractOut, object, list[dict]]:
+    """One project_extract turn. Returns the output, the run and the
+    validated items; the caller applies them or asks first."""
+    from app.services.projects.projects import list_projects
+    from app.services.projects.reviews import project_facts
+
+    input_data, slim, _doc_version = await _domain_input(session, agent, message)
+    if recent_override is not None:
+        input_data["recent_messages"] = recent_override
+        slim["recent_messages"] = len(recent_override)
+    today = local_today()
+    input_data["current_date"] = today.isoformat()
+    rows = await list_projects(session)
+    input_data["projects"] = [await project_facts(session, row, today) for row in rows]
+    slim["task"] = "project_extract"
+    slim["projects"] = len(rows)
+    run = await engine.run_agent(
+        agent.slug,
+        input_data,
+        triggered_by=triggered_by,
+        task="project_extract",
+        json_mode=True,
+        persist_input=slim,
+    )
+    try:
+        out = ProjectExtractOut.model_validate(
+            json.loads((run.output_data or {}).get("result") or "")
+        )
+    except (ValueError, ValidationError) as exc:
+        raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
+    titles = {str(row.id): row.title for row in rows}
+    items: list[dict] = []
+    for action in out.actions:
+        kind = _PROJECT_ACTIONS.get(action.action)
+        if kind is None:
+            raise ValueError(f"Unknown project action '{action.action}'")
+        fields = {
+            key: value
+            for key, value in (action.fields or {}).items()
+            if key in _PROJECT_CHAT_FIELDS
+        }
+        if action.action == "create_project":
+            ProjectCreate.model_validate(fields)
+            title, payload = str(fields["title"]), {"fields": fields}
+        elif action.project_id in titles:
+            title = titles[action.project_id]
+            payload = {"project_id": action.project_id}
+            if action.action == "update_project":
+                ProjectUpdate.model_validate(fields)
+                payload["fields"] = fields
+            elif action.action in ("work_now", "work_tonight"):
+                request = (action.request or "").strip()
+                if not request and action.action == "work_tonight":
+                    request = message.strip()
+                # Empty now means: look at the repository and bring the
+                # progress up to date; a version only if the plan must change.
+                payload["request"] = request[:4000]
+        else:
+            continue
+        items.append(
+            {
+                "agent_slug": agent.slug,
+                "domain": "projects",
+                "kind": kind,
+                "title": title,
+                "payload": payload,
+            }
+        )
+    return out, run, items
+
+
 async def _clarify_turn(
     session: AsyncSession, engine: AgentEngine, agent: Agent, message: str, clarification, *, triggered_by: str
 ) -> tuple[ClarifyAnswerOut, object]:
@@ -1055,15 +1179,9 @@ async def _worker_chat(
                 raise HTTPException(
                     status_code=502, detail=f"Agent returned an invalid reply: {exc}"
                 ) from exc
-            user_id, assistant_id = await _record_turn(
-                session, agent.slug, payload.message, out.reply.strip(), run.id, conversation_id=payload.conversation_id
-            )
-            return ChatResponse(
-                reply=out.reply.strip(),
-                agent=agent.slug,
-                user_message_id=user_id,
-                assistant_message_id=assistant_id,
-            )
+            # Event chats (clarifications, proposal revisions) never enter
+            # the chat history; the rule or the revision is what is kept.
+            return ChatResponse(reply=out.reply.strip(), agent=agent.slug)
         if agent.domain == "goals":
             # The goals agent doubles as the chat goal-capture: one
             # structured turn either answers normally or saves a new goal
@@ -1128,6 +1246,41 @@ async def _worker_chat(
             )
             return ChatResponse(
                 reply=out.reply.strip(),
+                agent=agent.slug,
+                user_message_id=user_id,
+                assistant_message_id=assistant_id,
+            )
+        if agent.domain == "projects":
+            try:
+                out, run, items = await _project_extract_turn(
+                    session, engine, agent, payload.message, triggered_by="user"
+                )
+                reply = out.reply.strip()
+                if orchestrator_actions.decide(items, out.requires_confirmation) == "confirm":
+                    await orchestrator_actions.create_pending(
+                        session,
+                        conversation_id=payload.conversation_id,
+                        agent_slug=agent.slug,
+                        domain=agent.domain,
+                        title=orchestrator_actions.action_title(items),
+                        payload={"items": items, "worker_reply": reply},
+                        run_id=run.id,
+                        rationale=reply,
+                    )
+                elif items:
+                    await orchestrator_actions.apply_items(session, items)
+            except (ProjectBusyError, ProjectValidationError) as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Agent returned an invalid reply: {exc}"
+                ) from exc
+            user_id, assistant_id = await _record_turn(
+                session, agent.slug, payload.message, reply, run.id,
+                conversation_id=payload.conversation_id,
+            )
+            return ChatResponse(
+                reply=reply,
                 agent=agent.slug,
                 user_message_id=user_id,
                 assistant_message_id=assistant_id,
@@ -1211,7 +1364,8 @@ async def _modify_proposal(
 ) -> ChatResponse:
     """One chat turn that revises a pending proposal in place (Modify
     with agent): the proposal's own agent rewrites title/rationale/payload from
-    the user's requested changes; acceptance still happens on the Overview."""
+    the user's requested changes; acceptance still happens on the Overview.
+    The turn is not chat history: the revised proposal is what is kept."""
     assert payload.proposal_id is not None
     try:
         proposal = await get_proposal(session, payload.proposal_id)
@@ -1226,6 +1380,19 @@ async def _modify_proposal(
         raise HTTPException(
             status_code=409, detail="This proposal has no agent to revise it"
         )
+
+    if proposal.kind == "project_document":
+        # The text lives in the document, so the agent rewrites only the
+        # chapters the user asked about.
+        from app.services.projects.work import modify_document
+
+        try:
+            reply = await modify_document(session, proposal, agent, payload.message)
+        except (ProjectBusyError, ProjectValidationError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (LLMRouterError, AgentEngineError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return ChatResponse(reply=reply, agent=agent.slug)
 
     input_data = {
         "message": payload.message,
@@ -1285,15 +1452,7 @@ async def _modify_proposal(
         raise HTTPException(status_code=422, detail=f"Invalid revised payload: {exc}") from exc
 
     reply = out.reply.strip() or "I revised the proposal."
-    user_id, assistant_id = await _record_turn(
-        session, agent.slug, payload.message, reply, run.id, conversation_id=payload.conversation_id
-    )
-    return ChatResponse(
-        reply=reply,
-        agent=agent.slug,
-        user_message_id=user_id,
-        assistant_message_id=assistant_id,
-    )
+    return ChatResponse(reply=reply, agent=agent.slug)
 
 
 async def _delegate_one(
@@ -1489,6 +1648,25 @@ async def _delegate_one(
             task="car_extract",
         )
         return result
+    if domain == "projects":
+        out, run, items = await _project_extract_turn(
+            session, engine, agent, payload.message, triggered_by="neuro",
+            recent_override=conversation_recent,
+        )
+        summary = _cap_words(out.reply.strip())
+        if not summary:
+            return None
+        try:
+            return await _finish_items(
+                items, model_requires=out.requires_confirmation, summary=summary, run=run,
+                task="project_extract",
+            )
+        except (ProjectBusyError, ProjectValidationError) as exc:
+            # The user must hear why nothing was started.
+            return await _finish_items(
+                [], model_requires=False, summary=f"Not done: {exc}.", run=run,
+                task="project_extract",
+            )
     if domain in ("finances", "body") and not _looks_like_question(payload.message):
         # Extract-first delegation with summary fallback: a weak model
         # that answers prose instead of action JSON still contributes
@@ -1802,13 +1980,23 @@ async def _neuro_turn(
         else:
             routed = route_domain(payload.message)
             routed_domains = [routed] if routed else tied_domains(payload.message)
+        if "projects" not in routed_domains:
+            from app.services.projects.projects import list_projects
+
+            named = names_project(
+                payload.message, [row.title for row in await list_projects(session)]
+            )
+            # One word of a title may be a coincidence, so it only decides
+            # when no other domain was recognised.
+            if named == "title" or (named and not routed_domains):
+                routed_domains = [*routed_domains, "projects"]
     # Wave-2 snapshot: inbox facts created by this turn's applied
     # actions (below) chain-react into untouched domains.
     from app.services import inbox as _inbox
 
     _inbox_before = {
         d: await _inbox.unread_ids(session, d)
-        for d in ("body", "finances", "car", "goals", "schedule")
+        for d in ("body", "finances", "car", "goals", "schedule", "projects")
     }
     for domain in routed_domains:
         result = await _run_one_delegation(session, engine, payload, domain, on_event)
@@ -1822,7 +2010,7 @@ async def _neuro_turn(
     if delegations and any(item.get("action_applied") for item in delegations):
         _already = {item["domain"] for item in delegations}
         _chained = 0
-        for domain in ("body", "finances", "car", "goals", "schedule"):
+        for domain in ("body", "finances", "car", "goals", "schedule", "projects"):
             if _chained >= 2:
                 break
             if domain in _already:
@@ -1888,9 +2076,16 @@ async def _neuro_turn(
     if recent:
         input_data["recent_messages"] = recent
 
+    web_results = 0
+    if payload.clarification is None and research.asks_for_web(payload.message):
+        web = await research.look_up(session, engine, NEURO_SLUG, payload.message, recent)
+        input_data["web_search"] = web
+        web_results = len(web.get("results") or [])
+
     slim: dict = {
         "message": payload.message,
         "agent": NEURO_SLUG,
+        "web_results": web_results,
         "memory_version": memory_doc.version if memory_doc else None,
         "domain_docs": [
             {"domain": d["domain"], "version": d["version"], "chars": len(d["content"])}
@@ -1968,26 +2163,30 @@ async def _neuro_turn(
     reply = ""
     if run.output_data:
         reply = run.output_data.get("result") or ""
-    user_id, assistant_id = await _record_turn(
-        session,
-        NEURO_SLUG,
-        payload.message,
-        reply,
-        run.id,
-        subagent_summary=subagent_summary,
-        conversation_id=payload.conversation_id,
-    )
-    # The delegated summary also lives in the worker's own thread (same
-    # run), so opening that agent's chat shows what it answered.
-    for item in delegations:
-        await chat_history.record_message(
+    user_id = assistant_id = None
+    # Answering an agent's question about an entry is an event chat: it
+    # never enters the history, the learned rule is what is kept.
+    if payload.clarification is None:
+        user_id, assistant_id = await _record_turn(
             session,
-            agent_slug=item["agent"].slug,
-            role="assistant",
-            text=item["summary"],
-            run_id=item["run"].id,
+            NEURO_SLUG,
+            payload.message,
+            reply,
+            run.id,
+            subagent_summary=subagent_summary,
             conversation_id=payload.conversation_id,
         )
+        # The delegated summary also lives in the worker's own thread (same
+        # run), so opening that agent's chat shows what it answered.
+        for item in delegations:
+            await chat_history.record_message(
+                session,
+                agent_slug=item["agent"].slug,
+                role="assistant",
+                text=item["summary"],
+                run_id=item["run"].id,
+                conversation_id=payload.conversation_id,
+            )
     if segments:
         segments.append(ChatSegment(agent=NEURO_SLUG, kind="answer", text=reply))
     return ChatResponse(

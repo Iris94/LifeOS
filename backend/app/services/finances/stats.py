@@ -18,8 +18,15 @@ from app.models.finance_transaction import FinanceTransaction
 from app.models.goal import Goal
 from app.services.goals.goals import OPEN_STATUSES, monthly_needed
 from app.services.finances.categories import UNSORTED, category_names
-from app.services.finances.dates import as_local, day_start, first_day, last_day, month_of
-from app.services.finances.months import ZERO, month_rows
+from app.services.finances.dates import (
+    as_local,
+    day_in_month,
+    day_start,
+    first_day,
+    last_day,
+    month_of,
+)
+from app.services.finances.months import ZERO, month_rows, next_period
 
 SAVINGS_LABELS = {None: "Extra money", "planned": "Planned"}
 
@@ -78,18 +85,42 @@ def category_label(row: FinanceTransaction, names: dict[UUID, str]) -> str:
     return names.get(row.category_id, UNSORTED) if row.category_id else UNSORTED
 
 
-async def _active_items(session: AsyncSession) -> set[UUID]:
-    result = await session.execute(
-        select(FinanceMonthlyItem).where(FinanceMonthlyItem.is_active.is_(True))
-    )
-    return {item.id for item in result.scalars().all()}
+async def _repeating_items(session: AsyncSession) -> dict[UUID, FinanceMonthlyItem]:
+    result = await session.execute(select(FinanceMonthlyItem))
+    return {item.id: item for item in result.scalars().all()}
+
+
+async def yearly_items(session: AsyncSession) -> list[dict]:
+    """What repeats once a year and when it is next due, the nearest first.
+    A row exists only in its month, so the rest of the year shows these."""
+    items = [
+        {
+            "id": item.id,
+            "type": item.type,
+            "kind": item.kind,
+            "title": item.title,
+            "amount": float(item.amount_bam),
+            "next_due": day_in_month(next_period(item), item.day),
+        }
+        for item in (await _repeating_items(session)).values()
+        if item.is_active and item.cadence == "yearly"
+    ]
+    return sorted(items, key=lambda item: (item["next_due"], item["title"]))
 
 
 async def transactions_out(
     session: AsyncSession, rows: list[FinanceTransaction]
 ) -> list[dict]:
     names = await category_names(session)
-    active = await _active_items(session)
+    items = await _repeating_items(session)
+
+    def repeating(row: FinanceTransaction) -> dict:
+        item = items.get(row.monthly_id) if row.monthly_id else None
+        return {
+            "repeats": item is not None and item.is_active,
+            "cadence": item.cadence if item is not None else None,
+        }
+
     return [
         {
             "id": row.id,
@@ -106,8 +137,9 @@ async def transactions_out(
             "period_month": row.period_month,
             "domain": row.domain,
             "extra_domains": list(row.extra_domains or []),
+            "project_id": row.project_id,
             "closes_month": row.closes_month,
-            "repeats": row.monthly_id in active,
+            **repeating(row),
             "source": row.source,
         }
         for row in rows
@@ -227,6 +259,7 @@ async def _get_overview_uncached(session: AsyncSession, today: date) -> dict:
                 or (row.kind == "planned" and row.type != "savings")
             ],
         ),
+        "yearly": await yearly_items(session),
         "domain_rows": await transactions_out(
             session,
             [
@@ -331,6 +364,15 @@ async def collect_finance_facts(
             }
             for row in in_month
             if row.monthly_id is not None and row.status == "expected"
+        ],
+        "yearly_costs_and_income": [
+            {
+                "title": item["title"],
+                "type": item["type"],
+                "next_due": str(item["next_due"]),
+                "amount_bam": item["amount"],
+            }
+            for item in await yearly_items(session)
         ],
         "goals": [
             {

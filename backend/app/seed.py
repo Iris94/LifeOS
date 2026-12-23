@@ -49,6 +49,7 @@ async def seed_neuro() -> None:
 # md_spec_path; these are their source files in the repo.
 SPEC_FILES_BY_SLUG = {
     "apex": "agents_specs/car.md",
+    "atlas": "agents_specs/projects.md",
     "herald": "agents_specs/schedule.md",
     "ledger": "agents_specs/finance.md",
     "summit": "agents_specs/goals.md",

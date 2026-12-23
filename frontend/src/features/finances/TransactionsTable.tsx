@@ -7,7 +7,7 @@ import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { flatTint } from '@/components/widgets/facet'
 import { NUMERIC_CELL_STYLE } from '@/features/body/workoutAppearance'
 import { formatDayMonth } from '@/lib/format'
-import { KIND_LABEL, money, TYPE_COLOR, TYPE_LABEL } from './display'
+import { kindLabel, money, TYPE_COLOR, TYPE_LABEL } from './display'
 import type { Transaction } from './schemas'
 
 interface TransactionsTableProps {
@@ -18,7 +18,7 @@ interface TransactionsTableProps {
   /** Off while the rows are only one page of more. */
   sortable: boolean
   onEdit: (row: Transaction) => void
-  onMonthly: (row: Transaction) => void
+  onRepeat: (row: Transaction) => void
   onDelete: (id: string) => void
 }
 
@@ -49,7 +49,7 @@ export function TransactionsTable({
   emptyText,
   sortable,
   onEdit,
-  onMonthly,
+  onRepeat,
   onDelete,
 }: TransactionsTableProps) {
   const columns = useMemo(
@@ -89,7 +89,7 @@ export function TransactionsTable({
         ),
         meta: { mobile: 'meta', style: typeWash },
       }),
-      helper.accessor((row) => (row.kind ? KIND_LABEL[row.kind] : ''), {
+      helper.accessor(kindLabel, {
         id: 'kind',
         header: 'Kind',
         sortFn: 'alphanumeric',
@@ -130,9 +130,9 @@ export function TransactionsTable({
                   variant="ghost"
                   size="icon-sm"
                   className="action-repeat"
-                  aria-label={`Repeat ${row.title} monthly`}
-                  title="Repeat monthly"
-                  onClick={() => onMonthly(row)}
+                  aria-label={`Repeat ${row.title}`}
+                  title="Repeat monthly or yearly"
+                  onClick={() => onRepeat(row)}
                 >
                   <Repeat />
                 </Button>
@@ -167,7 +167,7 @@ export function TransactionsTable({
         meta: { mobile: 'actions', align: 'right' },
       }),
     ],
-    [onEdit, onMonthly, onDelete],
+    [onEdit, onRepeat, onDelete],
   )
 
   return (

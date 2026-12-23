@@ -14,6 +14,8 @@ import { initialAnswer, questionSchema, type FinanceAnswer } from '@/features/fi
 import type { Transaction } from '@/features/finances/schemas'
 import { useSetGoalStatusMutation } from '@/features/goals/api'
 import type { Goal } from '@/features/goals/schemas'
+import { useUpdateProjectMutation } from '@/features/projects/api'
+import type { Project } from '@/features/projects/schemas'
 import { useCompleteNoteMutation, useDeleteNoteMutation } from '@/features/schedule/api'
 import type { ScheduleNote } from '@/features/schedule/schemas'
 import { toInputDate } from '@/lib/format'
@@ -216,6 +218,19 @@ export function ProposalActions({
   const answer = (given: FinanceAnswer) => () => accept.mutate({ id: proposal.id, answer: given })
   const dontAsk = { label: "Don't ask", onClick: () => reject.mutate(proposal.id) }
 
+  if (proposal.kind === 'project_question') {
+    return <Slots {...shared} solve={{ label: 'Answer', onClick: onOpen }} dismiss={dontAsk} />
+  }
+  if (proposal.kind === 'goal_complete') {
+    return (
+      <Slots
+        {...shared}
+        solve={{ label: 'Yes, done', onClick: () => accept.mutate({ id: proposal.id }) }}
+        dismiss={{ label: 'Not yet', onClick: () => reject.mutate(proposal.id) }}
+      />
+    )
+  }
+
   const question =
     proposal.kind === 'finance_question'
       ? questionSchema.safeParse(proposal.payload).data
@@ -343,6 +358,45 @@ export function GoalActions({
       dismiss={{ label: 'Failed', onClick: () => change('failed') }}
       pending={pending}
       error={error}
+    />
+  )
+}
+
+export function ProjectActions({ project, main }: { project: Project; main: MainVariant }) {
+  const update = useUpdateProjectMutation()
+  const [moving, setMoving] = useState(false)
+  if (moving) {
+    return (
+      <InlineField
+        label="New target date"
+        type="date"
+        min={tomorrow()}
+        pending={update.isPending}
+        error={update.error}
+        onSave={(target_date) =>
+          update.mutate(
+            { id: project.id, body: { target_date } },
+            { onSuccess: () => setMoving(false) },
+          )
+        }
+        onCancel={() => setMoving(false)}
+      />
+    )
+  }
+  return (
+    <Slots
+      main={main}
+      solve={{
+        label: 'Finished',
+        onClick: () => update.mutate({ id: project.id, body: { status: 'done' } }),
+      }}
+      change={{ label: 'Move', onClick: () => setMoving(true) }}
+      dismiss={{
+        label: 'Pause',
+        onClick: () => update.mutate({ id: project.id, body: { status: 'paused' } }),
+      }}
+      pending={update.isPending}
+      error={update.error}
     />
   )
 }

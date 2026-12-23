@@ -21,6 +21,7 @@ const DOMAIN_COLORS: Record<string, string> = {
   car: 'var(--tag-orange)',
   goals: 'var(--tag-rose)',
   schedule: 'var(--tag-blue)',
+  projects: 'var(--tag-petrol)',
 }
 
 const KIND_LABELS: Record<CouncilMessage['kind'], string> = {

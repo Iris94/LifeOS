@@ -16,6 +16,7 @@ import { GlassPanel } from '@/components/widgets/GlassPanel'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFoodAnalysisWatcher } from '@/features/body/useFoodAnalysis'
 import {
+  refreshAfterChat,
   sendChatStream,
   useChatActionsQuery,
   useChatHistoryQuery,
@@ -30,7 +31,7 @@ import {
 } from '@/features/briefing/api'
 import { initialAnswer } from '@/features/finances/question'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
-import { useUiStore } from '@/stores/ui-store'
+import { shownConversationId, useUiStore } from '@/stores/ui-store'
 import { stripEmoji } from '@/lib/format'
 import { AppHeader } from './AppHeader'
 import { NAV_GROUPS } from './nav-config'
@@ -82,6 +83,7 @@ export function AppShell() {
   const chatPending = useUiStore((state) => state.chatPending)
   const setChatPending = useUiStore((state) => state.setChatPending)
   const setChatPhase = useUiStore((state) => state.setChatPhase)
+  const openConversation = useUiStore((state) => state.openConversation)
   const appendChatMessage = useUiStore((state) => state.appendChatMessage)
   const chatAgent = useUiStore((state) => state.chatAgent)
   const chatModify = useUiStore((state) => state.chatModify)
@@ -90,12 +92,15 @@ export function AppShell() {
   const setChatClarify = useUiStore((state) => state.setChatClarify)
   const activeConversationId = useUiStore((state) => state.activeConversationId)
   const setActiveConversationId = useUiStore((state) => state.setActiveConversationId)
-  const clearChatMessages = useUiStore((state) => state.clearChatMessages)
+  const eventConversationId = useUiStore((state) => state.eventConversationId)
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
   const queryClient = useQueryClient()
-  const historyQuery = useChatHistoryQuery(chatAgent, activeConversationId)
+  const historyQuery = useChatHistoryQuery(
+    chatAgent,
+    eventConversationId ? null : activeConversationId, // an event chat is never stored
+  )
   const conversationsQuery = useConversationsQuery(chatAgent)
-  const chatActionsQuery = useChatActionsQuery(activeConversationId)
+  const chatActionsQuery = useChatActionsQuery(eventConversationId ?? activeConversationId)
   const agentsQuery = useAgentsQuery()
   const chatAgents =
     agentsQuery.data && agentsQuery.data.length > 0
@@ -142,17 +147,6 @@ export function AppShell() {
   // Event messages (food analysis, briefings) live only in the avatar
   // bubble (and, for chat turns, in the stored thread) — they never leak
   // into the session chat thread here.
-
-  const startNewChat = () => {
-    setActiveConversationId(crypto.randomUUID())
-    clearChatMessages()
-    setChatPhase(null)
-  }
-  const selectConversation = (id: string | null) => {
-    setActiveConversationId(id)
-    clearChatMessages()
-    setChatPhase(null)
-  }
 
   /** Accept/Reject the just-revised proposal from inside the chat. */
   const decideModifiedProposal = async (decision: 'accept' | 'reject') => {
@@ -206,11 +200,18 @@ export function AppShell() {
     // stored assistant id as their turnId so the merge drops them once
     // DB history for this turn lands (see ChatOverlay.mergeMessages).
     const localTurnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    let conversationId = activeConversationId
-    if (!conversationId) {
-      conversationId = crypto.randomUUID()
+    let conversationId: string
+    if (eventConversationId && (chatModify || chatClarify)) {
+      conversationId = eventConversationId
+    } else {
+      // The event is settled, so this is an ordinary message again.
+      if (eventConversationId) openConversation(activeConversationId)
+      conversationId = activeConversationId ?? crypto.randomUUID()
       setActiveConversationId(conversationId)
     }
+    // The user may open another chat before the answer arrives; it must
+    // not land there.
+    const isShown = () => shownConversationId(useUiStore.getState()) === conversationId
     appendChatMessage('user', text, targetSlug, { turnId: localTurnId })
     setChatPending(true)
     // One immediate acknowledgement per delegated turn: Neuro says it
@@ -269,6 +270,8 @@ export function AppShell() {
           }
         },
       )
+      refreshAfterChat(queryClient)
+      if (!isShown()) return
       const storedTurnId = response.assistant_message_id ?? localTurnId
       // Only Neuro's answer segment joins the thread. The question and
       // worker-summary segments are presentation for the agents panel
@@ -290,11 +293,7 @@ export function AppShell() {
           turnId: storedTurnId,
         })
       }
-      void queryClient.invalidateQueries({ queryKey: ['chat-history'] })
-      void queryClient.invalidateQueries({ queryKey: ['chat-conversations'] })
-      void queryClient.invalidateQueries({ queryKey: ['chat-actions'] })
       if (proposalId) {
-        void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
         // Revision done: keep the context and switch the banner to the
         // Accept/Reject decision instead of dropping back to the Overview.
         if (chatModify) {
@@ -313,7 +312,7 @@ export function AppShell() {
       // streak (the composer restores the text either way).
       const errorText = 'I could not answer. Your message is back in the chat box, try again.'
       const last = useUiStore.getState().chatMessages.at(-1)
-      if (last?.text !== errorText) {
+      if (isShown() && last?.text !== errorText) {
         appendChatMessage('agent', errorText, targetSlug)
       }
       throw error // ChatComposer keeps the typed text.
@@ -378,9 +377,9 @@ export function AppShell() {
         history={historyQuery.data ?? []}
         conversations={conversationsQuery.data ?? []}
         pendingActions={chatActionsQuery.data ?? []}
-        activeConversationId={activeConversationId}
-        onNewChat={startNewChat}
-        onSelectConversation={selectConversation}
+        activeConversationId={eventConversationId ? null : activeConversationId}
+        onNewChat={() => openConversation(null)}
+        onSelectConversation={openConversation}
         onAcceptModified={() => void decideModifiedProposal('accept')}
         onRejectModified={() => void decideModifiedProposal('reject')}
         onKeepEditingModified={keepEditingModified}
