@@ -52,6 +52,10 @@ export function AgentAvatar({ state = 'idle', size = 92, className }: AgentAvata
       role="img"
       aria-label="Neuro"
       className={cn('shrink-0', className)}
+      style={{
+        filter: barsActive ? 'drop-shadow(0 0 10px var(--gold))' : 'none',
+        transition: 'filter 300ms ease',
+      }}
     >
       {/* Outer ring: dashed circle + tick marks, clockwise 24s */}
       <g className="ai-core-ring ai-core-ring-outer">

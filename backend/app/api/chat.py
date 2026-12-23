@@ -2267,6 +2267,15 @@ async def _neuro_turn(
     if recent:
         input_data["recent_messages"] = recent
 
+    if payload.voice:
+        input_data["voice_mode"] = (
+            "This reply will be read aloud in a British voice. Answer in "
+            "English in at most 70 words: 2-4 short plain sentences, no "
+            "lists, links, code, tables or markdown emphasis. Everything "
+            "you would normally do still applies; only the length and "
+            "the spoken plainness change."
+        )
+
     web_results = 0
     if payload.clarification is None and research.asks_for_web(payload.message):
         web = await research.look_up(session, engine, NEURO_SLUG, payload.message, recent)

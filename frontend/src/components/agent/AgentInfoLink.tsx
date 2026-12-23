@@ -21,6 +21,8 @@ interface AgentInfoLinkProps {
   typewriter?: boolean
   /** Size classes of the avatar. */
   avatarClassName?: string
+  /** When set, clicking the avatar does this instead of toggling the bubble. */
+  onAvatarClick?: () => void
 }
 
 /** How long a fully typed message stays open before it closes by itself. */
@@ -47,6 +49,7 @@ export function AgentInfoLink({
   state = 'idle',
   typewriter = true,
   avatarClassName,
+  onAvatarClick,
 }: AgentInfoLinkProps) {
   const [speaking, setSpeaking] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -95,10 +98,16 @@ export function AgentInfoLink({
     <>
       <button
         type="button"
-        onClick={toggle}
-        disabled={!hasContent}
-        aria-expanded={open}
-        aria-label={open ? 'Hide Neuro message' : 'Show Neuro message'}
+        onClick={onAvatarClick ?? toggle}
+        disabled={!onAvatarClick && !hasContent}
+        aria-expanded={onAvatarClick ? undefined : open}
+        aria-label={
+          onAvatarClick
+            ? 'Open voice chat with Neuro'
+            : open
+              ? 'Hide Neuro message'
+              : 'Show Neuro message'
+        }
         className="enabled:hover:drop-shadow-glow block rounded-full transition-[--accent,--text-muted,filter] duration-200 [--text-muted:var(--core-ring)] enabled:hover:[--accent:var(--gold-hover)] enabled:hover:[--text-muted:var(--text)] disabled:cursor-default motion-reduce:transition-none"
       >
         <AgentAvatar

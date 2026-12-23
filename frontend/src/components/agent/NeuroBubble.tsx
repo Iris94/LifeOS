@@ -4,6 +4,7 @@ import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { useBriefingQuery } from '@/features/dashboard/api'
 import { useDayPhase } from '@/hooks/useDayPhase'
 import { formatTime } from '@/lib/format'
+import { speak } from '@/lib/speech'
 import { useUiStore } from '@/stores/ui-store'
 
 /** Greeting phase of day (independent of the day/night theme phase). */
@@ -12,9 +13,11 @@ function greetingPhase(date: Date): { key: string; greeting: string } {
   const dayKey = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   if (hour >= 6 && hour < 12) return { key: `${dayKey(date)}:morning`, greeting: 'Good morning' }
-  if (hour >= 12 && hour < 18) return { key: `${dayKey(date)}:afternoon`, greeting: 'Good afternoon' }
+  if (hour >= 12 && hour < 18)
+    return { key: `${dayKey(date)}:afternoon`, greeting: 'Good afternoon' }
   if (hour >= 18 && hour < 22) return { key: `${dayKey(date)}:evening`, greeting: 'Good evening' }
-  const nightDate = hour < 6 ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1) : date
+  const nightDate =
+    hour < 6 ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1) : date
   return { key: `${dayKey(nightDate)}:night`, greeting: 'Good night' }
 }
 
@@ -59,6 +62,9 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
   const agentMessageAt = useUiStore((state) => state.agentMessageAt)
   const agentPendingAt = useUiStore((state) => state.agentPendingAt)
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
+  const voiceOpen = useUiStore((state) => state.voiceOpen)
+  const setVoiceOpen = useUiStore((state) => state.setVoiceOpen)
+  const voiceSpeaking = useUiStore((state) => state.speaking)
 
   const phase = greetingPhase(now)
   const isOverview = useLocation().pathname === '/'
@@ -69,13 +75,28 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
       : ''
   const briefingMessage = seenAtMount || isOverview ? '' : briefingText || phase.greeting
 
+  // Speak the briefing once per greeting phase, in Ryan's British voice
+  // (server-generated, browser fallback inside lib/speech).
+  useEffect(() => {
+    if (!briefingMessage || seenAtMount || chatOpen || voiceOpen) return
+    const key = `voice-briefing:${phase.key}`
+    try {
+      if (window.sessionStorage.getItem(key)) return
+      window.sessionStorage.setItem(key, '1')
+    } catch {
+      return
+    }
+    const spoken = briefingText ? `${phase.greeting}. ${briefingMessage}` : briefingMessage
+    void speak(spoken)
+  }, [briefingMessage, briefingText, phase.key, phase.greeting, seenAtMount, chatOpen, voiceOpen])
+
   useEffect(() => {
     if (!seenAtMount && briefingMessage) markBubbleSeen(phase.key)
     // Mark once, on first display in this phase; seenAtMount is the gate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase.key])
 
-  if (chatOpen) return null
+  if (chatOpen || voiceOpen) return null
 
   return (
     <AgentInfoLink
@@ -86,7 +107,8 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
       title={agentMessage || !briefingText ? '' : phase.greeting}
       message={agentMessage ?? briefingMessage}
       timeLabel={formatTime(now)}
-      state={briefingQuery.isPending ? 'thinking' : 'idle'}
+      state={voiceSpeaking ? 'speaking' : briefingQuery.isPending ? 'thinking' : 'idle'}
+      onAvatarClick={() => setVoiceOpen(true)}
     />
   )
 }

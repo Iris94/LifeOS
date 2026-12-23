@@ -53,6 +53,24 @@ async function request(method: string, path: string, options: RequestOptions = {
   return parseJson(response)
 }
 
+/** POST helper returning audio bytes (voice synthesis), same auth/errors. */
+export async function apiPostAudio(path: string, body: unknown): Promise<Blob> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'audio/mpeg',
+      'Content-Type': 'application/json',
+      ...(await authHeaders()),
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    if (response.status === 401) notifyUnauthorized()
+    throw new Error(await errorMessage(response))
+  }
+  return response.blob()
+}
+
 /** GET helper. Validates the response with the given zod schema when provided. */
 export async function apiGet<T>(
   path: string,

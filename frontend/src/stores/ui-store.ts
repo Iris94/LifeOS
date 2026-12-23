@@ -79,6 +79,10 @@ interface UiState {
   mobileNavOpen: boolean
   /** Fullscreen chat overlay open (session only, never persisted). */
   chatOpen: boolean
+  /** Voice overlay open (session only, never persisted). */
+  voiceOpen: boolean
+  /** Neuro is speaking right now (briefing or voice reply). */
+  speaking: boolean
   /** Session chat thread (session only; durable memory lives in the DB). */
   chatMessages: ChatThreadMessage[]
   /** Agent the chat composer talks to (session only). */
@@ -127,6 +131,8 @@ interface UiState {
   setPhaseOverride: (phase: DayPhase | null) => void
   setMobileNavOpen: (open: boolean) => void
   setChatOpen: (open: boolean) => void
+  setVoiceOpen: (open: boolean) => void
+  setSpeaking: (speaking: boolean) => void
   setChatPending: (pending: boolean) => void
   setChatPhase: (phase: ChatPhase | null) => void
   setChatAgent: (slug: string) => void
@@ -135,10 +141,7 @@ interface UiState {
   /** Shows an ordinary conversation (null: a new, empty one). */
   openConversation: (id: string | null) => void
   /** Opens a clean, unstored chat for one event. */
-  startEventChat: (context: {
-    modify?: ChatModifyContext
-    clarify?: ChatClarifyContext
-  }) => void
+  startEventChat: (context: { modify?: ChatModifyContext; clarify?: ChatClarifyContext }) => void
   setChatModify: (modify: ChatModifyContext | null) => void
   setChatClarify: (clarify: ChatClarifyContext | null) => void
   appendChatMessage: (
@@ -209,6 +212,8 @@ export const useUiStore = create<UiState>()(
       phaseOverride: null,
       mobileNavOpen: false,
       chatOpen: false,
+      voiceOpen: false,
+      speaking: false,
       chatMessages: [],
       chatAgent: 'neuro',
       activeConversationId: storedConversation.id,
@@ -242,6 +247,8 @@ export const useUiStore = create<UiState>()(
         }
         set({ chatOpen: true })
       },
+      setVoiceOpen: (open) => set({ voiceOpen: open }),
+      setSpeaking: (speaking) => set({ speaking }),
       setChatPending: (pending) => set({ chatPending: pending }),
       setChatPhase: (phase) => set({ chatPhase: phase }),
       setChatAgent: (slug) => set({ chatAgent: slug }),

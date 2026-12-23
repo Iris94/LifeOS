@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { ChatOverlay } from '@/components/chat/ChatOverlay'
+import { VoiceOverlay } from '@/components/agent/VoiceOverlay'
 import { DayGradient } from '@/components/background/DayGradient'
 // Decorative particles load as a separate chunk after the shell paints.
 const NeuralBackground = lazy(() =>
@@ -25,10 +26,7 @@ import {
 } from '@/features/dashboard/api'
 import { useAgentsQuery } from '@/features/settings/api'
 import { useCouncilQuery } from '@/features/council/api'
-import {
-  useAcceptProposalMutation,
-  useRejectProposalMutation,
-} from '@/features/briefing/api'
+import { useAcceptProposalMutation, useRejectProposalMutation } from '@/features/briefing/api'
 import { initialAnswer } from '@/features/finances/question'
 import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { shownConversationId, useUiStore } from '@/stores/ui-store'
@@ -54,12 +52,30 @@ function modifyDecisionFromText(text: string): 'accept' | 'reject' | null {
     .replace(/[.!?]+$/, '')
     .trim()
   const accept = new Set([
-    'moze', 'moze naravno', 'naravno', 'prihvatam', 'prihvacam', 'ok', 'okay',
-    'u redu', 'u redu je', 'slazem se', 'potvrdjujem', 'accept', 'apply', 'da',
+    'moze',
+    'moze naravno',
+    'naravno',
+    'prihvatam',
+    'prihvacam',
+    'ok',
+    'okay',
+    'u redu',
+    'u redu je',
+    'slazem se',
+    'potvrdjujem',
+    'accept',
+    'apply',
+    'da',
   ])
   const reject = new Set([
-    'ne', 'odbijam', 'odbacujem', 'ne prihvatam', 'ne prihvacam', 'reject',
-    'discard', 'odustajem',
+    'ne',
+    'odbijam',
+    'odbacujem',
+    'ne prihvatam',
+    'ne prihvacam',
+    'reject',
+    'discard',
+    'odustajem',
   ])
   if (accept.has(normalized)) return 'accept'
   if (reject.has(normalized)) return 'reject'
@@ -176,7 +192,6 @@ export function AppShell() {
     const ctx = useUiStore.getState().chatModify
     if (ctx?.revised) setChatModify({ ...ctx, revised: false })
   }
-
 
   // Explicit steps, in order: user bubble appears, thinking stays until
   // the server answers successfully, then the reply replaces thinking.
@@ -390,6 +405,10 @@ export function AppShell() {
           domain: 'domain' in agent ? (agent.domain ?? null) : null,
         }))}
       />
+
+      {/* Voice layer: fullscreen, above the chat layer; its transcript is
+          saved as its own Neuro chat session. */}
+      <VoiceOverlay />
 
       {/* Chat: docked under the content on phones/tablets, floating over
         it on desktop so the content keeps the full height. Only the

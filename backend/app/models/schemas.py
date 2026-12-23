@@ -222,6 +222,9 @@ class ChatRequest(BaseModel):
     # Set when this turn answers a sub-agent's entry clarification; the
     # answer may become a durable rule in that agent's domain document.
     clarification: ClarificationContext | None = None
+    # Voice mode: the reply will be spoken aloud (see api/voice.py), so
+    # Neuro keeps it short and plain — capabilities are unchanged.
+    voice: bool = False
 
     @field_validator("message", mode="before")
     @classmethod
@@ -236,6 +239,10 @@ class ChatRequest(BaseModel):
         if isinstance(value, str):
             return value.strip().lower() or "neuro"
         return value
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
 
 
 class ClarificationOut(BaseModel):
