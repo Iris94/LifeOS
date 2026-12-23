@@ -166,8 +166,11 @@ CHECK = {
 }
 OUTLINE = {
     "title": "First architecture",
-    "chapters": [{"heading": "Data", "brief": "Tables"}, {"heading": "API", "brief": "Routes"}],
-    "files": [],
+    "chapters": [
+        {"heading": "Data", "brief": "Tables", "files": ["src/app.py"]},
+        {"heading": "API", "brief": "Routes"},
+    ],
+    "files": ["README.md"],
     "research": [],
 }
 FINAL = {
@@ -437,6 +440,12 @@ def test_first_night_writes_a_version(ready, engine, github):
     assert proposal.payload == {
         "project_id": str(project.id), "document_id": str(document.id),
     }
+    # Each chapter was written from its own files only; the one without
+    # assigned files falls back to the first files read.
+    assert document.outline["chapters"][0]["files"] == ["src/app.py"]
+    chapter_calls = [data for task, data in engine.calls if task == "project_chapter"]
+    assert [row["path"] for row in chapter_calls[0]["files"]] == ["src/app.py"]
+    assert [row["path"] for row in chapter_calls[1]["files"]] == ["src/app.py", "README.md"]
 
 
 def test_small_change_updates_progress_without_a_version(ready, engine, github):

@@ -74,6 +74,9 @@ class CheckOut(BaseModel):
 class ChapterPlan(BaseModel):
     heading: str = Field(min_length=1, max_length=150)
     brief: str = Field(default="", max_length=2000)
+    # Paths this chapter must read; the chapter call gets only these files
+    # instead of every file the outline looked at.
+    files: list[str] = Field(default_factory=list)
 
 
 class OutlineOut(BaseModel):
@@ -344,13 +347,28 @@ class Work:
 
         # The files are read again at the same commit: code is not kept in
         # our database, and a continued night must see what the plan saw.
-        files: list[dict] = []
+        # Each chapter is then written from its own files only, not from
+        # everything the outline looked at; with none assigned it falls
+        # back to the first few files read.
+        by_path: dict[str, dict] = {}
         reader = await self.open_reader(github, document.base_sha)
         if reader is not None:
-            files = await reader.read_many(document.outline.get("files") or [], DEEP_FILES)
+            wanted = list(document.outline.get("files") or [])
+            wanted += [
+                path
+                for chapter in document.outline["chapters"]
+                for path in (chapter.get("files") or [])
+            ]
+            read = await reader.read_many(wanted, DEEP_FILES * 2)
+            by_path = {row["path"]: row for row in read}
         for index, chapter in enumerate(document.outline["chapters"]):
             if chapter.get("body"):
                 continue
+            chosen = [
+                by_path[path] for path in (chapter.get("files") or [])[:6] if path in by_path
+            ]
+            if not chosen:
+                chosen = list(by_path.values())[:4]
             body = await self.ask(
                 "project_chapter",
                 {
@@ -368,7 +386,7 @@ class Work:
                         else ""
                     ),
                     "open_items": plans.open_items(latest_published(documents)),
-                    "files": files,
+                    "files": chosen,
                     "web_results": document.outline.get("web_results") or [],
                 },
             )
@@ -433,7 +451,18 @@ class Work:
         names = [self.project.title, *(self.project.repo_full_name or "").split("/")]
         queries = research.parse_queries(out.research, names)
         # The outline may ask for more files; the first ones stay in front.
-        wanted = [file["path"] for file in files] + out.files
+        # Each chapter keeps its own file list so its call reads only those.
+        allowed = set(reader.paths) if reader is not None else set()
+        wanted = (
+            [file["path"] for file in files]
+            + [
+                path.strip()
+                for row in out.chapters
+                for path in row.files
+                if path.strip() in allowed
+            ]
+            + out.files
+        )
         document = ProjectDocument(
             project_id=self.project.id,
             title=_one_line(out.title),
@@ -442,7 +471,15 @@ class Work:
             request=request,
             outline={
                 "chapters": [
-                    {"heading": _one_line(row.heading), "brief": row.brief}
+                    {
+                        "heading": _one_line(row.heading),
+                        "brief": row.brief,
+                        "files": list(
+                            dict.fromkeys(
+                                path.strip() for path in row.files if path.strip() in allowed
+                            )
+                        )[:6],
+                    }
                     for row in out.chapters[:MAX_CHAPTERS]
                 ],
                 "files": list(dict.fromkeys(wanted))[: DEEP_FILES * 2],
