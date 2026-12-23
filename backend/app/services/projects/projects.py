@@ -10,6 +10,7 @@ from typing import get_args
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_proposal import AgentProposal
@@ -129,6 +130,26 @@ async def _check_goal(session: AsyncSession, goal_id: UUID | None) -> None:
         raise ProjectValidationError("This goal does not exist")
 
 
+async def _check_repo_free(
+    session: AsyncSession,
+    repo_full_name: str | None,
+    exclude_id: UUID | None = None,
+) -> None:
+    """One project per repository, whoever links it (page, chat, agent)."""
+    if not repo_full_name:
+        return
+    result = await session.execute(
+        select(Project).where(Project.repo_full_name == repo_full_name)
+    )
+    owner = next(
+        (row for row in result.scalars().all() if row.id != exclude_id), None
+    )
+    if owner is not None:
+        raise ProjectValidationError(
+            f"Repository '{repo_full_name}' is already linked to project '{owner.title}'"
+        )
+
+
 async def _free_color(session: AsyncSession) -> str:
     used = Counter(row.color_key for row in await list_projects(session))
     return min(COLOR_ORDER, key=lambda key: used[key])
@@ -136,6 +157,7 @@ async def _free_color(session: AsyncSession) -> str:
 
 async def create_project(session: AsyncSession, payload: ProjectCreate) -> Project:
     await _check_goal(session, payload.goal_id)
+    await _check_repo_free(session, payload.repo_full_name)
     values = payload.model_dump()
     values["repo_branch"] = values["repo_branch"] or "main"
     values["color_key"] = values["color_key"] or await _free_color(session)
@@ -147,7 +169,13 @@ async def create_project(session: AsyncSession, payload: ProjectCreate) -> Proje
         work_failed=False,
     )
     session.add(project)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:  # the unique constraint raced the check above
+        await session.rollback()
+        raise ProjectValidationError(
+            f"Repository '{payload.repo_full_name}' is already linked to another project"
+        ) from exc
     await session.refresh(project)
     await _emit(session, project)
     return project
@@ -169,6 +197,10 @@ async def update_project(
         changes["color_key"] = await _free_color(session)
     if "goal_id" in changes:
         await _check_goal(session, changes["goal_id"])
+    if "repo_full_name" in changes:
+        await _check_repo_free(
+            session, changes["repo_full_name"], exclude_id=project.id
+        )
     if "progress_md" in changes:
         set_progress(project, changes.pop("progress_md"))
     new_repo = changes.get("repo_full_name", project.repo_full_name)
@@ -182,7 +214,13 @@ async def update_project(
     for field, value in changes.items():
         setattr(project, field, value)
     project.updated_at = datetime.now(timezone.utc)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:  # the unique constraint raced the check above
+        await session.rollback()
+        raise ProjectValidationError(
+            f"Repository '{changes.get('repo_full_name')}' is already linked to another project"
+        ) from exc
     await session.refresh(project)
     await _emit(session, project)
     gone = before - set(_targets(project))
@@ -222,6 +260,9 @@ async def delete_project(session: AsyncSession, project_id: UUID) -> None:
         proposal.decided_at = datetime.now(timezone.utc)
     for document in await project_documents(session, project_id):
         await session.delete(document)
+    # Deselect first: once the project is gone its repository is free to be
+    # linked to another project.
+    project.repo_full_name = None
     await session.delete(project)
     await session.commit()
     await inbox.tombstone(

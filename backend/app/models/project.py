@@ -40,6 +40,8 @@ class Project(Base):
             name="ck_projects_status",
         ),
         CheckConstraint("budget_bam IS NULL OR budget_bam > 0", name="ck_projects_budget"),
+        # One project per repository; deleting a project frees its repository.
+        UniqueConstraint("repo_full_name", name="uq_projects_repo_full_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)

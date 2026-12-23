@@ -30,7 +30,9 @@ const PROJECT = {
   work_failed: false,
   latest_version: 2,
   waiting_document_id: null,
-  items: [{ id: 'W1', text: 'Add login', done_when: 'A user can log in', status: 'open', note: '' }],
+  items: [
+    { id: 'W1', text: 'Add login', done_when: 'A user can log in', status: 'open', note: '' },
+  ],
 }
 
 const VERSION = {
@@ -86,7 +88,9 @@ function renderPage(project: object = {}, path = '/projects') {
     }),
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <MemoryRouter initialEntries={[path]}>
         <ProjectsPage />
       </MemoryRouter>
@@ -118,11 +122,14 @@ describe('ProjectsPage', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Add project' }))
     await user.type(dialog.getByLabelText('Title'), 'Tetris')
     await user.click(dialog.getByRole('button', { name: 'Pine' }))
-    await user.click(dialog.getByRole('button', { name: 'Repository: none' }))
     const tile = await dialog.findByRole('button', { name: 'me/tetris' })
     expect(tile).toHaveTextContent('Falling blocks')
+    // me/coffee already belongs to the existing Coffee tracker project.
+    expect(
+      dialog.getByRole('button', { name: /me\/coffee \(used by Coffee tracker\)/ }),
+    ).toBeDisabled()
     await user.click(tile)
-    expect(dialog.queryByRole('button', { name: 'me/coffee' })).not.toBeInTheDocument()
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
     await user.click(dialog.getByRole('button', { name: 'Add project' }))
     await waitFor(() =>
       expect(calls[0]?.body).toMatchObject({ color_key: 'pine', repo_full_name: 'me/tetris' }),

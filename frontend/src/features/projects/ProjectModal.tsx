@@ -228,6 +228,7 @@ export function ProjectModal({
           </label>
           <RepositoryPicker
             value={form.repo}
+            currentProjectId={project?.id}
             onChange={(repo) => set({ repo, branch: repo === form.repo ? form.branch : '' })}
           />
           {form.repo && (
