@@ -23,6 +23,7 @@ from app.models.schedule_note import ScheduleNote
 from app.models.job_run import JobRun
 from app.models.memory_note import MemoryNote
 from app.models.neuro_briefing import NeuroBriefing
+from app.models.playbook_amendment import PlaybookAmendment
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
 
@@ -55,6 +56,7 @@ __all__ = [
     "JobRun",
     "MemoryNote",
     "NeuroBriefing",
+    "PlaybookAmendment",
     "WorkoutLog",
     "WorkoutTemplate",
 ]

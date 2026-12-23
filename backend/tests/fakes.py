@@ -30,6 +30,7 @@ from app.models.project import Project, ProjectDocument
 from app.models.schedule_event import ScheduleEvent
 from app.models.schedule_note import ScheduleNote
 from app.models.neuro_briefing import NeuroBriefing
+from app.models.playbook_amendment import PlaybookAmendment
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
 
@@ -64,6 +65,7 @@ MODELS = (
     Project,
     ProjectDocument,
     Integration,
+    PlaybookAmendment,
 )
 
 

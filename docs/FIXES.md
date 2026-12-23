@@ -266,8 +266,9 @@ postoji na njenoj strani.
 
 ## F11. Dopuna playbooka se na produkciji vjerovatno ne može prihvatiti
 
-> Zapisano 2026-12-23. **Status: otvoreno.** Nađeno čitanjem koda, nije
-> isprobano na serveru.
+> Zapisano 2026-12-23. **Status: popravljeno 2026-12-23** — dopune žive u
+> bazi (migracija `0035_playbook_amendments`, backfill iz već prihvaćenih
+> prijedloga), `AgentEngine` ih učitava odmah poslije osnovnog playbooka.
 
 **Simptom (očekivan):** Accept na prijedlogu `playbook_amendment` na
 Overview završi greškom, a prijedlog ostaje na čekanju. Lokalno radi.

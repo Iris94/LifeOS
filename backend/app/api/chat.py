@@ -1134,7 +1134,7 @@ async def _clarify_turn(
     if amendment and agent.domain:
         # General behaviour lessons do not enter the playbook directly:
         # they become an Overview proposal and apply only on acceptance
-        # (services/proposals.py appends to <domain>.amendments.md).
+        # (services/proposals.py records it in playbook_amendments).
         session.add(
             AgentProposal(
                 domain=agent.domain,

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.models.agent import Agent
 from app.models.agent_run import AgentRun
+from app.models.playbook_amendment import PlaybookAmendment
 from app.services.llm_router import LLMRouter
 
 
@@ -890,34 +891,44 @@ _CONTEXT_PRIORITY_KEYS = (
 )
 
 
-def append_playbook_amendment(domain_key: str, amendment: str) -> str:
-    """Append one user-accepted playbook amendment (Overview proposal).
+async def append_playbook_amendment(
+    session: AsyncSession,
+    domain_key: str,
+    amendment: str,
+    proposal_id: UUID | None = None,
+) -> str:
+    """Record one user-accepted playbook amendment (Overview proposal).
 
-    Amendments live next to the base playbook in
-    ``agents_specs/playbooks/<key>.amendments.md`` and load right after
-    it on every run. Returns the file name (stored as the proposal's
-    applied resource). Raises ValueError for an unknown domain key so a
-    stray proposal can never write outside the playbook directory.
+    Amendments live in the database (``playbook_amendments``), not in a
+    file next to the base playbook: the production container mounts
+    ``agents_specs`` read-only, and a file written on one machine never
+    reaches the others (FIXES.md F11). The row is written in the same
+    transaction as the proposal's acceptance, and ``proposal_id`` is
+    unique, so a repeated accept can never duplicate the entry. Returns
+    the amendment id (stored as the proposal's applied resource). Raises
+    ValueError for an unknown domain key so a stray proposal can never
+    write an amendment no playbook will load.
     """
     if domain_key not in PLAYBOOK_KEYS:
         raise ValueError(f"No playbook for domain key '{domain_key}'")
     text = amendment.strip()
     if not text:
         raise ValueError("Playbook amendment is empty")
-    path = (
-        get_settings().agents_specs_dir
-        / "playbooks"
-        / f"{domain_key}.amendments.md"
+    if proposal_id is not None:
+        result = await session.execute(
+            select(PlaybookAmendment).where(
+                PlaybookAmendment.proposal_id == proposal_id
+            )
+        )
+        existing = result.scalars().first()
+        if existing is not None:
+            return str(existing.id)
+    row = PlaybookAmendment(
+        domain_key=domain_key, text=text, proposal_id=proposal_id
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_file() and text in path.read_text(encoding="utf-8"):
-        # File append is not transactional with the proposal commit;
-        # a retry after a failed commit must not duplicate the entry.
-        return path.name
-    stamp = datetime.now(timezone.utc).date().isoformat()
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(f"\n\n## Amendment — {stamp}\n\n{text}\n")
-    return path.name
+    session.add(row)
+    await session.flush()
+    return str(row.id)
 
 
 class AgentEngineError(RuntimeError):
@@ -993,17 +1004,17 @@ class AgentEngine:
             f"Spec file for agent '{agent.slug}' not found (md_spec_path={agent.md_spec_path})"
         )
 
-    def _load_playbook(self, agent: Agent) -> str:
+    async def _load_playbook(self, agent: Agent) -> str:
         """Domain playbook from ``agents_specs/playbooks/<key>.md``.
 
         The playbook is the agent's behaviour foundation (decision
         levels, dates, examples), owned by code and loaded for every
         run of that domain's agent — independent of the personality
         spec, which may come from Settings/DB. Accepted amendments
-        (``<key>.amendments.md``, written only when the user accepts a
-        playbook_amendment proposal on the Overview) load right after the
-        base playbook. Missing file = no playbook (older agents keep
-        working unchanged).
+        (``playbook_amendments`` rows, written only when the user accepts
+        a playbook_amendment proposal on the Overview) load right after
+        the base playbook, oldest first. Missing file = no base playbook
+        (older agents keep working unchanged).
         """
         key = "neuro" if agent.slug == "neuro" else (agent.domain or "")
         if key not in PLAYBOOK_KEYS:
@@ -1013,13 +1024,27 @@ class AgentEngine:
         base = playbooks_dir / f"{key}.md"
         if base.is_file():
             parts.append(base.read_text(encoding="utf-8").strip())
-        amendments = playbooks_dir / f"{key}.amendments.md"
-        if amendments.is_file():
-            text = amendments.read_text(encoding="utf-8").strip()
-            if text:
+        result = await self._session.execute(
+            select(PlaybookAmendment)
+            .where(PlaybookAmendment.domain_key == key)
+            .order_by(PlaybookAmendment.created_at)
+        )
+        rows = result.scalars().all()
+        if rows:
+            chunks: list[str] = []
+            for row in rows:
+                text = row.text.strip()
+                if not text:
+                    continue
+                if row.created_at is not None:
+                    stamp = row.created_at.date().isoformat()
+                    chunks.append(f"## Amendment — {stamp}\n\n{text}")
+                else:
+                    chunks.append(text)
+            if chunks:
                 parts.append(
                     "# Accepted playbook amendments (user-approved)\n\n"
-                    + text
+                    + "\n\n".join(chunks)
                 )
         return "\n\n".join(part for part in parts if part)
 
@@ -1057,7 +1082,7 @@ class AgentEngine:
             await self._session.commit()
 
             spec = self._load_spec(agent)
-            playbook = self._load_playbook(agent)
+            playbook = await self._load_playbook(agent)
             if playbook:
                 spec = f"{spec}\n\n{playbook}"
             if task is not None:

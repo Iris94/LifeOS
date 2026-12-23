@@ -205,11 +205,13 @@ async def accept_proposal(
         if not amendment:
             raise ProposalStateError("Playbook amendment is empty")
         try:
-            applied_file = append_playbook_amendment(proposal.domain, amendment)
+            amendment_id = await append_playbook_amendment(
+                session, proposal.domain, amendment, proposal_id=proposal.id
+            )
         except ValueError as exc:
             raise ProposalStateError(str(exc)) from exc
         proposal.status = "applied"
-        proposal.applied_resource_id = applied_file
+        proposal.applied_resource_id = amendment_id
         proposal.decided_at = now
     elif proposal.kind == "goal_create":
         goal = await create_goal_service(session, GoalCreate.model_validate(proposal.payload))
