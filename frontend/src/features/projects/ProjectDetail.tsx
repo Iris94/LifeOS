@@ -12,7 +12,11 @@ import { Modal } from '@/components/ui/modal'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmButton } from '@/components/widgets/ConfirmButton'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
-import { useProposalsQuery } from '@/features/briefing/api'
+import {
+  useAcceptProposalMutation,
+  useProposalsQuery,
+  useRejectProposalMutation,
+} from '@/features/briefing/api'
 import { ProposalModal } from '@/features/briefing/ProposalModal'
 import type { AgentProposal } from '@/features/briefing/schemas'
 import { useModifyProposal } from '@/features/briefing/useModifyProposal'
@@ -33,7 +37,10 @@ import type { Project, ProjectDocument } from './schemas'
 function Facts({ project }: { project: Project }) {
   const facts: [string, ReactNode][] = [
     ['Status', STATUS_LABELS[project.status]],
-    ['Version', project.latest_version === null ? 'None yet' : versionLabel(project.latest_version)],
+    [
+      'Version',
+      project.latest_version === null ? 'None yet' : versionLabel(project.latest_version),
+    ],
     ['Due', project.target_date ? formatDayMonth(project.target_date) : 'No date'],
     ['Budget', moneyLine(project)],
     [
@@ -54,17 +61,12 @@ function Facts({ project }: { project: Project }) {
     ],
   ]
   return (
-    <GlassPanel
-      as="section"
-      padding="none"
-      aria-label="Facts"
-      className="col-span-12"
-    >
+    <GlassPanel as="section" padding="none" aria-label="Facts" className="col-span-12">
       <dl className="laptop:grid-cols-5 grid grid-cols-2">
         {facts.map(([label, value]) => (
           <div
             key={label}
-            className="border-table-line laptop:border-b-0 laptop:border-r min-w-0 border-b px-5 py-3 last:border-0 max-laptop:last:col-span-2"
+            className="border-table-line laptop:border-b-0 laptop:border-r max-laptop:last:col-span-2 min-w-0 border-b px-5 py-3 last:border-0"
           >
             <dt className="text-text-muted text-xs">{label}</dt>
             <dd className="text-text mt-0.5 truncate text-sm font-semibold">{value}</dd>
@@ -146,7 +148,15 @@ function Progress({ project }: { project: Project }) {
 }
 
 /** Orders for the agent: one answer now, or a thorough version at night. */
-function Work({ project, onReview }: { project: Project; onReview?: () => void }) {
+function Work({
+  project,
+  onReview,
+  waitingTitle,
+}: {
+  project: Project
+  onReview?: () => void
+  waitingTitle?: string | null
+}) {
   const order = useOrderWorkMutation()
   const update = useUpdateProjectMutation()
   const [request, setRequest] = useState('')
@@ -164,7 +174,10 @@ function Work({ project, onReview }: { project: Project; onReview?: () => void }
         <CoreLoader variant="inline" size={44} label="The agent is working on it" />
       ) : waits ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="text-text text-sm">A new version waits for your decision.</p>
+          <p className="text-text text-sm">
+            A new version waits for your decision.
+            {waitingTitle && <span className="text-text-muted block">{waitingTitle}</span>}
+          </p>
           <Button type="button" variant="primary" size="sm" disabled={!onReview} onClick={onReview}>
             Review it
           </Button>
@@ -187,8 +200,8 @@ function Work({ project, onReview }: { project: Project; onReview?: () => void }
             />
           </label>
           <p className="text-text-muted text-xs">
-            Now is short and cheap; empty only checks the repository and updates where it
-            stands, unless the plan has to change. Tonight is long and thorough.
+            Now is short and cheap; empty only checks the repository and updates where it stands,
+            unless the plan has to change. Tonight is long and thorough.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={order.isPending}>
@@ -223,9 +236,13 @@ function Work({ project, onReview }: { project: Project; onReview?: () => void }
       {!project.working && project.work_note && (
         <p
           role={project.work_failed ? 'alert' : undefined}
-          className={project.work_failed ? 'text-gold-text mt-3 text-sm' : 'text-text-muted mt-3 text-sm'}
+          className={
+            project.work_failed ? 'text-gold-text mt-3 text-sm' : 'text-text-muted mt-3 text-sm'
+          }
         >
-          {project.work_failed ? `The last run failed: ${project.work_note}` : `Last run: ${project.work_note}`}
+          {project.work_failed
+            ? `The last run failed: ${project.work_note}`
+            : `Last run: ${project.work_note}`}
         </p>
       )}
       {error && <InlineError className="mt-2">Could not do this ({error.message}).</InlineError>}
@@ -324,8 +341,61 @@ function Versions({ project }: { project: Project }) {
   )
 }
 
+/** The agent's open question for this project, answered where it belongs. */
+function ProjectQuestion({ proposal }: { proposal: AgentProposal }) {
+  const accept = useAcceptProposalMutation()
+  const reject = useRejectProposalMutation()
+  const [answer, setAnswer] = useState('')
+  const busy = accept.isPending || reject.isPending
+  const error = accept.error ?? reject.error
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-text text-sm">{String(proposal.payload.question ?? '')}</p>
+      <Textarea
+        aria-label="Answer"
+        rows={3}
+        maxLength={4000}
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        placeholder="Your answer joins the project description"
+      />
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={() => reject.mutate(proposal.id)}
+        >
+          Do not ask again
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          disabled={busy || !answer.trim()}
+          onClick={() => accept.mutate({ id: proposal.id, answer: { text: answer.trim() } })}
+        >
+          Answer
+        </Button>
+      </div>
+      {error && <InlineError>Could not save this answer ({error.message}).</InlineError>}
+    </div>
+  )
+}
+
 /** Everything the agent does for the project, in one panel. */
-function AgentPanel({ project, onReview }: { project: Project; onReview?: () => void }) {
+function AgentPanel({
+  project,
+  onReview,
+  waitingTitle,
+  questions,
+}: {
+  project: Project
+  onReview?: () => void
+  waitingTitle?: string | null
+  questions: AgentProposal[]
+}) {
   const agent = useAgentsQuery().data?.find((row) => row.domain === 'projects')
   return (
     <GlassPanel className="laptop:col-span-5 desktop:col-span-4 col-span-12 flex flex-col gap-5 self-start">
@@ -335,7 +405,15 @@ function AgentPanel({ project, onReview }: { project: Project; onReview?: () => 
           {agent?.name ?? 'Projects agent'}
         </h2>
       </div>
-      <Work project={project} onReview={onReview} />
+      <Work project={project} onReview={onReview} waitingTitle={waitingTitle} />
+      {questions.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-text-muted text-xs">{agent?.name ?? 'Projects agent'} asks</h3>
+          {questions.map((proposal) => (
+            <ProjectQuestion key={proposal.id} proposal={proposal} />
+          ))}
+        </div>
+      )}
       <Versions project={project} />
       <Repository project={project} />
     </GlassPanel>
@@ -358,6 +436,9 @@ export function ProjectDetail({
   const [reviewing, setReviewing] = useState<AgentProposal | null>(null)
   const waiting = proposals.data?.find(
     (row) => row.payload.document_id === project.waiting_document_id,
+  )
+  const questions = (proposals.data ?? []).filter(
+    (row) => row.kind === 'project_question' && row.payload.project_id === project.id,
   )
 
   return (
@@ -415,7 +496,10 @@ export function ProjectDetail({
           <PageSection title="Work items">
             <ul className="flex flex-col">
               {project.items.map((item) => (
-                <li key={item.id} className="border-table-line flex gap-3 border-b py-2.5 text-sm last:border-b-0">
+                <li
+                  key={item.id}
+                  className="border-table-line flex gap-3 border-b py-2.5 text-sm last:border-b-0"
+                >
                   <span className="text-gold-text w-12 shrink-0 font-mono">{item.id}</span>
                   <span className="min-w-0 flex-1">
                     <span className="text-text">{item.text}</span>
@@ -442,7 +526,12 @@ export function ProjectDetail({
         )}
       </div>
 
-      <AgentPanel project={project} onReview={waiting && (() => setReviewing(waiting))} />
+      <AgentPanel
+        project={project}
+        onReview={waiting && (() => setReviewing(waiting))}
+        waitingTitle={waiting?.title}
+        questions={questions}
+      />
 
       {reviewing && (
         <ProposalModal

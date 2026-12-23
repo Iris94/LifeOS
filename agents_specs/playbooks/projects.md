@@ -48,6 +48,12 @@ project: never invent the missing parts.
 - Name versions, limits and functions of a library only when they are in
   the repository or in the search results; otherwise mark them "to check".
 - Order the work so that something works after every item.
+- Where words alone would make the reader reconstruct a shape in their
+  head — layers, data flow, a state machine, who calls whom — draw it in
+  ASCII in a fenced `text` block, with the real module and type names.
+  Keep it small and honest: boxes, arrows, one label per edge. A diagram
+  accompanies the decision and its reason, never replaces them; do not
+  draw when a sentence already says it plainly.
 
 ## Examples
 

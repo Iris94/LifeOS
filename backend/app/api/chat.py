@@ -339,6 +339,39 @@ async def _live_facts(session: AsyncSession, domain: str) -> dict:
                     for event in events
                 ],
             }
+        if domain == "projects":
+            from app.services.projects.projects import (
+                is_working,
+                latest_published,
+                list_projects,
+                project_documents,
+            )
+
+            rows = []
+            for project in await list_projects(session):
+                if project.status == "done":
+                    continue
+                documents = await project_documents(session, project.id)
+                waiting = next(
+                    (doc for doc in documents if doc.status == "pending"), None
+                )
+                latest = latest_published(documents)
+                rows.append(
+                    {
+                        "title": project.title,
+                        "status": project.status,
+                        "repo_full_name": project.repo_full_name,
+                        "working": is_working(project),
+                        "work_note": project.work_note or None,
+                        "waiting_version": (
+                            {"title": waiting.title, "mode": waiting.mode}
+                            if waiting
+                            else None
+                        ),
+                        "latest_version": latest.version if latest else None,
+                    }
+                )
+            return {"projects": rows[:10]}
     except Exception:
         logger.warning("Live facts for %s failed", domain, exc_info=True)
     return {}
