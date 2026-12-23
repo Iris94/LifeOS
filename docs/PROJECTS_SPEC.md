@@ -38,7 +38,6 @@ Projects prati moje coding projekte od ideje do završetka. Agent zna šta je pr
 | `extra_domains` | vidljivost u drugim domenama, kao kod Goals |
 | `repo_full_name`, `repo_branch` | opciono; grana je po pravilu `main` |
 | `nightly_enabled` | uključuje noćni rad za ovaj projekat |
-| `nightly_request` | jednokratna naredba za ovu noć, npr. "razradi auth" |
 | `last_seen_sha`, `last_checked_at` | dokle je agent pročitao repozitorij |
 
 **`project_documents`**: jedan red po prijedlogu ili verziji: `project_id`, `version`, `title`, `mode` (`deep` / `quick`), `status` (`draft`, `pending`, `published`, `rejected`), `content_md`, `items` (stavke s oznakama), `path`, `commit_sha`, `base_sha`.
@@ -95,9 +94,8 @@ the rest of the file and never create new versions; Life OS writes those.
 GitHub provjera ne troši LLM tokene. To je jedan mali zahtjev po projektu: "koji je zadnji commit na grani?". Python ga poredi s `last_seen_sha`. Zato nije potrebna posebna oznaka iz repozitorija ni webhook.
 
 ```text
-nightly_enabled = ne i nema nightly_request      → preskoči
+nightly_enabled = ne                              → preskoči
 prethodni prijedlog još čeka moju odluku         → preskoči
-nightly_request postoji                          → radi
 nema nijedne objavljene verzije                  → radi (prva arhitektura)
 nema novih commitova                             → preskoči, 0 tokena
 novi su samo commitovi koje je napravio Life OS  → preskoči, 0 tokena
@@ -110,13 +108,13 @@ Ako pet dana ne radim, to je pet malih zahtjeva i nijedan token. Kad nastavim, a
 
 | | `deep` (noću) | `quick` (na zahtjev) |
 |---|---|---|
-| Pokretanje | scheduler, `nightly_enabled` ili `nightly_request` | chat ili dugme na stranici |
+| Pokretanje | scheduler, `nightly_enabled` | chat ili dugme na stranici |
 | Pozivi | plan poglavlja, zasebno svako poglavlje, provjera cjeline | jedan, najviše dva |
 | Obim | do 12 poglavlja `[DEFAULT]`, više tema | jedna tema ili kratak odgovor |
 | Čitanje | odgovor, commitovi, izabrani fajlovi | odgovor, commitovi, najviše 3 fajla `[DEFAULT]` |
 | Rezultat | novi prijedlog verzije, ako ima razloga | odgovor u chatu ili prijedlog verzije |
 
-Noćni rad ima dva koraka. **Pregled** je jeftin: šta je urađeno, šta je drugačije, osvježen `progress_md` i odluka treba li nova verzija. **Pisanje** je skupo i ide samo ako pregled kaže da treba, ili ako postoji `nightly_request`. Mala promjena zato ne pravi novu arhitekturu.
+Noćni rad ima dva koraka. **Pregled** je jeftin: šta je urađeno, šta je drugačije, osvježen `progress_md` i odluka treba li nova verzija. **Pisanje** je skupo i ide samo ako pregled kaže da treba nova verzija. Mala promjena zato ne pravi novu arhitekturu.
 
 Vrijeme: poslije 04:00 po Sarajevu `[DEFAULT]`, da uđe i rad poslije ponoći.
 
@@ -142,7 +140,7 @@ Nikad se ne čitaju `.env*`, ključevi, certifikati, dumpovi baze, binarni i gen
 ## 8. Agent, chat i ostale domene
 
 - **Agent:** jedan worker za domenu, ime **Atlas** `[DEFAULT]`. Dobija ličnost, `agents_specs/playbooks/projects.md` i zadatke `project_extract`, `project_review`, `project_outline`, `project_chapter` i `project_check`.
-- **Chat:** Neuro prepozna ideju ili projekat i proslijedi ga agentu. Jasna naredba ("napravi projekat X") upisuje odmah, a usputna ideja prvo pita. "Večeras razradi arhitekturu za X" upisuje `nightly_request`; "pogledaj X sada" pokreće `quick`.
+- **Chat:** Neuro prepozna ideju ili projekat i proslijedi ga agentu. Jasna naredba ("napravi projekat X") upisuje odmah, a usputna ideja prvo pita. "Večeras razradi arhitekturu za X" uključuje noćni rad (tick); "pogledaj X sada" pokreće `quick`.
 - **Unos na stranici:** novi projekat pokreće agenta u pozadini. Ako nešto važno fali, postavi jedno pitanje na Overview.
 - **Modify na prijedlogu:** kažem šta da se promijeni, a agent ponovo piše samo ta poglavlja.
 - **Finances:** trošak se veže za projekat; `potrošeno / budžet` računa Python. Budžet nije rezervisan novac i ne mijenja `Left`.

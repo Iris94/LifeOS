@@ -75,8 +75,6 @@ class Project(Base):
     nightly_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
-    # A one-time order for the coming night ("work out auth").
-    nightly_request: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_seen_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Set while the agent works and refreshed at every step, so a crashed run

@@ -101,7 +101,6 @@ const ACTION_KIND_LABELS: Record<string, string> = {
   update_project: 'Edit project',
   delete_project: 'Delete project',
   project_work_now: 'Work on it now',
-  project_work_tonight: 'Work on it tonight',
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -285,8 +284,7 @@ export function ChatOverlay({
   // is absent entirely when nobody is working (no idle card).
   const phaseSlug = chatPhase?.agent ?? chatAgent
   const phaseAgent = agents.find((agent) => agent.slug === phaseSlug) ?? activeAgent
-  const phaseName =
-    phaseAgent?.name ?? (phaseSlug === 'neuro' ? 'Neuro' : phaseSlug)
+  const phaseName = phaseAgent?.name ?? (phaseSlug === 'neuro' ? 'Neuro' : phaseSlug)
   const phaseColor = agentColorValue(phaseAgent?.color_key)
   // The thread card speaks for the chat agent (Neuro) only: while a
   // worker runs it says Neuro is waiting, then answering — what the
@@ -336,7 +334,7 @@ export function ChatOverlay({
         className={cn(
           // Full-width three-column layout at laptop+: equal side panels
           // (history / avatar+agents) around a centred, wider chat column.
-          'laptop:max-w-none laptop:px-8 mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none laptop:pb-40',
+          'laptop:max-w-none laptop:px-8 laptop:pb-40 mx-auto flex h-full min-h-0 w-full max-w-[min(960px,94vw)] flex-col px-3 pt-5 pb-32 transition-transform duration-200 motion-reduce:transition-none',
           open ? 'translate-y-0' : 'translate-y-2',
         )}
         onClick={(event) => event.stopPropagation()}
@@ -383,64 +381,63 @@ export function ChatOverlay({
         {/* The chat column is the widest but capped, so lines stay readable on
             big screens; the two side columns share what is left equally,
             which keeps the chat (and the composer under it) centred. */}
-                    {modifying && (
-              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat border px-4 py-3 text-sm">
-                <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}
-                {chatModify.revised ? (
-                  <>
-                    <span className="text-text-muted mt-1 block text-xs">
-                      The agent revised it above. Accept to apply, reject to discard — or keep
-                      editing.
-                    </span>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => onAcceptModified?.()}
-                      >
-                        Accept revision
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => onRejectModified?.()}
-                      >
-                        Reject proposal
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => onKeepEditingModified?.()}
-                      >
-                        Keep editing
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-text-muted block text-xs">
-                      Describe the changes you want. Nothing is applied until you accept the revised
-                      proposal.
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="mt-1 -ml-2"
-                      onClick={() => setChatModify(null)}
-                    >
-                      Stop modifying
-                    </Button>
-                  </>
-                )}
-              </div>
+        {modifying && (
+          <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat border px-4 py-3 text-sm">
+            <span className="font-semibold">Modifying this proposal:</span> {chatModify.title}
+            {chatModify.revised ? (
+              <>
+                <span className="text-text-muted mt-1 block text-xs">
+                  The agent revised it above. Accept to apply, reject to discard — or keep editing.
+                </span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => onAcceptModified?.()}
+                  >
+                    Accept revision
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => onRejectModified?.()}
+                  >
+                    Reject proposal
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => onKeepEditingModified?.()}
+                  >
+                    Keep editing
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-text-muted block text-xs">
+                  Describe the changes you want. Nothing is applied until you accept the revised
+                  proposal.
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1 -ml-2"
+                  onClick={() => setChatModify(null)}
+                >
+                  Stop modifying
+                </Button>
+              </>
             )}
+          </div>
+        )}
 
         <div className="laptop:grid-cols-[minmax(14rem,1fr)_minmax(0,56rem)_minmax(14rem,1fr)] laptop:gap-6 desktop:grid-cols-[minmax(16rem,1fr)_minmax(0,64rem)_minmax(16rem,1fr)] laptop:grid flex min-h-0 flex-1 flex-col gap-3">
           <aside
@@ -606,7 +603,9 @@ export function ChatOverlay({
                     message.role === 'agent'
                       ? {
                           borderLeftColor:
-                            speakerSlug === 'neuro' ? 'var(--gold)' : (speakerColor ?? 'var(--btn-2)'),
+                            speakerSlug === 'neuro'
+                              ? 'var(--gold)'
+                              : (speakerColor ?? 'var(--btn-2)'),
                         }
                       : undefined
                   }

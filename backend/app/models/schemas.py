@@ -1200,7 +1200,6 @@ class ProjectUpdate(BaseModel):
     repo_full_name: RepoName | None = None
     repo_branch: str | None = Field(default=None, min_length=1, max_length=200)
     nightly_enabled: bool | None = None
-    nightly_request: str | None = Field(default=None, max_length=4000)
 
     @field_validator("title", mode="before")
     @classmethod
@@ -1209,10 +1208,11 @@ class ProjectUpdate(BaseModel):
 
 
 class ProjectWorkRequest(BaseModel):
-    """An order for the agent: a quick answer now or a deep one tonight."""
+    """An order for the agent: work on it now (quick). Deep night work is
+    the every-night tick, never a one-time order."""
 
     request: str = Field(default="", max_length=4000)
-    when: Literal["now", "tonight"] = "now"
+    when: Literal["now"] = "now"
 
 
 class ProjectItemOut(BaseModel):
@@ -1241,7 +1241,6 @@ class ProjectOut(BaseModel):
     repo_full_name: str | None
     repo_branch: str
     nightly_enabled: bool
-    nightly_request: str | None
     last_checked_at: datetime | None
     work_note: str
     work_failed: bool

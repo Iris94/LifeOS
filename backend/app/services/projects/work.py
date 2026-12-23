@@ -335,7 +335,6 @@ class Work:
                 return "Checked. No new version is needed"
         elif document.attempts >= MAX_ATTEMPTS:
             document.status = "rejected"
-            self.project.nightly_request = None
             await self.session.commit()
             raise ProjectValidationError(
                 f"'{document.title}' was given up after {MAX_ATTEMPTS} attempts"
@@ -401,7 +400,6 @@ class Work:
             if row["url"] in text
         ]
         document.outline = outline
-        self.project.nightly_request = None
         await self.finish(document, documents, out)
         return "A new version waits for you on the Overview"
 
@@ -410,7 +408,7 @@ class Work:
     ) -> ProjectDocument | None:
         """The check and the outline. None when no new version is needed."""
         self.decisions = await plans.decisions(self.session, self.project)
-        request = self.project.nightly_request or ""
+        request = ""
         reader = await self.open_reader(github, head)
         checked: CheckOut | None = None
         read: dict = {}
@@ -544,16 +542,6 @@ async def start_quick(session: AsyncSession, project_id: UUID, request: str) -> 
     return project
 
 
-async def order_tonight(session: AsyncSession, project_id: UUID, request: str) -> Project:
-    if not request.strip():
-        raise ProjectValidationError("Say what the agent should work out tonight")
-    project = await get_project(session, project_id)
-    project.nightly_request = request.strip()
-    project.updated_at = datetime.now(timezone.utc)
-    await session.commit()
-    return project
-
-
 async def is_anyone_working(session: AsyncSession) -> bool:
     return any(is_working(project) for project in await list_projects(session))
 
@@ -576,7 +564,7 @@ async def run_nightly(session: AsyncSession) -> dict:
 
 
 async def _night_project(session: AsyncSession, project: Project) -> dict | None:
-    if not project.nightly_enabled and not project.nightly_request:
+    if not project.nightly_enabled:
         return None
     error: Exception | None = None
     for attempt in range(NIGHT_ATTEMPTS):

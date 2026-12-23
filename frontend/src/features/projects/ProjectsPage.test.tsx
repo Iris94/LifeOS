@@ -23,7 +23,6 @@ const PROJECT = {
   repo_full_name: 'me/coffee',
   repo_branch: 'main',
   nightly_enabled: false,
-  nightly_request: null,
   last_checked_at: null,
   working: false,
   work_note: '',
@@ -140,7 +139,6 @@ describe('ProjectsPage', () => {
     const { calls, user } = renderPage()
     await user.click(await screen.findByRole('button', { name: /Coffee tracker/ }))
     expect(await screen.findByText('Add login')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tonight' })).toBeDisabled()
     await user.type(screen.getByLabelText('What should it work out?'), 'Export')
     await user.click(screen.getByRole('button', { name: 'Work on it now' }))
     await waitFor(() =>
@@ -148,7 +146,7 @@ describe('ProjectsPage', () => {
         {
           method: 'POST',
           url: '/api/projects/p1/work',
-          body: { request: 'Export', when: 'now' },
+          body: { request: 'Export' },
         },
       ]),
     )

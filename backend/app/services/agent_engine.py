@@ -560,7 +560,7 @@ TASK_CONTRACTS: dict[str, str] = {
         "nothing else, shaped as: "
         '{"reply": string, "requires_confirmation": boolean, '
         '"actions": [{"action": "create_project" | "update_project" | '
-        '"delete_project" | "work_now" | "work_tonight", '
+        '"delete_project" | "work_now", '
         '"project_id": string | null, "fields": object | null, '
         '"request": string | null}]}. '
         "`project_id` is copied exactly from the `projects` list in the "
@@ -571,15 +571,16 @@ TASK_CONTRACTS: dict[str, str] = {
         "(boolean). create_project needs a title; put what the user said "
         "about the idea into `description` in full, in English. To add to an "
         "existing description, return the old text plus the new. "
-        "work_now answers one question or topic quickly; work_tonight orders "
-        "a long, thorough architecture for the coming night; `request` says "
-        "what to work out, in the user's meaning. When the user only wants the "
-        "state of a project checked or updated and it has_repository, use "
-        "work_now with `request` null; without a repository answer from "
-        "`projects`. Switching work every night on or off is update_project "
-        "with nightly_enabled. Use work_tonight only when "
-        "the user says tonight, by morning, or asks for a deep or complete "
-        "architecture. "
+        "`work_now` answers one question or topic quickly and starts the "
+        "work immediately; `request` says what to work out, in the user's "
+        "meaning. When the user only wants the state of a project checked "
+        "or updated and it has_repository, use work_now with `request` "
+        "null; without a repository answer from `projects`. Switching "
+        "work every night on or off is update_project with "
+        "nightly_enabled. When the user asks for a thorough pass tonight "
+        "or by morning, or a deep or complete architecture, turn nightly "
+        "work on with update_project nightly_enabled true and say so; "
+        "never describe that as work already done. "
         "`requires_confirmation` is false when the user explicitly asked for "
         "the change and true when an idea was only mentioned; when true, "
         "`reply` proposes it as a question and must not claim it was saved. "

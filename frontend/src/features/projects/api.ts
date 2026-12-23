@@ -93,7 +93,7 @@ export function useDeleteProjectMutation() {
 export function useOrderWorkMutation() {
   const onSuccess = useInvalidateProjects()
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; request: string; when: 'now' | 'tonight' }) =>
+    mutationFn: ({ id, ...body }: { id: string; request: string }) =>
       apiPost(`/api/projects/${id}/work`, body, projectSchema),
     onSuccess,
   })

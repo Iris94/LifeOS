@@ -111,10 +111,7 @@ async def order_work(
     project_id: UUID, payload: ProjectWorkRequest, session: AsyncSession = Depends(get_db)
 ) -> Project:
     async with _http_errors():
-        if payload.when == "tonight":
-            project = await work.order_tonight(session, project_id, payload.request)
-        else:
-            project = await work.start_quick(session, project_id, payload.request.strip())
+        project = await work.start_quick(session, project_id, payload.request.strip())
     return await _out(session, project)
 
 

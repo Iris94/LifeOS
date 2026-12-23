@@ -82,7 +82,6 @@ async def project_facts(session: AsyncSession, project: Project, today: date) ->
         "over_budget": bool(project.budget_bam is not None and paid > project.budget_bam),
         "has_repository": bool(project.repo_full_name),
         "night_work": project.nightly_enabled,
-        "requested_for_tonight": project.nightly_request,
         "latest_version": latest.version if latest else None,
         "open_items": [
             {"id": row["id"], "text": row["text"][:200], "status": row.get("status")}

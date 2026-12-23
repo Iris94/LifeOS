@@ -25,7 +25,6 @@ export const projectSchema = z.object({
   repo_full_name: z.string().nullable(),
   repo_branch: z.string(),
   nightly_enabled: z.boolean(),
-  nightly_request: z.string().nullable(),
   last_checked_at: z.string().nullable(),
   working: z.boolean(),
   /** How the agent's last run ended. */
@@ -59,7 +58,6 @@ export interface ProjectBody {
   repo_full_name: string | null
   repo_branch: string
   nightly_enabled: boolean
-  nightly_request: string | null
 }
 
 export const projectDocumentSchema = z.object({

@@ -209,8 +209,6 @@ async def update_project(
         # Another history: what was read of the old one means nothing here.
         project.last_seen_sha = None
         project.last_checked_at = None
-    if "nightly_request" in changes:
-        changes["nightly_request"] = (changes["nightly_request"] or "").strip() or None
     for field, value in changes.items():
         setattr(project, field, value)
     project.updated_at = datetime.now(timezone.utc)

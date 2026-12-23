@@ -68,7 +68,6 @@ ACTION_LABELS = {
     "update_project": "Edit project",
     "delete_project": "Delete project",
     "project_work_now": "Work on it now",
-    "project_work_tonight": "Work on it tonight",
 }
 
 _SCHEDULE_KINDS = {
@@ -105,7 +104,6 @@ _HIGH_RISK_KINDS = {
     "update_project",
     "delete_project",
     "project_work_now",
-    "project_work_tonight",
 }
 
 
@@ -481,11 +479,10 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
             else:
                 await _projects.delete_project(session, UUID(str(payload["project_id"])))
             applied += 1
-        elif kind in ("project_work_now", "project_work_tonight"):
+        elif kind == "project_work_now":
             from app.services.projects import work as _work
 
-            order = _work.start_quick if kind == "project_work_now" else _work.order_tonight
-            project = await order(
+            project = await _work.start_quick(
                 session, UUID(str(payload["project_id"])), str(payload.get("request") or "")
             )
             ids.append(str(project.id))

@@ -1036,7 +1036,6 @@ _PROJECT_ACTIONS = {
     "update_project": "update_project",
     "delete_project": "delete_project",
     "work_now": "project_work_now",
-    "work_tonight": "project_work_tonight",
 }
 # A repository is connected on the page, where the token's list is.
 _PROJECT_CHAT_FIELDS = (
@@ -1102,10 +1101,8 @@ async def _project_extract_turn(
             if action.action == "update_project":
                 ProjectUpdate.model_validate(fields)
                 payload["fields"] = fields
-            elif action.action in ("work_now", "work_tonight"):
+            elif action.action == "work_now":
                 request = (action.request or "").strip()
-                if not request and action.action == "work_tonight":
-                    request = message.strip()
                 # Empty now means: look at the repository and bring the
                 # progress up to date; a version only if the plan must change.
                 payload["request"] = request[:4000]

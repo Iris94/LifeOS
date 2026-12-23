@@ -411,7 +411,7 @@ def test_own_commit_is_not_new_work(ready, engine, github):
 
 
 def test_waiting_proposal_stops_new_versions(ready, engine, github):
-    project = add_project(ready, nightly_request="Work out auth")
+    project = add_project(ready, nightly_enabled=True)
     add_version(ready, project, status="pending", version=None)
     assert night(ready)["outcome"] == "no_data"
     assert (engine.calls, github.requests) == ([], [])
@@ -752,7 +752,7 @@ def test_busy_project_refuses_a_second_order(client, ready):
     tonight = client.post(
         f"/api/projects/{project.id}/work", json={"when": "tonight", "request": "Auth"}
     )
-    assert tonight.json()["nightly_request"] == "Auth"
+    assert tonight.status_code == 422
 
 
 def test_modify_rewrites_only_the_named_chapter(client, ready, engine, github):
@@ -795,9 +795,13 @@ def test_chat_command_creates_and_a_mention_asks(client, ready, engine):
 
     ask_atlas(
         client, engine,
-        actions=[{"action": "work_tonight", "project_id": str(project.id), "request": "Auth"}],
+        actions=[{
+            "action": "update_project",
+            "project_id": str(project.id),
+            "fields": {"nightly_enabled": True},
+        }],
     )
-    assert project.nightly_request == "Auth"
+    assert project.nightly_enabled is True
 
 
 def test_chat_finds_a_project_by_title_and_checks_it(client, ready, engine, monkeypatch):

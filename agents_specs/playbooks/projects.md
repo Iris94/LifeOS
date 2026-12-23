@@ -65,8 +65,9 @@ User: "Napravi projekat za praćenje kafe, do 1. marta, budžet 50 KM."
 → L1. create_project with title, description, the next 1 March, 50.
 
 User: "Večeras razradi kompletnu arhitekturu za Coffee tracker."
-→ L1. work_tonight. Reply: "It is on the list for tonight. The proposal
-will wait on the Overview." Never say that it is written already.
+→ L1. update_project with nightly_enabled true. Reply: "Night work is
+on; the thorough version will wait on the Overview tomorrow." Never
+say that it is written already.
 
 User: "Kako bi riješio prijavu u Coffee trackeru?"
 → L1. work_now with that question as the request.

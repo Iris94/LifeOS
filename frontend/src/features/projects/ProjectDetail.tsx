@@ -161,11 +161,8 @@ function Work({
   const update = useUpdateProjectMutation()
   const [request, setRequest] = useState('')
   const waits = project.waiting_document_id !== null
-  const send = (when: 'now' | 'tonight') =>
-    order.mutate(
-      { id: project.id, request: request.trim(), when },
-      { onSuccess: () => setRequest('') },
-    )
+  const send = () =>
+    order.mutate({ id: project.id, request: request.trim() }, { onSuccess: () => setRequest('') })
   const error = order.error ?? update.error
 
   return (
@@ -186,7 +183,7 @@ function Work({
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault()
-            send('now')
+            send()
           }}
           className="flex flex-col gap-3"
         >
@@ -201,37 +198,14 @@ function Work({
           </label>
           <p className="text-text-muted text-xs">
             Now is short and cheap; empty only checks the repository and updates where it stands,
-            unless the plan has to change. Tonight is long and thorough.
+            unless the plan has to change. For a long, thorough pass, tick work every night below.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={order.isPending}>
               Work on it now
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={order.isPending || !request.trim()}
-              onClick={() => send('tonight')}
-            >
-              Tonight
-            </Button>
           </div>
         </form>
-      )}
-      {project.nightly_request && (
-        <p className="text-text mt-3 text-sm">
-          Tonight: {project.nightly_request}{' '}
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            disabled={update.isPending}
-            onClick={() => update.mutate({ id: project.id, body: { nightly_request: null } })}
-          >
-            Cancel it
-          </Button>
-        </p>
       )}
       {!project.working && project.work_note && (
         <p

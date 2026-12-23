@@ -155,23 +155,19 @@ async def night_decision(
 ) -> Decision:
     """Whether tonight is worth a model call. The order matters: whatever can
     be decided without GitHub is decided first."""
-    if not project.nightly_enabled and not project.nightly_request:
+    if not project.nightly_enabled:
         return Decision(False, "Night work is off")
     if any(doc.status == "pending" for doc in documents):
         return Decision(False, "The last proposal still waits for your decision")
-    if not project.nightly_request and project.status in ("paused", "done"):
+    if project.status in ("paused", "done"):
         return Decision(False, f"The project is {project.status}")
     if not project.repo_full_name:
-        if project.nightly_request:
-            return Decision(True, "Requested")
         return Decision(False, "No repository is connected")
     if github is None:
         raise GitHubError("GitHub is not connected. Add a token in Settings")
     head = await github.head_sha(project.repo_full_name, project.repo_branch)
     if any(doc.status == "draft" for doc in documents):
         return Decision(True, "Continues the unfinished version", head)
-    if project.nightly_request:
-        return Decision(True, "Requested", head)
     if not documents:
         return Decision(True, "First architecture", head)
     if head is None or head == project.last_seen_sha:
