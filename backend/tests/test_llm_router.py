@@ -223,6 +223,36 @@ def test_failed_provider_is_asked_last_until_it_cools_down(fake_openai, monkeypa
     assert ask_neuro(google, deepseek).provider == "Google"
 
 
+def test_cached_tokens_are_read_and_a_cut_answer_is_refused(monkeypatch):
+    def reply(finish_reason):
+        async def stream():
+            yield SimpleNamespace(
+                choices=[SimpleNamespace(
+                    delta=SimpleNamespace(content="Hi"), finish_reason=finish_reason)],
+                usage=SimpleNamespace(
+                    prompt_tokens=9, completion_tokens=1,
+                    prompt_tokens_details=SimpleNamespace(cached_tokens=7)),
+            )
+
+        async def create(**kwargs):
+            return stream()
+
+        async def close():
+            return None
+
+        return SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create)), close=close)
+
+    router = LLMRouter(None)
+    provider = SimpleNamespace(name="P")
+    monkeypatch.setattr(router, "create_client", lambda *a, **k: reply("stop"))
+    answer = asyncio.run(router._ask(provider, "m", [], 5, whole_answer=True))
+    assert (answer.content, answer.tokens_in, answer.tokens_cached) == ("Hi", 9, 7)
+    monkeypatch.setattr(router, "create_client", lambda *a, **k: reply("length"))
+    with pytest.raises(LLMRouterError, match="output limit"):
+        asyncio.run(router._ask(provider, "m", [], 5, whole_answer=True))
+
+
 def test_model_override_is_not_sent_to_another_provider(fake_openai):
     FakeCompletions.behaviour = {"flash-pro": status_error(503)}
 

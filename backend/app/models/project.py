@@ -75,6 +75,7 @@ class Project(Base):
     nightly_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
+    # A commit, or without a repository a hash of the idea (repository.idea_mark).
     last_seen_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Set while the agent works and refreshed at every step, so a crashed run
@@ -101,7 +102,9 @@ class ProjectDocument(Base):
     repository. ``version`` is assigned only on publishing.
 
     The text (``content_md``, ``outline``, ``request``) is here only until the
-    user decides; then it is cleared and lives in the repository alone."""
+    user decides; then it is cleared and lives in the repository alone. A
+    project without a repository keeps its accepted text here (``path`` is
+    empty then) and ``response_md`` is what was answered to it."""
 
     __tablename__ = "project_documents"
     __table_args__ = (
@@ -131,6 +134,9 @@ class ProjectDocument(Base):
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
     )
     content_md: Mapped[str] = mapped_column(Text, default="", server_default="", nullable=False)
+    response_md: Mapped[str] = mapped_column(
+        Text, default="", server_default="", nullable=False
+    )
     items: Mapped[list] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )

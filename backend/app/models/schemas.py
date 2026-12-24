@@ -1284,6 +1284,12 @@ class ProjectOut(BaseModel):
     updated_at: datetime
 
 
+class ProjectResponseIn(BaseModel):
+    """The response to a version of a project without a repository."""
+
+    response_md: str = Field(max_length=60_000)
+
+
 class ProjectDocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -1294,6 +1300,7 @@ class ProjectDocumentOut(BaseModel):
     mode: str
     status: str
     content_md: str
+    response_md: str = ""
     path: str | None
     commit_sha: str | None
     created_at: datetime
@@ -1446,6 +1453,7 @@ class IntegrationOut(BaseModel):
     # Daily budget (services with a free plan only), counted by us.
     used_today: int | None = None
     daily_limit: int | None = None
+    limit_unit: str = ""
 
 
 class IntegrationSecret(BaseModel):
@@ -1453,7 +1461,6 @@ class IntegrationSecret(BaseModel):
 
     @field_validator("secret", mode="before")
     @classmethod
-    limit_unit: str = ""
     def _strip_secret(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
 

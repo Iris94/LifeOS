@@ -77,6 +77,8 @@ class LLMReply:
     model: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    # The part of tokens_in the provider had cached; None when it does not say.
+    tokens_cached: int | None = None
     # Why earlier providers were skipped, in the order they were asked.
     failures: list[str] = field(default_factory=list)
 
@@ -190,6 +192,7 @@ class LLMRouter:
             messages,
             provider_fallback.DEEP_FIRST_TOKEN_SECONDS,
             json_mode=json_mode,
+            whole_answer=True,
         )
 
     async def _ask(
@@ -199,6 +202,7 @@ class LLMRouter:
         messages: list[dict[str, str]],
         first_token_seconds: float,
         json_mode: bool = False,
+        whole_answer: bool = False,
     ) -> LLMReply:
         """One attempt. Reads the answer as a stream, because that is the only
         way to tell a silent model from one that is writing a long answer."""
@@ -221,13 +225,24 @@ class LLMRouter:
                         else {}
                     ),
                 )
+                cut = False
                 async for chunk in stream:
+                    if chunk.choices:
+                        reason = getattr(chunk.choices[0], "finish_reason", None)
+                        cut = cut or reason == "length"
                     if chunk.choices and chunk.choices[0].delta.content:
                         waiting.reschedule(None)  # It is talking: stop the clock.
                         reply.content += chunk.choices[0].delta.content
                     if chunk.usage:
                         reply.tokens_in = chunk.usage.prompt_tokens
                         reply.tokens_out = chunk.usage.completion_tokens
+                        details = getattr(chunk.usage, "prompt_tokens_details", None)
+                        reply.tokens_cached = getattr(details, "cached_tokens", None)
+                if cut and whole_answer:
+                    raise LLMRouterError(
+                        f"Model '{model}' stopped in the middle of its answer because it "
+                        "reached its output limit"
+                    )
         except TimeoutError as exc:
             raise LLMRouterError(_silent(model)) from exc
         except APIError as exc:

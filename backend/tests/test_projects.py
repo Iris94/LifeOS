@@ -133,6 +133,7 @@ class ScriptedEngine:
     """Answers by task; a list is used up, an exception is raised."""
 
     calls: list[tuple[str, dict]] = []
+    materials: list[tuple[str, str]] = []
     answers: dict = {}
 
     def __init__(self, session):
@@ -141,8 +142,11 @@ class ScriptedEngine:
     async def get_agent(self, slug):
         return SimpleNamespace(id=uuid4(), slug=slug, name=slug.title(), domain="projects")
 
-    async def run_agent(self, slug, input_data, triggered_by, task=None, **kwargs):
-        type(self).calls.append((task, input_data))
+    async def run_agent(
+        self, slug, input_data, triggered_by, task=None, material=None, **kwargs
+    ):
+        type(self).calls.append((task, {**(material or {}), **input_data}))
+        type(self).materials.append((task, json.dumps(material)))
         answer = type(self).answers.get(task, "ok")
         if isinstance(answer, list):
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
@@ -198,6 +202,7 @@ def github(monkeypatch):
 @pytest.fixture
 def engine(monkeypatch):
     ScriptedEngine.calls = []
+    ScriptedEngine.materials = []
     ScriptedEngine.answers = {
         "project_check": CHECK,
         "project_outline": OUTLINE,
@@ -250,6 +255,7 @@ def add_version(session, project, **values) -> ProjectDocument:
             "status": "published", "request": "", "outline": {}, "content_md": "## Summary\n\nX",
             "items": [{"id": "A-1", "text": "One", "done_when": "", "status": "open", "note": ""}],
             "path": "docs/lifeos/v001-start.md", "commit_sha": "sha-plan", "attempts": 0,
+            "response_md": "",
             **values,
         }
     )
@@ -379,6 +385,112 @@ def test_intake_question_is_answered_into_the_description(client, ready, engine)
     assert project.description == "Counts coffee.\n\nWho is it for?\nOnly me"
 
 
+# --- a project without a repository -----------------------------------------
+
+
+def test_idea_gets_a_plan_an_answer_and_the_next_plan(client, ready, engine, github):
+    goal = Goal(title="Drink less coffee", text="", status="active", extra_domains=[])
+    ready.add(goal)
+    project = add_project(ready, repo_full_name=None, status="idea", goal_id=goal.id)
+    engine.answers["project_final"] = {**FINAL, "questions": ["Phone or web?"]}
+    assert night(ready)["outcome"] == "done"
+    assert "project_check" not in engine.tasks()  # there is nothing to look at yet
+    outline = next(data for task, data in engine.calls if task == "project_outline")
+    assert (outline["stage"], outline["project"]["goal"]["title"]) == ("idea", "Drink less coffee")
+
+    assert client.post(f"/api/proposals/{proposals(ready)[0].id}/accept").status_code == 200
+    (first,) = ready.store[ProjectDocument]
+    assert (first.version, first.status, first.path) == (1, "published", None)
+    shown = client.get(f"/api/projects/documents/{first.id}").json()["content_md"]
+    assert "pastes it into Life OS" in shown and "- **Q1** Phone or web?" in shown
+    assert "- Q1:" in shown
+    assert github.requests == []
+
+    # Accepting is not news, an answer is.
+    engine.calls.clear()
+    assert night(ready)["outcome"] == "no_data"
+    assert engine.calls == []
+    saved = client.patch(
+        f"/api/projects/documents/{first.id}/response", json={"response_md": "- Q1: phone"}
+    )
+    assert saved.json()["response_md"] == "- Q1: phone"
+    engine.answers["project_check"] = {**CHECK, "needs_version": False}
+    assert night(ready)["outcome"] == "done"
+    check = engine.calls[0][1]
+    assert (check["response_is_new"], check["previous_plan"]["response"]) == (True, "- Q1: phone")
+    assert len(proposals(ready)) == 2
+
+
+def test_change_of_an_idea_is_made_in_its_text(client, ready, engine):
+    project = add_project(ready, repo_full_name=None)
+    night(ready)
+    client.post(f"/api/proposals/{proposals(ready)[0].id}/accept")
+    engine.answers["project_quick"] = {
+        **QUICK, "revises_current": True, "chapters": [{"heading": "API", "body": "Two routes."}],
+    }
+    asyncio.run(work.run_quick(ready, project, "Change the API"))
+    assert client.post(f"/api/proposals/{proposals(ready)[-1].id}/accept").status_code == 200
+    first = next(d for d in ready.store[ProjectDocument] if d.version == 1)
+    assert "### API\n\nTwo routes." in first.content_md
+    assert [row["id"] for row in first.items] == ["A-1", "A-2"]
+
+
+def test_answer_counts_after_a_repository_was_linked(client, ready, engine, github):
+    """The plan was accepted without a repository; an empty one came later."""
+    github.commits, github.files = [], {}
+    project = add_project(ready)
+    document = add_version(
+        ready, project, path=None, commit_sha=None, content_md="# v001\n\n## Response\n")
+    assert night(ready)["outcome"] == "no_data"
+    client.patch(f"/api/projects/documents/{document.id}/response", json={"response_md": "Done"})
+    assert night(ready)["outcome"] == "done"
+    assert engine.calls[0][1]["response_is_new"] is True
+    (proposal,) = proposals(ready)
+    assert client.post(f"/api/proposals/{proposal.id}/accept").status_code == 200
+    assert "docs/lifeos/v002-first-architecture.md" in github.files
+    assert night(ready)["outcome"] == "no_data"
+
+
+def test_missing_details_do_not_cost_a_version(ready, engine, github):
+    add_project(ready)
+    engine.answers["project_final"] = {
+        "summary": "S", "context": None, "risks": None, "questions": None, "dropped": None,
+        "items": [{"id": None, "text": "One", "why": "w" * 3000, "files": "a.py", "steps": None,
+                   "done_when": None, "verify": None}],
+    }
+    night(ready)
+    (document,) = ready.store[ProjectDocument]
+    assert document.status == "pending"
+    assert (document.items[0]["files"], document.items[0]["steps"]) == (["a.py"], [])
+
+
+def test_version_accepted_while_the_next_is_written_keeps_its_items(ready, engine, github):
+    project = add_project(ready, last_seen_sha="sha-1")
+    waiting = add_version(ready, project, status="pending", version=None, path=None)
+    github.commit("Work", src__app="x")
+
+    class Accepting(ScriptedEngine):
+        async def run_agent(self, slug, input_data, triggered_by, task=None, **kwargs):
+            if task == "project_final":
+                waiting.status, waiting.version, waiting.path = "published", 1, "docs/lifeos/v001-a.md"
+            return await super().run_agent(slug, input_data, triggered_by, task=task, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(work, "AgentEngine", Accepting)
+        night(ready)
+    assert waiting in ready.store[ProjectDocument]
+    new = next(d for d in ready.store[ProjectDocument] if d.status == "pending")
+    assert [(row["id"], row["text"]) for row in new.items] == [("A-2", "Create tables"), ("A-1", "One")]
+
+
+def test_response_to_a_file_is_not_kept_twice(client, ready):
+    document = add_version(ready, add_project(ready))
+    refused = client.patch(
+        f"/api/projects/documents/{document.id}/response", json={"response_md": "x"}
+    )
+    assert refused.status_code == 422
+
+
 # --- when the night costs nothing -------------------------------------------
 
 
@@ -387,7 +499,6 @@ def test_intake_question_is_answered_into_the_description(client, ready, engine)
     [
         ({"last_seen_sha": "sha-1"}, "No new commits"),
         ({"status": "paused"}, "The project is paused"),
-        ({"repo_full_name": None}, "No repository is connected"),
     ],
 )
 def test_nights_without_a_reason_call_no_model(ready, engine, values, reason):
@@ -414,10 +525,16 @@ def test_own_commit_is_not_new_work(ready, engine, github):
 
 
 def test_waiting_proposal_stops_new_versions(ready, engine, github):
-    project = add_project(ready, nightly_enabled=True)
-    add_version(ready, project, status="pending", version=None)
+    project = add_project(ready, last_seen_sha="sha-1")
+    waiting = add_version(ready, project, status="pending", version=None)
     assert night(ready)["outcome"] == "no_data"
-    assert (engine.calls, github.requests) == ([], [])
+    assert (engine.calls, project.work_note) == (
+        [], "The last proposal still waits for your decision")
+    # New work, but the waiting one corrects a file the user asked about.
+    github.commit("Work", src__app="x")
+    waiting.outline = {"revises": 1}
+    assert night(ready)["outcome"] == "no_data"
+    assert engine.calls == []
 
 
 # --- the night itself -------------------------------------------------------
@@ -432,7 +549,7 @@ def test_first_night_writes_a_version(ready, engine, github):
     (document,) = ready.store[ProjectDocument]
     assert (document.status, document.version) == ("pending", None)
     assert "### Data" in document.content_md
-    assert "**A-1** Create tables Done when: Migration runs" in document.content_md
+    assert "**A-1** Create tables\n  - Done when: Migration runs" in document.content_md
     assert project.progress_md == "The first screen works."
     assert project.last_seen_sha == "sha-1"
     assert project.work_started_at is None
@@ -440,12 +557,23 @@ def test_first_night_writes_a_version(ready, engine, github):
     assert proposal.payload == {
         "project_id": str(project.id), "document_id": str(document.id),
     }
-    # Each chapter was written from its own files only; the one without
-    # assigned files falls back to the first files read.
-    assert document.outline["chapters"][0]["files"] == ["src/app.py"]
+    # Every chapter sees every file and the chapters before it.
     chapter_calls = [data for task, data in engine.calls if task == "project_chapter"]
-    assert [row["path"] for row in chapter_calls[0]["files"]] == ["src/app.py"]
-    assert [row["path"] for row in chapter_calls[1]["files"]] == ["src/app.py", "README.md"]
+    for call in chapter_calls:
+        assert [row["path"] for row in call["files"]] == ["src/app.py"]
+        assert [row["path"] for row in call["guides"]] == ["README.md"]
+    assert [len(call["written"]) for call in chapter_calls] == [0, 1]
+    assert chapter_calls[0]["chapter"]["files"] == ["src/app.py"]
+
+
+def test_calls_of_one_night_start_with_the_same_text(ready, engine, github):
+    """What a provider can cache: each call begins as the one before ended."""
+    add_project(ready)
+    night(ready)
+    prompts = [text.rstrip("]}") for _, text in engine.materials]
+    assert len(prompts) == 5
+    for shorter, longer in zip(prompts, prompts[1:], strict=False):
+        assert longer.startswith(shorter)
 
 
 def test_small_change_updates_progress_without_a_version(ready, engine, github):
@@ -457,6 +585,52 @@ def test_small_change_updates_progress_without_a_version(ready, engine, github):
     assert engine.tasks() == ["project_check"]
     assert proposals(ready) == []
     assert (version.items[0]["status"], version.items[0]["note"]) == ("done", "Works")
+
+
+def test_answer_always_gets_the_next_version(ready, engine, github):
+    project = add_project(ready, last_seen_sha="sha-1")
+    version = add_version(ready, project)
+    form = "# v001\n\n## Response\n\n#### A-1\n\n- Status:"
+    github.commit("Form", **{version.path.replace("/", "__"): form})
+    engine.answers["project_check"] = {**CHECK, "needs_version": False}
+    night(ready)
+    assert engine.calls[0][1]["response_is_new"] is False
+    assert proposals(ready) == []
+
+    github.commit("Answer", **{version.path.replace("/", "__"): f"{form} done"})
+    night(ready)
+    assert len(proposals(ready)) == 1
+
+
+def test_failed_outline_does_not_lose_the_commits(ready, engine, github):
+    project = add_project(ready, last_seen_sha="sha-1")
+    add_version(ready, project)
+    github.commit("Work", src__app="x")
+    engine.answers["project_outline"] = RuntimeError("model is down")
+    night(ready)
+    assert project.last_seen_sha == "sha-1"
+    engine.answers["project_outline"] = OUTLINE
+    night(ready)
+    assert (len(proposals(ready)), project.last_seen_sha) == (1, "sha-2")
+
+
+def test_new_work_replaces_the_waiting_version(client, ready, engine, github):
+    add_project(ready)
+    night(ready)
+    (old_document,), (old,) = ready.store[ProjectDocument], proposals(ready)
+    old_document.request = "Offline first"
+    engine.calls.clear()
+    github.commit("Work", src__app="x")
+    night(ready)
+    outline = next(data for task, data in engine.calls if task == "project_outline")
+    assert outline["request"] == "Offline first"
+    assert "### Data" in outline["waiting_proposal"]["content"]
+    assert [p.status for p in proposals(ready)] == ["rejected", "pending"]
+    (document,) = ready.store[ProjectDocument]
+    assert (document.status, document.request) == ("pending", "Offline first")
+    # Nobody rejected it, so the agent must not learn that.
+    assert decided(ready, "version_rejected") == []
+    assert client.post(f"/api/proposals/{old.id}/accept").status_code == 409
 
 
 def test_night_continues_from_the_first_missing_chapter(ready, engine, github):
@@ -507,10 +681,10 @@ def test_night_starts_once_and_only_in_its_hours(ready, engine, github):
         now = datetime(2026, 12, 23, hour, 5, tzinfo=LOCAL_TZ)
         return asyncio.run(jobs.run_nightly_if_due(ready, now=now))
 
-    assert at(3) is None
-    assert at(13) is None
-    assert at(4).status == "succeeded"
     assert at(5) is None
+    assert at(13) is None
+    assert at(6).status == "succeeded"
+    assert at(7) is None
     assert [run.job_key for run in ready.store[JobRun]] == ["projects_nightly"]
     definition = jobs.find_definition("projects", "nightly")
     today = datetime(2026, 12, 23).date()
@@ -561,7 +735,9 @@ def test_accept_writes_one_file(client, ready, github):
     text = github.files[path]
     assert text.startswith("# v001: Prijava i čuvanje")
     assert text.count("\n## Response") == 1
-    assert "- A-1:" in text
+    assert "#### A-1\n\n- Status:" in text
+    assert "## How to work with this file" in text and f"`{path}`" in text
+    assert not plans.is_filled(text.rpartition("\n## Response")[2])
 
 
 def decided(session, kind):
@@ -607,7 +783,7 @@ def test_accepted_change_edits_the_file_and_keeps_the_response(client, ready, en
     client.post(f"/api/proposals/{proposals(ready)[0].id}/accept")
     path = "docs/lifeos/v001-first-architecture.md"
     github.commit("Answer", **{path.replace("/", "__"): github.files[path].replace(
-        "- A-1:", "- A-1: done, works")})
+        "#### A-1\n\n- Status:", "#### A-1\n\n- Status: done, works")})
     engine.answers["project_quick"] = {
         **QUICK, "revises_current": True,
         "chapters": [{"heading": "API", "body": "Two routes."},
@@ -627,7 +803,8 @@ def test_accepted_change_edits_the_file_and_keeps_the_response(client, ready, en
     assert [p for p in github.files if p.startswith("docs/lifeos/")] == [path]
     assert text != before and "### Data\n\nChapter text." in text
     assert "### API\n\nTwo routes." in text and "### Login\n\nSessions." in text
-    assert "- A-1: done, works" in text and "- A-2:" in text
+    assert "- Status: done, works" in text
+    assert text.index("#### A-2") < text.index("### Answers to the questions")
     assert text.count("\n## Response") == 1
     listed = client.get(f"/api/projects/{project.id}/documents").json()
     assert [row["version"] for row in listed] == [1]
@@ -728,10 +905,83 @@ def test_agent_gets_only_allowed_files(ready, engine, github):
     assert [file["path"] for file in chapter["files"]] == ["src/app.py"]
 
 
+def long_text(count, size=5_000):
+    return "".join(f"## Part {n}\n\n{f'w{n} ' * (size // 4)}\n" for n in range(1, count + 1))
+
+
+def test_long_text_is_read_whole_when_it_fits(ready, engine, github):
+    github.files = {"research.md": long_text(12)}
+    add_project(ready)
+    engine.answers["project_check"] = {**CHECK, "files": []}
+    night(ready)
+    check, chapter = engine.calls[0][1], engine.calls[2][1]
+    assert check["stage"] == "documents"
+    assert check["paths"][2] == "research.md#3 Part 3"
+    assert "".join(row["content"] for row in chapter["files"]) == github.files["research.md"]
+
+
+def test_too_long_text_is_read_by_section_and_changes_come_first(ready, engine, github):
+    github.files = {"research.md": long_text(60)}
+    project = add_project(ready, last_seen_sha="sha-1")
+    add_version(ready, project)
+    # The fake keeps one state per file, so the old text is served by hand.
+    old, read = github.files["research.md"], GitHub.read_file
+
+    async def read_file(self, repo, path, ref=None):
+        return old if ref == "sha-1" else await read(self, repo, path, ref)
+
+    engine.answers["project_check"] = {**CHECK, "files": ["research.md#7 Part 7", "made-up.md"]}
+    github.commit("New part", research_md="x")
+    github.files["research.md"] = f"{old}## Costs\n\nTwice as much.\n"
+    github.commits[-1] = ("sha-2", "New part", ["research.md"])
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(GitHub, "read_file", read_file)
+        night(ready)
+    check = engine.calls[0][1]
+    assert check["changed_text"] == [
+        {"path": "research.md#61 Costs", "text": "## Costs\n\nTwice as much.\n"}]
+    outline = engine.calls[1][1]
+    assert [row["path"] for row in outline["files"]] == [
+        "research.md#61 Costs", "research.md#7 Part 7"]
+
+
+def test_section_without_headings_is_cut_into_parts():
+    text = "x" * (repository.MAX_FILE_CHARS + 5)
+    parts = repository.split_text("a.md", text)
+    assert list(parts) == ["a.md#1 Beginning", "a.md#2 Beginning"]
+    assert "".join(parts.values()) == text
+
+
 def test_committed_secrets_are_hidden():
     text = 'password = "hunter2hunter2"\nurl=postgres://me:pw123456@db/x\nKEY=ghp_' + "a" * 30
     clean = repository.redact(text)
     assert not any(secret in clean for secret in ("hunter2", "pw123456", "ghp_"))
+
+
+def test_shared_material_comes_first_and_the_task_last(ready, monkeypatch):
+    from app.services import agent_engine
+    from app.services.llm_router import LLMReply
+
+    asked = []
+
+    async def answer(self, agent, messages, **kwargs):
+        asked.append((messages, kwargs))
+        return LLMReply(content="ok", provider="P", model="m", tokens_in=9, tokens_cached=7)
+
+    monkeypatch.setattr(agent_engine.LLMRouter, "chat_completion", answer)
+    material = {"files": [{"path": "a.py", "content": "x"}]}
+    for task in ("project_chapter", "project_final"):
+        run = asyncio.run(
+            agent_engine.AgentEngine(ready).run_agent(
+                "atlas", {"chapter": task}, "cron", task=task, material=material)
+        )
+        assert run.output_data["tokens_cached"] == 7
+    (first, kwargs), (second, _) = asked
+    assert first[0] == second[0]  # the same system text for every task
+    beginning = json.dumps(material)
+    assert first[1]["content"].startswith(beginning) and second[1]["content"].startswith(beginning)
+    assert "You write one chapter" in first[1]["content"]
+    assert kwargs["own_provider_only"] is True
 
 
 # --- items and text ---------------------------------------------------------
@@ -748,6 +998,15 @@ def test_items_keep_their_id_and_never_vanish():
     assert [(row["id"], row["text"]) for row in items] == [
         ("A-1", "T1 better"), ("A-10", "Invented"), ("A-11", "New"), ("A-2", "T2"),
     ]
+
+
+def test_item_with_its_details_is_replaced_whole():
+    item = {"id": "A-1", "text": "One", "why": "W", "files": ["a.py"], "steps": ["x", "y"],
+            "done_when": "D", "verify": "pytest"}
+    body = plans.render_body({"summary": "S"}, [item, {"id": "A-2", "text": "Two"}])
+    assert "  - Files: `a.py`\n  - Steps:\n    1. x\n    2. y\n  - Done when: D" in body
+    changed = plans.revise_text(body, {}, [{"id": "A-1", "text": "Better"}])
+    assert changed.endswith("- [ ] **A-1** Better\n- [ ] **A-2** Two\n")
 
 
 def test_chapter_cannot_fake_a_response_section():

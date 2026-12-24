@@ -28,6 +28,11 @@ export function versionLabel(version: number): string {
   return `v${String(version).padStart(3, '0')}`
 }
 
+/** Changes when a version arrives or is decided. */
+export function documentsKey(project: Project): string {
+  return `${project.latest_version}-${project.waiting_document_id}`
+}
+
 export function moneyLine(project: Project): string {
   const spent = `${project.spent_bam.toLocaleString('en-US')} KM`
   return project.budget_bam === null
@@ -46,11 +51,37 @@ export function factsLine(project: Project): string {
     .join(' • ')
 }
 
+/** One message that sets a coding agent to work inside the repository. It
+ * names no version, so it is always the newest one. */
+export const AGENT_TASK = `Pull the newest changes, then open the highest-numbered file in
+\`docs/lifeos/\`. That is the current plan. Read all of it, follow its "How to
+work with this file" section and do its work items in order.
+
+When you stop, fill in the whole \`## Response\` section of that same file. Write
+as much as you can, because the next plan is written from it alone:
+
+- for every work item: status, what you did, files and functions changed, what
+  differs from the plan and why, how you checked it with the real result, and
+  what is left;
+- an answer to every question the plan asks;
+- extra work, decisions, problems, risks and debt you found, what you tried
+  and gave up, and what the plan got wrong;
+- every question you have for the next version and what you would do next.
+
+If the file has no such lines in its Response, add them. Do not shorten and do
+not claim a check you did not run. Never write passwords, keys or personal data.
+Change nothing else in that file and create no new version. Commit the Response
+with the work and push.
+`
+
 /** Goes into the AGENTS.md of the user's own repository. */
 export const AGENTS_SNIPPET = `## Architecture plan
 
 The current plan is the highest-numbered file in \`docs/lifeos/\`. Read it
-before starting. When you finish, fill in only its \`## Response\` section:
-one line per work item ID, plus extra work and open questions. Never edit
-the rest of the file and never create new versions; Life OS writes those.
+before starting and follow its "How to work with this file" section. When
+you finish, fill in its whole \`## Response\` section in detail: every work
+item, what changed and why, how it was checked, the answers to its
+questions, and your own questions for the next version. Commit it with the
+work and push. Never edit the rest of the file and never create new
+versions; Life OS writes those.
 `

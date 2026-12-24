@@ -390,12 +390,25 @@
   only ever inside `docs/lifeos/`. A correction of the current version changes
   only the named chapters of its file and never the user's `## Response`.
   Architecture text never stays in the database: after GitHub confirms, one
-  transaction writes the fact to the agent's inbox and clears the text. `quick` (page or chat) is one short
+  transaction writes the fact to the agent's inbox and clears the text. The
+  one exception is a project without a repository: its versions and their
+  `response_md` stay in `project_documents` (`path` null) and are shown,
+  copied and answered on the project page. Every published file explains
+  itself to a coding agent and ends with a detailed `## Response` form, both
+  written by Python (`plans.py`), never by the model. A filled-in Response
+  or a changed idea always gets the next version; for bare commits the check
+  decides, and only small ones get none. `quick` (page or chat) is one short
   piece of work; `deep` runs at night in its own loop next to the scheduler
-  (04:00 to 12:00 Sarajevo, `SCHEDULER_ENABLED=true`) or with
+  (06:00 to 12:00 Sarajevo, `SCHEDULER_ENABLED=true`) or with
   `python -m app.jobs_cli run --domain projects --cadence nightly --force`.
-  Without new commits, an order or a missing first version no model is
-  called. Never read a whole repository; the forbidden-file list is in code.
+  New work replaces a version that still waits on the Overview
+  (`plans.withdraw`), except one that corrects an existing file. Without new
+  commits, an answer, a changed idea or a missing first version no model is
+  called. The calls of one run share a growing `material` at the start of the
+  prompt (`run_agent(material=...)`), because a provider caches only an
+  identical beginning: only append to it, never reorder it, and put whatever
+  differs between calls into the input. `tokens_cached` in `agent_runs.output`
+  shows whether it works. Never read a whole repository; the forbidden-file list is in code.
   Tasks with repository content (`OWN_PROVIDER_TASKS`) go only to the
   agent's own provider and never fall back. The one text the agent writes
   without asking is `progress_md`, through Python, with the previous text
@@ -421,19 +434,6 @@
   Web search is a shared tool, `backend/app/services/research.py`, never a
   domain or an agent: the agent asks for queries in JSON, Python runs them
   (Exa 40 a day, then Tavily 30 a day; the free plans can never run out). Neuro searches only when the user asks.
-- Finances (`docs/FINANCES_SPEC.md`): own services under
-  `backend/app/services/finances/` and frontend under
-  `frontend/src/features/finances/` — same principles as Body, no shared
-  domain logic. The `transactions` table is the single source: every number
-  and chart is computed from it live in `stats.py`, never stored. `type` is
-  `income`/`expense`/`savings`, `kind` is `subscription`/`recurring`/
-  `planned` or empty, `status` is `expected`/`completed`/`skipped`; expected
-  always shows at 50% opacity. Available = received − spent − reserved − set
-  aside; expected income is never counted before it arrives. Repeating
-  items (`finance_monthly_items`, `cadence` `monthly` or `yearly`) are made
-  only from a table row and get one row per month or per year
-  (`months.py`); a yearly item has no row outside its month, so the
-  overview lists it in `yearly` with its next date. What is left of a closed month becomes one
 - Voice is English only and never uses the browser's own speech recognition
   (Firefox, Zen and Linux cannot be relied on for it). The page records
   (`public/voice-capture.js`, `lib/voice-audio.ts` cuts the stream into
@@ -448,6 +448,19 @@
   on phones the chat is under the avatar. There the status line
   shows that Neuro is thinking; `CoreLoader` is not used (it halves Firefox's
   frame rate).
+- Finances (`docs/FINANCES_SPEC.md`): own services under
+  `backend/app/services/finances/` and frontend under
+  `frontend/src/features/finances/` — same principles as Body, no shared
+  domain logic. The `transactions` table is the single source: every number
+  and chart is computed from it live in `stats.py`, never stored. `type` is
+  `income`/`expense`/`savings`, `kind` is `subscription`/`recurring`/
+  `planned` or empty, `status` is `expected`/`completed`/`skipped`; expected
+  always shows at 50% opacity. Available = received − spent − reserved − set
+  aside; expected income is never counted before it arrives. Repeating
+  items (`finance_monthly_items`, `cadence` `monthly` or `yearly`) are made
+  only from a table row and get one row per month or per year
+  (`months.py`); a yearly item has no row outside its month, so the
+  overview lists it in `yearly` with its next date. What is left of a closed month becomes one
   savings row, recounted until the user corrects it. The overview sends
   one-off totals per category and the monthly rows separately, so the
   Expenses donut shows every expense exactly once; a linked domain will be

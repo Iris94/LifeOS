@@ -6,13 +6,15 @@ through GitHub only after the user accepted it.
 
 The text of a version lives in the repository. Our table holds it only while
 it is written and waits for a decision; ``_remember`` then leaves the agent a
-fact in its inbox and clears the text, in the same transaction."""
+fact in its inbox and clears the text, in the same transaction. The exception
+is a project without a repository: its accepted versions stay in our table,
+with the response next to them, because there is nowhere else to keep them."""
 
 import re
 import unicodedata
 from datetime import datetime, timezone
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +29,7 @@ from app.services.projects.projects import (
     DOMAIN,
     get_document,
     get_project,
+    open_proposals,
     project_documents,
 )
 
@@ -43,6 +46,29 @@ class PlanItem(BaseModel):
     id: str | None = None
     text: str = Field(min_length=1, max_length=1000)
     done_when: str = Field(default="", max_length=1000)
+    why: str = Field(default="", max_length=1000)
+    files: list[str] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list)
+    verify: str = Field(default="", max_length=1000)
+
+    # One missing or too long detail must not cost a whole written version.
+    @field_validator("text", "done_when", "why", "verify", mode="before")
+    @classmethod
+    def _short_text(cls, value: object) -> object:
+        return "" if value is None else value[:1000] if isinstance(value, str) else value
+
+    @field_validator("files", "steps", mode="before")
+    @classmethod
+    def _list(cls, value: object) -> object:
+        return [] if value is None else [value] if isinstance(value, str) else value
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _lines(rows: list[str], count: int) -> list[str]:
+    return [_one_line(row)[:500] for row in rows if row.strip()][:count]
 
 
 def open_items(document: ProjectDocument | None) -> list[dict]:
@@ -78,8 +104,12 @@ def number_items(
         result.append(
             {
                 "id": item_id,
-                "text": item.text.strip(),
-                "done_when": item.done_when.strip(),
+                "text": _one_line(item.text),
+                "done_when": _one_line(item.done_when),
+                "why": _one_line(item.why),
+                "files": _lines(item.files, 15),
+                "steps": _lines(item.steps, 12),
+                "verify": _one_line(item.verify),
                 "status": "open",
                 "note": "",
             }
@@ -116,9 +146,36 @@ def _without_own_heading(heading: str, body: str) -> str:
     return body
 
 
-def _item_line(row: dict) -> str:
-    done = f" Done when: {row['done_when']}" if row.get("done_when") else ""
-    return f"- [ ] **{row['id']}** {row['text']}{done}"
+def _item_block(row: dict) -> str:
+    """One work item with everything needed to do it. Its details are
+    indented, so ``_item_blocks`` can tell where the next one starts."""
+    lines = [f"- [ ] **{row['id']}** {row['text']}"]
+    if row.get("why"):
+        lines.append(f"  - Why: {row['why']}")
+    if row.get("files"):
+        lines.append("  - Files: " + ", ".join(f"`{path}`" for path in row["files"]))
+    if row.get("steps"):
+        lines.append("  - Steps:")
+        lines += [f"    {n}. {step}" for n, step in enumerate(row["steps"], 1)]
+    if row.get("done_when"):
+        lines.append(f"  - Done when: {row['done_when']}")
+    if row.get("verify"):
+        lines.append(f"  - Verify: {row['verify']}")
+    return "\n".join(lines)
+
+
+def _item_blocks(text: str) -> list[tuple[str | None, str]]:
+    """The work items section as (id, text) pairs; other lines have no id."""
+    blocks: list[tuple[str | None, str]] = []
+    for line in text.strip().splitlines():
+        match = re.match(r"[-*] .*?\*\*(A-\d+)\*\*", line)
+        if match:
+            blocks.append((match.group(1), line))
+        elif blocks and blocks[-1][0] and (not line.strip() or line[0].isspace()):
+            blocks[-1] = (blocks[-1][0], f"{blocks[-1][1]}\n{line}")
+        else:
+            blocks.append((None, line))
+    return blocks
 
 
 def _blocks(text: str) -> list[list[str]]:
@@ -167,27 +224,28 @@ def revise_text(text: str, outline: dict, items: list[dict]) -> str:
         blocks.insert(len(blocks) if last is None else last + 1, block)
 
     if items:
-        lines = {row["id"]: _item_line(row) for row in items}
+        lines = {row["id"]: _item_block(row) for row in items}
         dropped = set(outline.get("dropped") or [])
         kept = []
         at = find("## Work items")
-        for line in blocks[at][1].strip().splitlines() if at is not None else []:
-            match = re.search(r"\*\*(A-\d+)\*\*", line)
-            if match and match.group(1) in dropped:
-                continue
-            kept.append(lines.pop(match.group(1), line) if match else line)
+        for item_id, block in _item_blocks(blocks[at][1] if at is not None else ""):
+            if item_id not in dropped:
+                kept.append(lines.pop(item_id, block) if item_id else block)
         block = ["## Work items", "\n" + "\n".join([*kept, *lines.values()]) + "\n\n"]
         if at is None:
             blocks.append(block)
         else:
             blocks[at] = block
         if mark:
-            missing = "".join(
-                f"- {row['id']}:\n"
-                for row in items
-                if not re.search(rf"\b{row['id']}\b", response)
-            )
-            head, extra, tail = response.partition("- Extra work:")
+            new = [
+                row for row in items if not re.search(rf"\b{row['id']}\b", response)
+            ]
+            head, extra, tail = response.partition(ANSWERS_HEADING)
+            if extra:
+                missing = "".join(f"{_response_block(row)}\n\n" for row in new)
+            else:  # A file from before the detailed response.
+                head, extra, tail = response.partition("- Extra work:")
+                missing = "".join(f"- {row['id']}:\n" for row in new)
             if extra:
                 response = f"{head}{missing}{extra}{tail}"
             elif missing:
@@ -199,7 +257,10 @@ def revise_text(text: str, outline: dict, items: list[dict]) -> str:
 
 def render_body(outline: dict, items: list[dict]) -> str:
     """The version as the user reads it, without the title and the response."""
-    parts = [f"## Summary\n\n{lower_headings(outline.get('summary') or '')}"]
+    parts = []
+    if outline.get("context"):
+        parts.append(f"## Context\n\n{lower_headings(outline['context'])}")
+    parts.append(f"## Summary\n\n{lower_headings(outline.get('summary') or '')}")
     if outline.get("previous_status"):
         parts.append(
             f"## Status of the previous version\n\n{lower_headings(outline['previous_status'])}"
@@ -209,12 +270,16 @@ def render_body(outline: dict, items: list[dict]) -> str:
         body = _without_own_heading(chapter["heading"], chapter.get("body") or "")
         parts.append(f"### {chapter['heading']}\n\n{lower_headings(body)}")
     if items:
-        parts.append("## Work items\n\n" + "\n".join(_item_line(row) for row in items))
-    if outline.get("risks"):
+        parts.append("## Work items\n\n" + "\n".join(_item_block(row) for row in items))
+    if outline.get("questions"):
         parts.append(
-            "## Risks and open questions\n\n"
-            + "\n".join(f"- {risk}" for risk in outline["risks"])
+            "## Questions for you\n\n"
+            + "\n".join(
+                f"- **Q{n}** {question}" for n, question in enumerate(outline["questions"], 1)
+            )
         )
+    if outline.get("risks"):
+        parts.append("## Risks\n\n" + "\n".join(f"- {risk}" for risk in outline["risks"]))
     if outline.get("sources"):
         parts.append(
             "## Sources\n\n"
@@ -227,6 +292,86 @@ def _marker(document: ProjectDocument) -> str:
     return f"<!-- lifeos-plan: {document.id} -->"
 
 
+ANSWERS_HEADING = "### Answers to the questions"
+
+
+def _how_to(path: str | None) -> str:
+    """What a coding agent has to know when this file is all it gets."""
+    if path:
+        hand_back = (
+            f"When you stop, fill in the whole Response section at the end of `{path}`, "
+            "commit it with the work and push. Change nothing else in this file and "
+            "create no new version: Life OS reads the Response and writes the next one."
+        )
+    else:
+        hand_back = (
+            "When you stop, give back the whole Response section from the end of this "
+            "text, filled in, as one markdown block. The user pastes it into Life OS, "
+            "which reads it and writes the next version."
+        )
+    return (
+        "## How to work with this file\n\n"
+        "You are the developer or the coding agent who carries out this plan. "
+        "Everything you need is here and in the project itself.\n\n"
+        "1. Read the whole file first, then the project's `AGENTS.md` and `README.md` "
+        "if they exist. Their rules win over this plan.\n"
+        "2. Do the work items in their order. After each one everything must still "
+        "work: do what its Verify line says before you go on.\n"
+        "3. The plan was written from a part of the code. Where the code shows a "
+        "better way, take it, and write down what you did instead and why.\n"
+        "4. A question that blocks one item does not stop the others. Skip that item "
+        "and put the question into the Response.\n"
+        f"5. {hand_back}\n"
+        "6. Write as much as you can into the Response: it is all the next plan knows "
+        "about your work. Name files, functions, commands and their results, what you "
+        "tried and gave up, what surprised you and every question you have. "
+        "Never write passwords, keys or personal data into it."
+    )
+
+
+def _response_block(row: dict) -> str:
+    return (
+        f"#### {row['id']}\n\n"
+        "- Status:\n- What was done:\n- Files changed:\n"
+        "- Different from the plan, and why:\n- How it was checked, with the result:\n"
+        "- Left to do:"
+    )
+
+
+def _response(document: ProjectDocument) -> str:
+    questions = (document.outline or {}).get("questions") or []
+    answers = "\n".join(f"- Q{n}:" for n in range(1, len(questions) + 1))
+    parts = [
+        "---\n\n## Response",
+        "<!-- Fill in every line; write \"none\" where there is nothing.\n"
+        "     Status is one of: done, partial, changed, skipped. -->",
+        "### Overview",
+        "- Date:\n- Branch and commits:\n- What works now that did not before:\n"
+        "- Tests and build, with the result:",
+        "### Work items",
+        *(_response_block(row) for row in document.items or []),
+        ANSWERS_HEADING,
+        answers or "- None were asked.",
+        "### Everything else",
+        "- Extra work outside the plan:\n- Decisions made on the way, and why:\n"
+        "- Problems, risks and debt found:\n- What the plan got wrong:\n"
+        "- Questions for the next version:\n- What should come next:",
+    ]
+    return "\n\n".join(parts) + "\n"
+
+
+def is_filled(response: str) -> bool:
+    """Whether somebody wrote into the response, not just kept its form."""
+    text = re.sub(r"<!--.*?-->", "", response, flags=re.DOTALL)
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line == "- None were asked.":
+            continue
+        if not re.fullmatch(r"[-*]\s+[^:]+:", line):
+            return True
+    return False
+
+
 def render_file(
     project: Project, document: ProjectDocument, version: int, based_on: int | None
 ) -> str:
@@ -236,14 +381,13 @@ def render_file(
     head = f"# v{version:03d}: {document.title}\n\nProject: {project.title} | Date: {local_today()}"
     if basis:
         head += f" | Based on: {', '.join(basis)}"
-    rows = "\n".join(f"- {row['id']}:" for row in document.items or [])
-    response = (
-        "---\n\n## Response\n\n"
-        "<!-- Filled in by the developer or their coding agent. For every work item:\n"
-        "     done, partial, changed or skipped, with a short note. -->\n\n"
-        f"{rows}\n- Extra work:\n- Questions for the next version:\n"
-    )
-    return f"{head}\n{_marker(document)}\n\n{document.content_md.strip()}\n\n{response}"
+    parts = [
+        f"{head}\n{_marker(document)}",
+        _how_to(document.path),
+        document.content_md.strip(),
+        _response(document),
+    ]
+    return "\n\n".join(parts)
 
 
 def slugify(title: str) -> str:
@@ -279,6 +423,25 @@ async def propose(
     return proposal
 
 
+async def withdraw(session: AsyncSession, project: Project, document_id) -> None:
+    """A waiting version gives way to a newer one. Nobody decided against it,
+    so the agent gets no fact about it. Decided in the meantime: it stays.
+    The caller commits this together with the new proposal."""
+    document = await session.get(ProjectDocument, document_id)
+    if document is None:
+        return
+    await session.refresh(document)
+    # A path without a decision: the file is being written to GitHub right now.
+    if document.status != "pending" or document.path:
+        return
+    now = datetime.now(timezone.utc)
+    for proposal in await open_proposals(session, project.id, KIND):
+        if (proposal.payload or {}).get("document_id") == str(document.id):
+            proposal.status = "rejected"
+            proposal.decided_at = proposal.updated_at = now
+    await session.delete(document)
+
+
 async def discard(session: AsyncSession, document_id) -> None:
     """The user dismissed a version; it never gets a number."""
     document = await get_document(session, document_id)
@@ -290,7 +453,11 @@ async def discard(session: AsyncSession, document_id) -> None:
 
 
 def _remember(
-    session: AsyncSession, project: Project, document: ProjectDocument, kind: str
+    session: AsyncSession,
+    project: Project,
+    document: ProjectDocument,
+    kind: str,
+    keep_text: bool = False,
 ) -> None:
     """After a decision: tells the agent what was decided, then drops the
     text. The caller commits everything at once together with the decision,
@@ -317,7 +484,8 @@ def _remember(
         )
     )
     document.outline = {}
-    document.content_md = ""
+    if not keep_text:
+        document.content_md = ""
     document.request = ""
     if kind == REJECTED:
         document.items = []
@@ -334,10 +502,19 @@ async def publish(session: AsyncSession, document_id) -> ProjectDocument:
     if document.status == "published":
         return document
     project = await get_project(session, document.project_id)
+    revises = (document.outline or {}).get("revises")
+    target = await _version(session, project, revises) if revises else None
+    if (target is not None and not target.path) or (
+        not revises and not project.repo_full_name
+    ):
+        await _keep_here(session, project, document, target)
+        document.status = "published"
+        _remember(session, project, document, ACCEPTED, keep_text=target is None)
+        return document
     if not project.repo_full_name:
-        raise GitHubError("Connect a repository to this project first, then accept again")
+        raise GitHubError("Connect the repository of this version again, then accept")
     async with await github_service.connect(session) as github:
-        if (document.outline or {}).get("revises"):
+        if revises:
             sha = await _change(session, github, project, document)
         else:
             sha = await _find_or_create(session, github, project, document)
@@ -347,13 +524,55 @@ async def publish(session: AsyncSession, document_id) -> ProjectDocument:
     return document
 
 
+async def _version(
+    session: AsyncSession, project: Project, version: int
+) -> ProjectDocument | None:
+    return next(
+        (
+            row
+            for row in await project_documents(session, project.id)
+            if row.version == version and row.status == "published"
+        ),
+        None,
+    )
+
+
+async def _keep_here(
+    session: AsyncSession,
+    project: Project,
+    document: ProjectDocument,
+    target: ProjectDocument | None,
+) -> None:
+    """Accepts a version, or a change of ``target``, of a project that has no
+    repository to write it into."""
+    if target is not None:
+        target.content_md = revise_text(
+            target.content_md, document.outline, document.items or []
+        )
+        _merge_items(target, document)
+        return
+    others = await project_documents(session, project.id)
+    published = [
+        row.version for row in others if row.version and row.status == "published"
+    ]
+    based_on = max(published, default=None)
+    document.version = (based_on or 0) + 1
+    document.content_md = render_file(project, document, document.version, based_on)
+
+
+def _merge_items(target: ProjectDocument, change: ProjectDocument) -> None:
+    ids = {row["id"] for row in change.items or []} | set(change.outline.get("dropped") or [])
+    target.items = [row for row in target.items or [] if row["id"] not in ids] + list(
+        change.items or []
+    )
+
+
 async def _change(
     session: AsyncSession, github: GitHub, project: Project, document: ProjectDocument
 ) -> str:
     """Changes the file of an earlier version, as it is in the repository now."""
     version = document.outline["revises"]
-    others = await project_documents(session, project.id)
-    target = next((d for d in others if d.version == version and d.status == "published"), None)
+    target = await _version(session, project, version)
     found = (
         await github.read_plan(project.repo_full_name, target.path, project.repo_branch)
         if target is not None and target.path
@@ -373,18 +592,17 @@ async def _change(
             project.repo_full_name, target.path, changed, document.title,
             project.repo_branch, file_sha,
         )
-    ids = {row["id"] for row in document.items or []} | set(document.outline.get("dropped") or [])
-    target.items = [row for row in target.items or [] if row["id"] not in ids] + list(
-        document.items or []
-    )
+    _merge_items(target, document)
     document.path = target.path
     return sha
 
 
 async def read_published(session: AsyncSession, document: ProjectDocument) -> str:
-    """The text of a published version, from the repository."""
+    """The text of a published version, from where it is kept."""
+    if not document.path:
+        return document.content_md
     project = await get_project(session, document.project_id)
-    if not project.repo_full_name or not document.path:
+    if not project.repo_full_name:
         raise GitHubError("This version is in a repository that is no longer connected")
     async with await github_service.connect(session) as github:
         text = await github.read_file(
@@ -393,6 +611,20 @@ async def read_published(session: AsyncSession, document: ProjectDocument) -> st
     if text is None:
         raise GitHubError("This file is no longer in the repository")
     return text
+
+
+async def answer(session: AsyncSession, document_id, text: str) -> ProjectDocument:
+    """Saves the response to a version that is kept here. In a repository the
+    response is written into the file itself."""
+    document = await get_document(session, document_id)
+    if document.status != "published" or document.path or document.version is None:
+        raise ProjectValidationError(
+            "The response to this version belongs in its file in the repository"
+        )
+    document.response_md = text.strip()
+    document.updated_at = datetime.now(timezone.utc)
+    await session.commit()
+    return document
 
 
 async def decisions(session: AsyncSession, project: Project) -> list[dict]:

@@ -149,7 +149,7 @@ JOB_DEFINITIONS: tuple[JobDefinition, ...] = (
     ),
     JobDefinition(
         "projects_nightly", "projects", "nightly", "project_nightly",
-        description="Reads new commits and writes architecture versions, after 04:00 (gated in Python)",
+        description="Reads new commits and writes architecture versions, after 06:00 (gated in Python)",
     ),
     JobDefinition(
         "hunt_scan", "hunt", "daily", "hunt_scan",
@@ -750,7 +750,8 @@ async def run_due_jobs(
 
 # Local hours in which the night work may start. Before four, late work of
 # the day before could still be missing; after noon it would surprise the user.
-NIGHTLY_FROM_HOUR = 4
+# Not earlier: DeepSeek doubles its price on weekdays from 01:00 to 04:00 UTC.
+NIGHTLY_FROM_HOUR = 6
 NIGHTLY_UNTIL_HOUR = 12
 
 

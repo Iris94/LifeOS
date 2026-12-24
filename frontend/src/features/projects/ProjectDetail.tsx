@@ -28,7 +28,17 @@ import {
   useOrderWorkMutation,
   useUpdateProjectMutation,
 } from './api'
-import { AGENTS_SNIPPET, ITEM_LABELS, moneyLine, STATUS_LABELS, versionLabel } from './display'
+import { CopyButton } from './CopyButton'
+import {
+  AGENT_TASK,
+  AGENTS_SNIPPET,
+  documentsKey,
+  ITEM_LABELS,
+  moneyLine,
+  STATUS_LABELS,
+  versionLabel,
+} from './display'
+import { PlanResponse } from './PlanResponse'
 import { ProjectMark } from './ProjectMark'
 import { VersionPreview } from './VersionPreview'
 import type { Project, ProjectDocument } from './schemas'
@@ -90,7 +100,7 @@ function Progress({ project }: { project: Project }) {
           <MarkdownText>{project.progress_md}</MarkdownText>
         ) : (
           <p className="text-text-muted text-sm">
-            Nothing yet. The agent writes it after its first look at the repository, or you can.
+            Nothing yet. The agent writes it after its first look at your work, or you can.
           </p>
         )
       ) : (
@@ -197,8 +207,8 @@ function Work({
             />
           </label>
           <p className="text-text-muted text-xs">
-            Now is short and cheap; empty only checks the repository and updates where it stands,
-            unless the plan has to change. For a long, thorough pass, tick work every night below.
+            Now is short. Empty means: read what is new and plan the next step if there is one. For
+            a long, thorough plan, tick work every night below.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={order.isPending}>
@@ -234,7 +244,9 @@ function Work({
         <span>
           Work every night
           <span className="text-text-muted block text-xs">
-            Only when there are new commits. A night without them costs nothing.
+            {project.repo_full_name
+              ? 'Reads your response and the new commits, then plans what is next. A night without them costs nothing.'
+              : 'Only after you change the idea or save a response. Other nights cost nothing.'}
           </span>
         </span>
       </label>
@@ -243,7 +255,6 @@ function Work({
 }
 
 function Repository({ project }: { project: Project }) {
-  const [copied, setCopied] = useState(false)
   if (!project.repo_full_name) return null
   return (
     <PageSection title="Repository">
@@ -252,29 +263,27 @@ function Repository({ project }: { project: Project }) {
           ? `Last checked ${formatDayMonth(project.last_checked_at.slice(0, 10))}`
           : 'Not checked yet'}
       </p>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="mt-3"
-        onClick={() =>
-          void navigator.clipboard.writeText(AGENTS_SNIPPET).then(() => setCopied(true))
-        }
-      >
-        {copied ? 'Copied' : 'Copy the text for AGENTS.md'}
-      </Button>
-      <p className="text-text-muted mt-2 text-xs">
-        It tells your coding agent to follow the plan and to answer in the same file.
-      </p>
+      {project.latest_version !== null && (
+        <div className="mt-3">
+          <CopyButton text={AGENT_TASK} label="Copy the task for your agent" />
+          <p className="text-text-muted mt-2 text-xs">
+            Paste it into your coding agent. It reads the newest version, does the work and writes a
+            detailed response.
+          </p>
+        </div>
+      )}
+      <div className="mt-3">
+        <CopyButton text={AGENTS_SNIPPET} label="Copy the text for AGENTS.md" />
+        <p className="text-text-muted mt-2 text-xs">
+          Once per repository, so every agent there knows about the plan.
+        </p>
+      </div>
     </PageSection>
   )
 }
 
 function Versions({ project }: { project: Project }) {
-  const documents = useDocumentsQuery(
-    project.id,
-    `${project.latest_version}-${project.waiting_document_id}`,
-  )
+  const documents = useDocumentsQuery(project.id, documentsKey(project))
   const [open, setOpen] = useState<ProjectDocument | null>(null)
   const versions = (documents.data ?? []).filter((row) => row.status === 'published')
   if (documents.isError) {
@@ -308,7 +317,7 @@ function Versions({ project }: { project: Project }) {
           title={`${versionLabel(open.version ?? 0)}: ${open.title}`}
           description={open.path ?? undefined}
         >
-          <VersionPreview documentId={open.id} />
+          <VersionPreview documentId={open.id} copy />
         </Modal>
       )}
     </PageSection>
@@ -466,6 +475,7 @@ export function ProjectDetail({
 
       <div className="laptop:col-span-7 desktop:col-span-8 col-span-12 flex flex-col gap-8">
         <Progress project={project} />
+        <PlanResponse project={project} />
         {project.items.length > 0 && (
           <PageSection title="Work items">
             <ul className="flex flex-col">

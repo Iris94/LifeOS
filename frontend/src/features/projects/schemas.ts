@@ -68,6 +68,9 @@ export const projectDocumentSchema = z.object({
   mode: z.string(),
   status: z.enum(['draft', 'pending', 'published', 'rejected']),
   content_md: z.string(),
+  /** The answer to a version of a project without a repository. */
+  response_md: z.string().default(''),
+  /** Its file in the repository; null when the text is kept here. */
   path: z.string().nullable(),
   created_at: z.string(),
 })

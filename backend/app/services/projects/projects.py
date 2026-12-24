@@ -253,7 +253,7 @@ async def delete_project(session: AsyncSession, project_id: UUID) -> None:
     if is_working(project):
         raise ProjectValidationError("The agent is working on this project. Try again later")
     targets, title, status = _targets(project), project.title, project.status
-    for proposal in await _open_proposals(session, project_id):
+    for proposal in await open_proposals(session, project_id):
         proposal.status = "rejected"
         proposal.decided_at = datetime.now(timezone.utc)
     for document in await project_documents(session, project_id):
@@ -273,7 +273,7 @@ async def delete_project(session: AsyncSession, project_id: UUID) -> None:
     )
 
 
-async def _open_proposals(
+async def open_proposals(
     session: AsyncSession, project_id: UUID, kind: str | None = None
 ) -> list[AgentProposal]:
     result = await session.execute(
@@ -291,7 +291,7 @@ async def _open_proposals(
 
 async def _ask_about_goal(session: AsyncSession, project: Project) -> None:
     """A finished project never completes its goal by itself."""
-    if project.goal_id is None or await _open_proposals(session, project.id, GOAL_KIND):
+    if project.goal_id is None or await open_proposals(session, project.id, GOAL_KIND):
         return
     goal = await session.get(Goal, project.goal_id)
     if goal is None or goal.status not in ("active", "extended"):
@@ -323,7 +323,7 @@ async def ask_question(
 ) -> bool:
     """One open question per project, answered on the Overview."""
     question = question.strip()[:1000]
-    if not question or await _open_proposals(session, project.id, QUESTION_KIND):
+    if not question or await open_proposals(session, project.id, QUESTION_KIND):
         return False
     session.add(
         AgentProposal(

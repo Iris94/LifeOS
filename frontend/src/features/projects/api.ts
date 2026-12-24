@@ -45,6 +45,15 @@ export function useDocumentQuery(documentId: string) {
   })
 }
 
+export function useSaveResponseMutation() {
+  const onSuccess = useInvalidateProjects()
+  return useMutation({
+    mutationFn: ({ id, response_md }: { id: string; response_md: string }) =>
+      apiPatch(`/api/projects/documents/${id}/response`, { response_md }, projectDocumentSchema),
+    onSuccess,
+  })
+}
+
 export function useRepositoriesQuery() {
   return useQuery({
     queryKey: ['integrations', 'repositories'],

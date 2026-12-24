@@ -133,7 +133,9 @@ function renderPage(routes: Record<string, unknown> = {}) {
     }),
   )
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <MemoryRouter>
         <DashboardPage />
       </MemoryRouter>
@@ -224,7 +226,7 @@ describe('DashboardPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Review' }))
     const dialog = within(await screen.findByRole('dialog', { name: /Coffee tracker/ }))
     expect(await dialog.findByText('Use sessions.')).toBeInTheDocument()
-    await user.click(dialog.getByRole('button', { name: 'Accept and publish' }))
+    await user.click(dialog.getByRole('button', { name: 'Accept the version' }))
     await waitFor(() => expect(posts[0]?.url).toBe('/api/proposals/p1/accept'))
   })
 

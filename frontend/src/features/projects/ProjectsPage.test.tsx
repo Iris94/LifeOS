@@ -65,7 +65,7 @@ const REPOSITORIES = [
   },
 ]
 
-function renderPage(project: object = {}, path = '/projects') {
+function renderPage(project: object = {}, path = '/projects', version: object = {}) {
   const calls: { method: string; url: string; body: unknown }[] = []
   const row = { ...PROJECT, ...project }
   vi.stubGlobal(
@@ -77,11 +77,12 @@ function renderPage(project: object = {}, path = '/projects') {
         ({ ok: true, status: 200, json: async () => data }) as unknown as Response
       if (method !== 'GET') {
         calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null })
+        if (url.includes('/documents/')) return reply({ ...VERSION, ...version })
         return reply(row)
       }
       if (url === '/api/projects') return reply([row])
       if (url.endsWith('/documents/d2')) return reply(VERSION)
-      if (url.includes('/documents')) return reply([{ ...VERSION, content_md: '' }])
+      if (url.includes('/documents')) return reply([{ ...VERSION, content_md: '', ...version }])
       if (url.endsWith('/github/repositories')) return reply(REPOSITORIES)
       return reply([])
     }),
@@ -176,6 +177,40 @@ describe('ProjectsPage', () => {
   it('says why the last run failed', async () => {
     renderPage({ work_failed: true, work_note: 'GitHub did not answer' }, '/projects?project=p1')
     expect(await screen.findByRole('alert')).toHaveTextContent('GitHub did not answer')
+  })
+
+  it('takes the response here while there is no repository', async () => {
+    const { calls, user } = renderPage({ repo_full_name: null }, '/projects?project=p1', {
+      path: null,
+      content_md: '# v002: Login',
+    })
+    await user.type(await screen.findByLabelText('Response'), 'All done')
+    expect(screen.getByRole('button', { name: 'Copy the plan' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save response' }))
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          method: 'PATCH',
+          url: '/api/projects/documents/d2/response',
+          body: { response_md: 'All done' },
+        },
+      ]),
+    )
+  })
+
+  it('copies a task that points the agent to the newest version', async () => {
+    const { user } = renderPage({}, '/projects?project=p1')
+    await user.click(await screen.findByRole('button', { name: 'Copy the task for your agent' }))
+    const copied = await navigator.clipboard.readText()
+    expect(copied).toContain('highest-numbered file in\n`docs/lifeos/`')
+    expect(copied).toContain('`## Response`')
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+  })
+
+  it('leaves the response in the file when there is a repository', async () => {
+    renderPage({}, '/projects?project=p1')
+    expect(await screen.findByRole('button', { name: /v002/ })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Response')).not.toBeInTheDocument()
   })
 
   it('opens an earlier version', async () => {

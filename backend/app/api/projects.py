@@ -6,11 +6,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.project import Project
+from app.models.project import Project, ProjectDocument
 from app.models.schemas import (
     ProjectCreate,
     ProjectDocumentOut,
     ProjectOut,
+    ProjectResponseIn,
     ProjectUpdate,
     ProjectWorkRequest,
 )
@@ -127,11 +128,19 @@ async def list_documents(project_id: UUID, session: AsyncSession = Depends(get_d
     ]
 
 
+@router.patch("/documents/{document_id}/response", response_model=ProjectDocumentOut)
+async def save_response(
+    document_id: UUID, payload: ProjectResponseIn, session: AsyncSession = Depends(get_db)
+) -> ProjectDocument:
+    async with _http_errors():
+        return await plans.answer(session, document_id, payload.response_md)
+
+
 @router.get("/documents/{document_id}", response_model=ProjectDocumentOut)
 async def get_document(
     document_id: UUID, session: AsyncSession = Depends(get_db)
 ) -> ProjectDocumentOut:
-    """One version with its text: from the repository once it is published."""
+    """One version with its text, read from the repository when it is there."""
     async with _http_errors():
         row = await projects.get_document(session, document_id)
         result = ProjectDocumentOut.model_validate(row)

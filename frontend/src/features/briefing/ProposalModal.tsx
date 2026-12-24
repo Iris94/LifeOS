@@ -51,7 +51,7 @@ export function ProposalModal({
       }}
       size={needsAnswer || proposal.kind === 'goal_complete' ? 'default' : 'wide'}
       dirty={isProjectQuestion && answer !== undefined}
-      busyLabel={isVersion && acceptMutation.isPending ? 'Writing to GitHub' : undefined}
+      busyLabel={isVersion && acceptMutation.isPending ? 'Saving the version' : undefined}
       title={proposal.title}
       description={`${proposal.domain} · ${KIND_LABELS[proposal.kind]} · ${formatDayMonth(proposal.created_at.slice(0, 10))}`}
       footer={
@@ -95,7 +95,7 @@ export function ProposalModal({
               : needsAnswer
                 ? 'Save answer'
                 : isVersion
-                  ? 'Accept and publish'
+                  ? 'Accept the version'
                   : 'Accept'}
           </Button>
         </div>
