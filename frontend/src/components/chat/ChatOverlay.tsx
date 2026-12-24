@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { AgentAvatar } from '@/components/agent/AgentAvatar'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { DomainAvatar } from '@/components/agent/DomainAvatar'
-import { identityText } from '@/components/widgets/facet'
+import { ChatBubble } from './ChatBubble'
 import { AgentActivity } from './AgentActivity'
 import { agentColorValue, type AgentColor } from '@/components/agent/agentAppearance'
 import { InlineError } from '@/components/feedback/InlineError'
@@ -593,45 +593,18 @@ export function ChatOverlay({
                 agents.find((agent) => agent.slug === speakerSlug)?.color_key,
               )
               return (
-                <div
+                <ChatBubble
                   key={message.id}
                   id={`chat-message-${message.id}`}
-                  className={cn(
-                    'laptop:max-w-[75%] max-w-[88%] px-4 py-3 text-sm leading-relaxed whitespace-pre-line',
+                  speaker={
                     message.role === 'agent'
-                      ? 'bg-bubble text-text rounded-r-chat self-start border-l-[3px]'
-                      : 'bg-bubble-user text-on-bubble-user rounded-chat self-end',
-                  )}
-                  style={
-                    message.role === 'agent'
-                      ? {
-                          borderLeftColor:
-                            speakerSlug === 'neuro'
-                              ? 'var(--gold)'
-                              : (speakerColor ?? 'var(--btn-2)'),
-                        }
+                      ? { slug: speakerSlug, name: speakerName, color: speakerColor ?? undefined }
                       : undefined
                   }
+                  className="laptop:max-w-[75%] max-w-[88%]"
                 >
-                  {message.role === 'agent' && (
-                    <span
-                      className={cn(
-                        'mb-1 block text-[11px] font-semibold',
-                        speakerSlug === 'neuro' && 'text-gold-text',
-                      )}
-                      style={
-                        speakerSlug === 'neuro'
-                          ? undefined
-                          : speakerColor
-                            ? { color: identityText(speakerColor) }
-                            : undefined
-                      }
-                    >
-                      {speakerName}
-                    </span>
-                  )}
                   {message.text}
-                </div>
+                </ChatBubble>
               )
             })}
             {pendingActions.map((action) => (

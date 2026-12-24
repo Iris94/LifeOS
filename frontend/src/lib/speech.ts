@@ -79,13 +79,15 @@ export function stopSpeaking() {
     currentUrl = null
   }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel()
-  setSpeaking(false)
+  useUiStore.setState({ speaking: false, blockedSpeech: null })
 }
 
 /**
  * Speak ``text`` with the server's British voice (Ryan); if that is
- * unreachable, fall back to the browser's British voice. ``onDone``
- * fires when playback ends (or immediately for empty text).
+ * unreachable, fall back to the browser's British voice. A browser that
+ * refuses sound before the first click gets no fallback: the text waits in
+ * ``blockedSpeech`` for the Play button. ``onDone`` fires when playback
+ * ends (or immediately for empty or blocked text).
  */
 export async function speak(text: string, onDone?: () => void): Promise<void> {
   const clean = cleanSpeakable(text)
@@ -117,8 +119,14 @@ export async function speak(text: string, onDone?: () => void): Promise<void> {
       }
     }
     await audio.play()
-  } catch {
+  } catch (error) {
     if (gen !== generation) return
+    if (error instanceof DOMException && error.name === 'NotAllowedError') {
+      stopSpeaking()
+      useUiStore.setState({ blockedSpeech: clean })
+      onDone?.()
+      return
+    }
     if (!browserSpeak(clean, gen, onDone)) {
       setSpeaking(false)
       onDone?.()

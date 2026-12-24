@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { useBriefingQuery } from '@/features/dashboard/api'
@@ -49,7 +49,8 @@ function markBubbleSeen(key: string) {
  * column and the mobile header. The briefing bubble shows once per
  * greeting phase of day: greeting plus at most three sentences when
  * there is something new, greeting alone when there is nothing new.
- * The Overview prints the same summary, so the bubble never repeats it there.
+ * The Overview prints the same summary, so there it is only spoken; the
+ * bubble appears only to offer Play when the browser blocks the sound.
  * A live chat reply (store agentMessage) always shows. While the
  * chat overlay is open the bubble stays quiet (replies live in the
  * thread).
@@ -65,20 +66,30 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
   const voiceOpen = useUiStore((state) => state.voiceOpen)
   const setVoiceOpen = useUiStore((state) => state.setVoiceOpen)
   const voiceSpeaking = useUiStore((state) => state.speaking)
+  const blockedSpeech = useUiStore((state) => state.blockedSpeech)
 
   const phase = greetingPhase(now)
   const isOverview = useLocation().pathname === '/'
-  const [seenAtMount] = useState(() => isOverview || bubbleSeen(phase.key))
+  // Read once per phase, before the effect below marks it as seen, so a tab
+  // left open gets the next phase's briefing too.
+  const { heard, printed } = useMemo(
+    () => ({ heard: bubbleSeen(phase.key), printed: isOverview }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phase.key],
+  )
+  const ready = !briefingQuery.isPending
   const briefingText =
     briefingQuery.data && !briefingQuery.data.message.startsWith('No new domain recommendations')
       ? firstSentences(briefingQuery.data.message, 3)
       : ''
-  const briefingMessage = seenAtMount || isOverview ? '' : briefingText || phase.greeting
+  const briefingMessage =
+    !ready || heard || printed || isOverview ? '' : briefingText || phase.greeting
 
   // Speak the briefing once per greeting phase, in Ryan's British voice
-  // (server-generated, browser fallback inside lib/speech).
+  // (server-generated, browser fallback inside lib/speech). It waits for the
+  // briefing, otherwise only the greeting would be spoken.
   useEffect(() => {
-    if (!briefingMessage || seenAtMount || chatOpen || voiceOpen) return
+    if (!ready || heard || chatOpen || voiceOpen) return
     const key = `voice-briefing:${phase.key}`
     try {
       if (window.sessionStorage.getItem(key)) return
@@ -86,15 +97,9 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
     } catch {
       return
     }
-    const spoken = briefingText ? `${phase.greeting}. ${briefingMessage}` : briefingMessage
-    void speak(spoken)
-  }, [briefingMessage, briefingText, phase.key, phase.greeting, seenAtMount, chatOpen, voiceOpen])
-
-  useEffect(() => {
-    if (!seenAtMount && briefingMessage) markBubbleSeen(phase.key)
-    // Mark once, on first display in this phase; seenAtMount is the gate.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase.key])
+    markBubbleSeen(phase.key)
+    void speak(briefingText ? `${phase.greeting}. ${briefingText}` : phase.greeting)
+  }, [ready, heard, briefingText, phase.key, phase.greeting, chatOpen, voiceOpen])
 
   if (chatOpen || voiceOpen) return null
 
@@ -105,10 +110,11 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
       pendingLabel={agentPendingLabel ?? undefined}
       messageId={agentMessageAt ?? briefingQuery.data?.generatedAt ?? `phase:${phase.key}`}
       title={agentMessage || !briefingText ? '' : phase.greeting}
-      message={agentMessage ?? briefingMessage}
+      message={agentMessage ?? (briefingMessage || (blockedSpeech ? `${phase.greeting}.` : ''))}
       timeLabel={formatTime(now)}
       state={voiceSpeaking ? 'speaking' : briefingQuery.isPending ? 'thinking' : 'idle'}
       onAvatarClick={() => setVoiceOpen(true)}
+      onPlay={blockedSpeech && !agentMessage ? () => void speak(blockedSpeech) : undefined}
     />
   )
 }

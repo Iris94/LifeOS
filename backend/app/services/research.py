@@ -17,7 +17,6 @@ import httpx
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.finances.dates import local_today
 from app.services.integrations import store
 from app.services.integrations.store import IntegrationError
 
@@ -28,7 +27,7 @@ PROVIDERS = ("exa", "tavily")
 # Settings can show the same numbers. Keep the free-plan maths there
 # true when changing a number, the search type or the result count
 # (Exa charges extra above 10 results).
-DAILY_LIMITS = store.SEARCH_LIMITS
+DAILY_LIMITS = store.DAILY_LIMITS
 MAX_QUERIES = 6
 MAX_RESULT_CHARS = 1500
 
@@ -148,7 +147,7 @@ async def _search_one(session: AsyncSession, query: SearchQuery) -> list[dict]:
     for kind in PROVIDERS:
         try:
             secret = await store.get_secret(session, kind)
-            if secret is None or not await count_use(session, kind):
+            if secret is None or not await store.count_use(session, kind):
                 continue
             rows = await ask(kind, secret, query)
         except IntegrationError as exc:
@@ -159,22 +158,6 @@ async def _search_one(session: AsyncSession, query: SearchQuery) -> list[dict]:
         if rows:
             return [{**row, "provider": kind} for row in rows]
     return []
-
-
-async def count_use(session: AsyncSession, kind: str) -> bool:
-    """Counts one request before it is sent. False when today is used up."""
-    row = await store.get_integration(session, kind)
-    if row is None:
-        return False
-    today = local_today().isoformat()
-    config = dict(row.config or {})
-    used = config.get("used", 0) if config.get("used_on") == today else 0
-    if used >= DAILY_LIMITS[kind]:
-        logger.warning("The daily limit of %s searches is used up", kind)
-        return False
-    row.config = {**config, "used_on": today, "used": used + 1}
-    await session.commit()
-    return True
 
 
 async def ask(kind: str, secret: str, query: SearchQuery) -> list[dict]:

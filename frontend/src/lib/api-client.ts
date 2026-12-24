@@ -71,6 +71,26 @@ export async function apiPostAudio(path: string, body: unknown): Promise<Blob> {
   return response.blob()
 }
 
+/** POST a WAV recording as the request body, same auth/errors. */
+export async function apiPostWav<T>(
+  path: string,
+  wav: Blob,
+  schema: ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'audio/wav',
+      ...(await authHeaders()),
+    },
+    body: wav,
+    signal,
+  })
+  return schema.parse(await parseJson(response))
+}
+
 /** GET helper. Validates the response with the given zod schema when provided. */
 export async function apiGet<T>(
   path: string,

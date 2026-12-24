@@ -23,6 +23,8 @@ interface AgentInfoLinkProps {
   avatarClassName?: string
   /** When set, clicking the avatar does this instead of toggling the bubble. */
   onAvatarClick?: () => void
+  /** When set, the bubble offers to read the message aloud. */
+  onPlay?: () => void
 }
 
 /** How long a fully typed message stays open before it closes by itself. */
@@ -50,6 +52,7 @@ export function AgentInfoLink({
   typewriter = true,
   avatarClassName,
   onAvatarClick,
+  onPlay,
 }: AgentInfoLinkProps) {
   const [speaking, setSpeaking] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -162,6 +165,15 @@ export function AgentInfoLink({
                 />
               </div>
 
+              {onPlay && (
+                <button
+                  type="button"
+                  onClick={onPlay}
+                  className="text-gold-text hover:text-text mt-1.5 mr-4 text-sm transition-colors duration-150 hover:underline hover:decoration-2 hover:underline-offset-[5px]"
+                >
+                  Play
+                </button>
+              )}
               {(isBriefing || message.length > CLAMP_LENGTH) && (
                 <button
                   type="button"

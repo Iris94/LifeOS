@@ -10,13 +10,13 @@ from app.models.schemas import (
     IntegrationTestOut,
     RepositoryOut,
 )
-from app.services import research
+from app.services import research, voice_stt
 from app.services.integrations import github, store
 from app.services.integrations.store import IntegrationError
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
-IntegrationKind = Literal["github", "exa", "tavily"]
+IntegrationKind = Literal["github", "exa", "tavily", "groq"]
 
 
 @router.get("", response_model=list[IntegrationOut])
@@ -51,9 +51,12 @@ async def test_integration(
             async with github.GitHub(secret) as client:
                 count = len(await client.repositories())
             detail = f"{count} personal {'repository' if count == 1 else 'repositories'}"
+        elif kind == voice_stt.KIND:
+            await voice_stt.check_key(secret)
+            detail = "Voice input works"
         else:
             # A test is a paid request too.
-            if not await research.count_use(session, kind):
+            if not await store.count_use(session, kind):
                 raise HTTPException(
                     status_code=429, detail="Today's searches are used up. Try again tomorrow"
                 )

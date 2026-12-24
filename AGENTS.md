@@ -47,7 +47,8 @@
   lines, so tables stand out without a shadow); chamfered small
   elements use `.cut-sm`; the triangle motif is the single
   `TriangleMark` component. `AgentAvatar` is Neuro's alone: its shape never changes, its
-  colours are solid tokens, and only its container may change. Worker
+  colours are solid tokens, and only its container may change (a 3D mesh was
+  tried on 2026-12-24 and dropped because it lagged). Worker
   agents use `DomainAvatar`. One neutral, one metal: graphite/concrete/bone for
   structure and the gold ramp (`--gold-900…100`, `--gold` = 500,
   `--gold-hover` = 300) for meaning; every other hue is a desaturated
@@ -416,7 +417,7 @@
   become transactions. Outreach drafts are `hunt_outreach` proposals;
   nothing is ever sent by Life OS.
 - Integrations (`/api/integrations`, Settings) hold one encrypted secret per
-  outside service (`github`, `exa`, `tavily`); a secret is never returned.
+  outside service (`github`, `exa`, `tavily`, `groq`); a secret is never returned.
   Web search is a shared tool, `backend/app/services/research.py`, never a
   domain or an agent: the agent asks for queries in JSON, Python runs them
   (Exa 40 a day, then Tavily 30 a day; the free plans can never run out). Neuro searches only when the user asks.
@@ -433,6 +434,20 @@
   only from a table row and get one row per month or per year
   (`months.py`); a yearly item has no row outside its month, so the
   overview lists it in `yearly` with its next date. What is left of a closed month becomes one
+- Voice is English only and never uses the browser's own speech recognition
+  (Firefox, Zen and Linux cannot be relied on for it). The page records
+  (`public/voice-capture.js`, `lib/voice-audio.ts` cuts the stream into
+  utterances, `hooks/useVoiceInput.ts`), `POST /api/voice/transcribe` sends
+  the WAV to Groq Whisper (`services/voice_stt.py`, 100 recordings a day,
+  nothing stored), and `POST /api/voice/speak` answers in Ryan's voice
+  (`services/voice_tts.py`). A browser that blocks sound before the first
+  click shows Play in Neuro's bubble (`blockedSpeech`).
+  The voice layer (`VoiceOverlay`) has the chat's background (`bg-app-gradient`)
+  and bubbles (`ChatBubble`, shared by both): from `laptop` up the avatar is the
+  exact centre of the screen and the chat floats on the right without a panel;
+  on phones the chat is under the avatar. There the status line
+  shows that Neuro is thinking; `CoreLoader` is not used (it halves Firefox's
+  frame rate).
   savings row, recounted until the user corrects it. The overview sends
   one-off totals per category and the monthly rows separately, so the
   Expenses donut shows every expense exactly once; a linked domain will be

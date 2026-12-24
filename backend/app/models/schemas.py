@@ -245,6 +245,11 @@ class VoiceSpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class VoiceTranscriptOut(BaseModel):
+    # Empty when the recording holds no speech.
+    text: str
+
+
 class ClarificationOut(BaseModel):
     agent_slug: str
     question: str
@@ -1438,7 +1443,7 @@ class IntegrationOut(BaseModel):
     status: str
     last_error: str
     last_tested_at: datetime | None
-    # Daily search budget (search providers only), counted by us.
+    # Daily budget (services with a free plan only), counted by us.
     used_today: int | None = None
     daily_limit: int | None = None
 
@@ -1448,6 +1453,7 @@ class IntegrationSecret(BaseModel):
 
     @field_validator("secret", mode="before")
     @classmethod
+    limit_unit: str = ""
     def _strip_secret(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
 

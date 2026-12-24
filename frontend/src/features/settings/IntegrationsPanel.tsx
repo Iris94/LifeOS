@@ -22,6 +22,7 @@ const integrationSchema = z.object({
   last_error: z.string(),
   used_today: z.number().nullable().default(null),
   daily_limit: z.number().nullable().default(null),
+  limit_unit: z.string().default('searches'),
 })
 type Integration = z.infer<typeof integrationSchema>
 const testSchema = z.object({ ok: z.boolean(), detail: z.string() })
@@ -64,7 +65,8 @@ function IntegrationCard({ integration }: { integration: Integration }) {
       <p className="text-text-muted text-xs">{integration.help}</p>
       {integration.daily_limit != null && (
         <p className="text-text-muted text-xs">
-          Used today: {integration.used_today ?? 0} / {integration.daily_limit} searches
+          Used today: {integration.used_today ?? 0} / {integration.daily_limit}{' '}
+          {integration.limit_unit}
         </p>
       )}
       <form

@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, Send, Square, X } from 'lucide-react'
 
-import { CoreLoader } from '@/components/feedback/CoreLoader'
+import { ChatBubble } from '@/components/chat/ChatBubble'
+import { ChatComposer } from '@/components/chat/ChatComposer'
+import { InlineError } from '@/components/feedback/InlineError'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { useVoiceInput } from '@/hooks/useVoiceInput'
+import { useVoiceInput, type VoiceInputPhase } from '@/hooks/useVoiceInput'
 import { apiPost } from '@/lib/api-client'
 import { speak, stopSpeaking } from '@/lib/speech'
 import { useUiStore } from '@/stores/ui-store'
 import { AgentAvatar } from './AgentAvatar'
+
+const VOICE_STATUS: Record<VoiceInputPhase, string> = {
+  off: 'Microphone off',
+  starting: 'Opening the microphone…',
+  listening: 'Listening…',
+  hearing: 'Hearing you…',
+  transcribing: 'Writing down what you said…',
+}
 
 interface VoiceMessage {
   role: 'user' | 'assistant'
@@ -16,8 +25,8 @@ interface VoiceMessage {
 }
 
 /**
- * Hands-free voice conversation with Neuro: a big avatar in the centre,
- * live transcript to the side, everything saved as a normal chat
+ * Hands-free voice conversation with Neuro, in English: a big avatar in the
+ * exact centre, the transcript floating on the right, everything saved as a normal chat
  * session (its own conversation id). Listening pauses while Neuro
  * thinks or speaks. Typing always works as a fallback.
  */
@@ -27,8 +36,6 @@ function VoiceSession() {
   const [messages, setMessages] = useState<VoiceMessage[]>([])
   const [thinking, setThinking] = useState(false)
   const [micOn, setMicOn] = useState(true)
-  const [lang, setLang] = useState<'bs-BA' | 'en-GB'>('bs-BA')
-  const [typed, setTyped] = useState('')
   const conversationId = useRef(crypto.randomUUID()).current
   const mountedRef = useRef(true)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -68,28 +75,29 @@ function VoiceSession() {
     [conversationId],
   )
 
-  const voice = useVoiceInput({ lang, onSend: send, paused: speaking || thinking })
-  const voiceStart = voice.start
-  const voiceStop = voice.stop
+  const voice = useVoiceInput({
+    enabled: micOn,
+    paused: speaking || thinking,
+    onText: send,
+    onFail: () => setMicOn(false),
+  })
 
+  // Never listen from a tab nobody is looking at.
   useEffect(() => {
-    mountedRef.current = true
-    if (voice.supported) voiceStart()
-    return () => {
-      mountedRef.current = false
-      voiceStop()
-      stopSpeaking()
+    const onHide = () => {
+      if (document.hidden) setMicOn(false)
     }
-    // Mount once per session: start/stop are stable callbacks by design.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
   }, [])
 
   useEffect(() => {
-    if (micOn) voiceStart()
-    else voiceStop()
-    // voiceStart/voiceStop identity follows the hook callbacks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [micOn])
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      stopSpeaking()
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -101,147 +109,94 @@ function VoiceSession() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [messages, voice.interim])
+  }, [messages])
 
   const close = () => setVoiceOpen(false)
   const avatarState = speaking ? 'speaking' : thinking ? 'thinking' : 'idle'
-  const status = speaking
-    ? 'Speaking…'
-    : thinking
-      ? 'Thinking…'
-      : voice.active
-        ? 'Listening…'
-        : micOn && !voice.supported
-          ? 'Voice input is not supported in this browser — type below'
-          : 'Microphone off'
+  const status = speaking ? 'Speaking…' : thinking ? 'Thinking…' : VOICE_STATUS[voice.phase]
 
   return (
     <div
       role="dialog"
       aria-label="Voice chat with Neuro"
-      className="fixed inset-0 z-[80] flex flex-col bg-origin-border"
-      style={{ backgroundImage: 'var(--surface-wrap)' }}
+      className="bg-app-gradient text-text fixed inset-0 z-[80] flex flex-col overflow-hidden"
     >
-      <div className="flex items-center gap-2.5 px-4 pt-4">
+      <div className="laptop:px-8 flex items-center px-3 pt-5">
         <span className="cut-sm bg-gold font-heading text-on-gold px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.22em]">
           NEURO
         </span>
-        <span className="text-text-muted text-sm">Voice</span>
-        <button
+        <Button
           type="button"
-          onClick={close}
+          variant="ghost"
+          size="icon"
+          className="ml-auto shrink-0"
           aria-label="Close voice chat"
-          className="text-text-muted hover:bg-secondary-hover hover:text-text ml-auto flex size-9 items-center justify-center rounded-md transition-colors duration-150"
+          onClick={close}
         >
-          <X className="size-5" aria-hidden="true" />
-        </button>
+          <X />
+        </Button>
       </div>
 
-      <div className="laptop:grid-cols-[1fr_380px] laptop:grid-rows-1 grid min-h-0 flex-1 grid-rows-[auto_1fr]">
-        <div className="flex flex-col items-center justify-center gap-4 px-6 py-4">
-          <div
-            className="transition-[filter] duration-300"
-            style={{
-              filter: speaking
-                ? 'drop-shadow(0 0 26px var(--gold))'
-                : thinking
-                  ? 'drop-shadow(0 0 10px var(--gold-700))'
-                  : 'drop-shadow(0 0 4px var(--gold-700))',
-            }}
-          >
-            <AgentAvatar state={avatarState} size={250} />
-          </div>
-          <p aria-live="polite" className="text-text-muted min-h-6 text-center text-sm">
+      {/* From laptop up the avatar is the exact centre of the screen; the
+          controls and the chat are placed around it and never move it. */}
+      <div className="laptop:absolute laptop:top-1/2 laptop:left-1/2 laptop:-translate-1/2 flex flex-col items-center px-4">
+        <AgentAvatar state={avatarState} className="laptop:size-[min(50vh,34vw,40rem)] size-44" />
+        <div className="laptop:absolute laptop:top-full laptop:w-96 mt-3 text-center">
+          <p aria-live="polite" className="min-h-6">
             {status}
           </p>
-          <p className="text-text min-h-14 max-w-xl text-center text-lg leading-snug">
-            {voice.interim}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button
-              type="button"
-              variant={micOn ? 'primary' : 'secondary'}
-              size="sm"
-              onClick={() => setMicOn((value) => !value)}
-            >
-              {micOn ? (
-                <Mic aria-hidden="true" className="size-4" />
-              ) : (
-                <MicOff aria-hidden="true" className="size-4" />
-              )}
-              {micOn ? 'Listening' : 'Microphone off'}
-            </Button>
-            <Button
-              type="button"
-              variant={lang === 'bs-BA' ? 'selected' : 'ghost'}
-              size="sm"
-              onClick={() => setLang('bs-BA')}
-            >
-              Bosanski
-            </Button>
-            <Button
-              type="button"
-              variant={lang === 'en-GB' ? 'selected' : 'ghost'}
-              size="sm"
-              onClick={() => setLang('en-GB')}
-            >
-              English
-            </Button>
-            {speaking && (
-              <Button type="button" variant="secondary" size="sm" onClick={() => stopSpeaking()}>
-                <Square aria-hidden="true" className="size-3.5" /> Stop voice
-              </Button>
-            )}
-          </div>
-          <p className="text-text-muted max-w-md text-center text-xs">
-            Just speak — when you pause for a moment or say “send message”, it goes to Neuro. His
-            replies stay short and are spoken in English.
-          </p>
+          {voice.error && <InlineError>{voice.error}</InlineError>}
         </div>
+      </div>
 
-        <div className="laptop:border-l border-table-line flex min-h-0 flex-col px-4 pb-4">
-          <div ref={scrollRef} className="min-h-24 flex-1 space-y-3 overflow-y-auto py-2">
-            {messages.length === 0 ? (
+      <div className="laptop:absolute laptop:bottom-8 laptop:left-1/2 laptop:-translate-x-1/2 laptop:mt-0 mt-3 flex justify-center gap-2.5">
+        <Button
+          type="button"
+          variant={micOn ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setMicOn((value) => !value)}
+        >
+          {micOn ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}
+          {micOn ? 'Microphone on' : 'Microphone off'}
+        </Button>
+        {voice.phase === 'hearing' && (
+          <Button type="button" variant="secondary" size="sm" onClick={voice.sendNow}>
+            <Send aria-hidden="true" /> Send now
+          </Button>
+        )}
+        {speaking && (
+          <Button type="button" variant="secondary" size="sm" onClick={() => stopSpeaking()}>
+            <Square aria-hidden="true" /> Stop voice
+          </Button>
+        )}
+      </div>
+
+      <div className="laptop:absolute laptop:top-20 laptop:right-8 laptop:bottom-8 laptop:w-[clamp(17rem,24vw,26rem)] laptop:p-0 flex min-h-0 flex-1 flex-col px-3 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-full flex-col justify-end gap-4 py-4">
+            {messages.length === 0 && (
               <p className="text-text-muted text-sm">
-                Nothing yet. Speak, or type below — the conversation is saved like any other chat
-                with Neuro.
+                Speak English, or type below. A pause of about two seconds sends it. The
+                conversation is saved like any other chat with Neuro.
               </p>
-            ) : (
-              messages.map((message, index) => (
-                <div key={index} className="flex flex-col gap-1">
-                  <span className="text-text-muted text-[11px] font-semibold tracking-wide uppercase">
-                    {message.role === 'user' ? 'You' : 'Neuro'}
-                  </span>
-                  <p className="text-sm whitespace-pre-line">{message.text}</p>
-                </div>
-              ))
             )}
-            {thinking && <CoreLoader variant="inline" size={36} label="Neuro is thinking" />}
+            {messages.map((message, index) => (
+              <ChatBubble
+                key={index}
+                speaker={message.role === 'user' ? undefined : { slug: 'neuro', name: 'Neuro' }}
+                className="max-w-[92%]"
+              >
+                {message.text}
+              </ChatBubble>
+            ))}
           </div>
-          <form
-            className="flex gap-2 pt-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              send(typed)
-              setTyped('')
-            }}
-          >
-            <Input
-              aria-label="Type a message"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              placeholder="Type instead of speaking…"
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              size="sm"
-              disabled={!typed.trim() || thinking}
-            >
-              <Send aria-hidden="true" className="size-4" /> Send
-            </Button>
-          </form>
         </div>
+        <ChatComposer
+          variant="page"
+          placeholder="Or type here…"
+          onSend={send}
+          isSending={thinking}
+        />
       </div>
     </div>
   )

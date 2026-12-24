@@ -95,6 +95,7 @@ export function AppShell() {
   const agentPending = useUiStore((state) => state.agentPendingAt !== null)
   const agentPendingLabel = useUiStore((state) => state.agentPendingLabel)
   const chatOpen = useUiStore((state) => state.chatOpen)
+  const voiceOpen = useUiStore((state) => state.voiceOpen)
   const setChatOpen = useUiStore((state) => state.setChatOpen)
   const chatPending = useUiStore((state) => state.chatPending)
   const setChatPending = useUiStore((state) => state.setChatPending)
@@ -349,8 +350,9 @@ export function AppShell() {
       <DayGradient />
       {/* Mobile performance: the animated particle canvas is the single
           biggest frame cost on phones — below laptop the static
-          gradient alone carries the background. */}
-      {!isBelowLaptop && (
+          gradient alone carries the background. The voice layer covers it
+          completely, so it does not run under it either. */}
+      {!isBelowLaptop && !voiceOpen && (
         <Suspense fallback={null}>
           <NeuralBackground />
         </Suspense>

@@ -267,7 +267,12 @@ Limiti besplatnih tierova se mijenjaju. Provjeriti ih pri implementaciji svake i
 
 > Zadnji korak plana. Ne implementirati prije Faze 8 (izuzetak: vidi 11.8, glasovne ideje iz Faze 5).
 > Sva obrada ide kroz vlastiti backend, pa radi isto na desktopu i u Android PWA.
-> Činjenice o Groq limitima, modelima i glasovima provjerene su 2026-12-16; provjeriti ponovo pri implementaciji.
+> Činjenice o Groq limitima, modelima i glasovima provjerene su 2026-12-24.
+>
+> **Urađeno (2026-12-24), i ovo važi gdje se razlikuje od teksta ispod:** glasovni chat sa Neurom, samo na engleskom.
+> Browser snima 16 kHz WAV i sam prepoznaje kraj govora (`frontend/src/lib/voice-audio.ts`), a `POST /api/voice/transcribe`
+> prima WAV kao tijelo zahtjeva i vraća `{ "text": "…" }`. Groq ključ je integracija (`groq`), ne red u `ai_providers`,
+> pa kolona `kind` iz 11.5 nije potrebna. Odgovor čita uvijek Ryan.
 
 ### 11.1 Tok
 

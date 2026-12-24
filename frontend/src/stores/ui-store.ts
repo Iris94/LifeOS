@@ -83,6 +83,8 @@ interface UiState {
   voiceOpen: boolean
   /** Neuro is speaking right now (briefing or voice reply). */
   speaking: boolean
+  /** Text the browser refused to play without a click, waiting for Play. */
+  blockedSpeech: string | null
   /** Session chat thread (session only; durable memory lives in the DB). */
   chatMessages: ChatThreadMessage[]
   /** Agent the chat composer talks to (session only). */
@@ -214,6 +216,7 @@ export const useUiStore = create<UiState>()(
       chatOpen: false,
       voiceOpen: false,
       speaking: false,
+      blockedSpeech: null,
       chatMessages: [],
       chatAgent: 'neuro',
       activeConversationId: storedConversation.id,

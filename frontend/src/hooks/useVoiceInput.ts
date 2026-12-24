@@ -1,173 +1,143 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 
-/** Minimal shape of the Web Speech recognition API (not in TS DOM lib). */
-interface RecognitionAlternative {
-  transcript: string
-}
-interface RecognitionResultLike {
-  isFinal: boolean
-  [index: number]: RecognitionAlternative
-}
-interface RecognitionEventLike {
-  resultIndex: number
-  results: { length: number; [index: number]: RecognitionResultLike }
-}
-interface RecognitionLike {
-  continuous: boolean
-  interimResults: boolean
-  lang: string
-  onresult: ((event: RecognitionEventLike) => void) | null
-  onerror: ((event: { error?: string }) => void) | null
-  onend: (() => void) | null
-  start: () => void
-  stop: () => void
-  abort: () => void
-}
-type RecognitionCtor = new () => RecognitionLike
+import { apiPostWav } from '@/lib/api-client'
+import { encodeWav, UtteranceRecorder, type RecorderEvent } from '@/lib/voice-audio'
 
-function recognitionCtor(): RecognitionCtor | null {
-  const w = window as unknown as {
-    SpeechRecognition?: RecognitionCtor
-    webkitSpeechRecognition?: RecognitionCtor
+const transcriptSchema = z.object({ text: z.string() })
+
+export type VoiceInputPhase = 'off' | 'starting' | 'listening' | 'hearing' | 'transcribing'
+
+/** Why the microphone could not be opened, in words the user can act on. */
+function microphoneError(error: unknown): string {
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError') {
+    return 'The microphone is blocked. Allow it for this page in the browser, then turn it on again.'
   }
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+  if (name === 'NotFoundError') return 'No microphone was found.'
+  if (name === 'NotReadableError') return 'The microphone is in use by another program.'
+  return 'The microphone could not be started.'
 }
-
-const SEND_KEYWORDS = /(send message|send it|pošalji poruku|pošalji|posalji)\s*[.!?]*$/i
-const SILENCE_MS = 1600
 
 /**
- * Hands-free dictation over the browser's SpeechRecognition: interim
- * text streams in, and a finished utterance is sent after a short
- * silence or when the user says a send keyword. Recognition restarts
- * itself while active; it pauses while ``paused`` (agent speaking or
- * thinking) so the mic never hears the reply coming out of speakers.
+ * Hands-free voice input that works the same in every browser: the page only
+ * records, notices when you stop speaking, and the server turns the recording
+ * into text. The microphone stays open while `enabled`, but nothing is
+ * recorded while `paused` (Neuro thinks or speaks), so he never hears himself.
  */
 export function useVoiceInput({
-  lang,
-  onSend,
+  enabled,
   paused,
+  onText,
+  onFail,
 }: {
-  lang: string
-  onSend: (text: string) => void
+  enabled: boolean
   paused: boolean
+  onText: (text: string) => void
+  /** Voice input cannot go on; the reason is in `error`. */
+  onFail: () => void
 }) {
-  const supported = typeof window !== 'undefined' && recognitionCtor() !== null
-  const [active, setActive] = useState(false)
-  const [interim, setInterim] = useState('')
-  const recognitionRef = useRef<RecognitionLike | null>(null)
-  const activeRef = useRef(false)
-  const pausedRef = useRef(paused)
-  const finalRef = useRef('')
-  const timerRef = useRef<number | null>(null)
-  const restartRef = useRef<number | null>(null)
-  const sendRef = useRef(onSend)
-  sendRef.current = onSend
-  pausedRef.current = paused
+  const [phase, setPhase] = useState<VoiceInputPhase>('off')
+  const [error, setError] = useState<string | null>(null)
+  const latest = useRef({ paused, onText, onFail })
+  latest.current = { paused, onText, onFail }
+  const finishRef = useRef<(() => void) | null>(null)
 
-  const clearTimers = useCallback(() => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    if (restartRef.current !== null) window.clearTimeout(restartRef.current)
-    timerRef.current = null
-    restartRef.current = null
-  }, [])
+  useEffect(() => {
+    if (!enabled) return
+    let stopped = false
+    let busy = false
+    let stream: MediaStream | null = null
+    let context: AudioContext | null = null
+    const upload = new AbortController()
+    setError(null)
+    setPhase('starting')
 
-  const flush = useCallback(() => {
-    const text = finalRef.current.trim()
-    finalRef.current = ''
-    setInterim('')
-    if (text) sendRef.current(text)
-  }, [])
+    const fail = (message: string) => {
+      if (stopped) return
+      setError(message)
+      latest.current.onFail()
+    }
 
-  const startInternal = useCallback(() => {
-    const Ctor = recognitionCtor()
-    if (!Ctor || !activeRef.current || pausedRef.current) return
-    const rec = new Ctor()
-    recognitionRef.current = rec
-    rec.continuous = true
-    rec.interimResults = true
-    rec.lang = lang
-    rec.onresult = (event) => {
-      let live = ''
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i]
-        const piece = result[0]?.transcript ?? ''
-        if (result.isFinal) {
-          finalRef.current = `${finalRef.current} ${piece}`.trim()
-        } else {
-          live += piece
+    const handle = async (event: RecorderEvent | null, rate: number) => {
+      if (event === null) return
+      if (event === 'start') return setPhase('hearing')
+      if (event === 'drop') return setPhase('listening')
+      busy = true
+      setPhase('transcribing')
+      try {
+        const wav = encodeWav(event.samples, rate)
+        const { text } = await apiPostWav(
+          '/api/voice/transcribe',
+          wav,
+          transcriptSchema,
+          upload.signal,
+        )
+        if (stopped) return
+        if (text.trim()) latest.current.onText(text.trim())
+        setPhase('listening')
+      } catch (cause) {
+        fail(cause instanceof Error ? cause.message : 'The recording could not be read.')
+      } finally {
+        busy = false
+      }
+    }
+
+    const open = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return fail('The microphone works only over HTTPS or on localhost.')
+      }
+      try {
+        const opened = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        })
+        stream = opened
+        if (stopped) return opened.getTracks().forEach((track) => track.stop())
+        const audio = new AudioContext()
+        context = audio
+        await audio.audioWorklet.addModule(`${import.meta.env.BASE_URL}voice-capture.js`)
+        if (stopped) return
+        const recorder = new UtteranceRecorder(audio.sampleRate)
+        const capture = new AudioWorkletNode(audio, 'voice-capture')
+        let heard = false
+        capture.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+          if (stopped) return
+          if (!heard) {
+            heard = true
+            setPhase('listening')
+          }
+          if (busy) return
+          if (latest.current.paused) {
+            recorder.reset()
+            setPhase('listening')
+            return
+          }
+          void handle(recorder.push(data), audio.sampleRate)
         }
-      }
-      setInterim(live)
-      const combined = `${finalRef.current} ${live}`.trim()
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      if (SEND_KEYWORDS.test(combined)) {
-        finalRef.current = combined.replace(SEND_KEYWORDS, '').trim()
-        flush()
-        return
-      }
-      if (combined) {
-        timerRef.current = window.setTimeout(flush, SILENCE_MS)
+        finishRef.current = () => void handle(recorder.finish(), audio.sampleRate)
+        opened.getAudioTracks()[0].onended = () => fail('The microphone was disconnected.')
+        audio.createMediaStreamSource(opened).connect(capture)
+        // The node's output is silent; connecting it keeps the graph running.
+        capture.connect(audio.destination)
+        void audio.resume()
+      } catch (cause) {
+        fail(microphoneError(cause))
       }
     }
-    rec.onerror = (event) => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        activeRef.current = false
-        setActive(false)
-      }
+    void open()
+
+    return () => {
+      stopped = true
+      finishRef.current = null
+      upload.abort()
+      stream?.getTracks().forEach((track) => track.stop())
+      void context?.close()
+      setPhase('off')
     }
-    rec.onend = () => {
-      if (recognitionRef.current === rec) recognitionRef.current = null
-      if (activeRef.current && !pausedRef.current) {
-        restartRef.current = window.setTimeout(startInternal, 250)
-      }
-    }
-    try {
-      rec.start()
-    } catch {
-      // Already started; the onend restart covers the lifecycle.
-    }
-  }, [flush, lang])
+  }, [enabled])
 
-  const start = useCallback(() => {
-    if (!supported) return
-    activeRef.current = true
-    setActive(true)
-    startInternal()
-  }, [startInternal, supported])
+  /** Sends what was said so far without waiting for the pause. */
+  const sendNow = useCallback(() => finishRef.current?.(), [])
 
-  const stop = useCallback(() => {
-    activeRef.current = false
-    setActive(false)
-    clearTimers()
-    recognitionRef.current?.abort()
-    recognitionRef.current = null
-    finalRef.current = ''
-    setInterim('')
-  }, [clearTimers])
-
-  // Pause while the agent speaks/thinks; resume afterwards if still on.
-  useEffect(() => {
-    if (paused) {
-      recognitionRef.current?.abort()
-      recognitionRef.current = null
-    } else if (activeRef.current) {
-      startInternal()
-    }
-  }, [paused, startInternal])
-
-  // Language switch restarts recognition in the new language.
-  useEffect(() => {
-    if (activeRef.current && !pausedRef.current) {
-      recognitionRef.current?.abort()
-      recognitionRef.current = null
-      startInternal()
-    }
-    // startInternal already depends on lang; this effect only reacts to it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang])
-
-  useEffect(() => stop, [stop])
-
-  return { supported, active, interim, start, stop }
+  return { phase, error, sendNow }
 }

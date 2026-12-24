@@ -15,7 +15,9 @@ class Integration(Base):
 
     __tablename__ = "integrations"
     __table_args__ = (
-        CheckConstraint("kind IN ('github', 'exa', 'tavily')", name="ck_integrations_kind"),
+        CheckConstraint(
+            "kind IN ('github', 'exa', 'tavily', 'groq')", name="ck_integrations_kind"
+        ),
         CheckConstraint(
             "status IN ('untested', 'ok', 'error')", name="ck_integrations_status"
         ),
