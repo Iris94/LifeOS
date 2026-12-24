@@ -14,10 +14,12 @@ import app.api.chat as chat_module
 from app.models.agent import Agent
 from app.models.agent_inbox import AgentInbox
 from app.models.agent_proposal import AgentProposal
+from app.models.agent_report import AgentReport
 from app.models.ai_provider import AiProvider
 from app.models.hunt import Hunt, HuntEntry
 from app.models.schemas import HuntCreate, HuntUpdate
 from app.services import council, research
+from app.services.chat_routing import route_domain
 from app.services.finances.dates import local_today
 from app.services.hunt import queries, schedule, work
 from app.services.hunt.hunts import create_hunt, set_entry_status, update_hunt
@@ -337,6 +339,110 @@ def test_chat_creates_pauses_and_deletes_hunt(client, ready, monkeypatch):
     third = client.post("/api/chat", json={"message": "obrisi taj hunt", "agent": "neuro"})
     assert third.status_code == 200, third.text
     assert ready.store[Hunt] == []
+
+
+def test_a_wish_to_find_clients_goes_to_the_hunt_agent_only(client, ready, monkeypatch):
+    ready.add(Agent(slug="neuro", name="Neuro", role="orchestrator", is_active=True))
+    ChatEngine.answers = {
+        "hunt_extract": {
+            "reply": "It runs tonight.", "requires_confirmation": False,
+            "actions": [{
+                "action": "create_hunt", "hunt_id": None,
+                "fields": {"title": "Klijenti", "kind": "client", "geography": "BiH",
+                           "keywords": ["teretana", "plesni klub"], "schedule_kind": "once"},
+            }],
+        }
+    }
+    monkeypatch.setattr(chat_module, "AgentEngine", ChatEngine)
+
+    async def no_search(*args, **kwargs):
+        raise AssertionError("Neuro must not search as well")
+
+    monkeypatch.setattr(research, "look_up", no_search)
+    message = (
+        "Trebas mi da pretrazis internet i nadjes nam 10 potencijalnih klijenata "
+        "za software koji ima mogucnost clanarine, samo jednom"
+    )
+    assert research.asks_for_web(message)
+    answer = client.post("/api/chat", json={"message": message, "agent": "neuro"})
+    assert answer.status_code == 200, answer.text
+    (hunt,) = ready.store[Hunt]
+    assert (hunt.kind, hunt.schedule_kind) == ("client", "once")
+    assert hunt.next_due_at == schedule.as_datetime(local_today() + timedelta(days=1))
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Hoću da mi nađeš 10 klijenata za app", "hunt"),
+        ("Pronađi mi remote poslove", "hunt"),
+        ("find me ten potential customers in Bosnia", "hunt"),
+        ("podsjeti me da nađem poklon", None),
+        ("koliko me košta servis auta", "car"),
+        ("Pretraži internet za nove gume", "car"),
+        ("nađi mi zadnji trening", None),
+    ],
+)
+def test_hunt_requests_are_recognised(message, expected):
+    assert route_domain(message) == expected
+
+
+# --- one-time client hunts ---
+
+
+class ClientEngine(TickEngine):
+    async def run_agent(self, slug, input_data, triggered_by=None, task=None, **kwargs):
+        if task == "hunt_plan":
+            answer = {"queries": [{"query": "fitness savez", "days": 30}]}
+        else:
+            assert input_data["hunt"]["description"] == "QR membership app"
+            good, bad = [row["id"] for row in input_data["entries"]]
+            answer = {
+                "entries": [
+                    {"entry_id": good, "org": "Gym", "contact_email": "info@gym.test"},
+                    {"entry_id": bad, "match": False},
+                ],
+                "progress_md": "One gym found.",
+                "proposals": [{"title": "Reusable email", "entry_id": good,
+                               "subject": "QR članarine", "draft": "Poštovani..."}],
+            }
+        return SimpleNamespace(id=uuid4(), output_data={"result": json.dumps(answer)})
+
+
+def test_one_time_client_hunt_reports_back_and_is_done(ready, ticking, monkeypatch):
+    monkeypatch.setattr(work, "AgentEngine", ClientEngine)
+    hunt = add_hunt(
+        ready, kind="client", schedule_kind="once", description="QR membership app",
+        keywords=["teretana", "plesni klub"], geography="BiH",
+    )
+    asyncio.run(work.run_due_hunts(ready))
+    (searched,) = ticking
+    assert [q.query for q in searched] == [
+        "teretana BiH contact email", "plesni klub BiH contact email", "fitness savez",
+    ]
+    assert all(q.days is None for q in searched)
+    assert (hunt.status, hunt.next_due_at) == ("done", None)
+    assert "1 did not fit" in hunt.last_run_note
+    assert sorted(row.status for row in ready.store[HuntEntry]) == ["archived", "new"]
+    (report,) = ready.store[AgentReport]
+    assert report.summary == "One gym found."
+    assert len(ready.store[AgentProposal]) == 1
+
+    # Opened again, it runs one more night.
+    asyncio.run(update_hunt(ready, hunt.id, HuntUpdate(status="active")))
+    assert hunt.next_due_at == schedule.as_datetime(local_today() + timedelta(days=1))
+
+
+def test_one_time_hunt_without_results_tries_one_more_night(ready, ticking, monkeypatch):
+    async def nothing(session, queries_):
+        return []
+
+    monkeypatch.setattr(research, "search", nothing)
+    hunt = add_hunt(ready, schedule_kind="once")
+    asyncio.run(work.run_due_hunts(ready))
+    assert (hunt.status, hunt.last_run_failed) == ("active", True)
+    asyncio.run(work.run_due_hunts(ready))
+    assert (hunt.status, hunt.last_run_failed) == ("done", False)
 
 
 # --- council -------------------------------------------------------------------

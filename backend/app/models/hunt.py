@@ -33,14 +33,14 @@ class Hunt(Base):
     __tablename__ = "hunts"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('job', 'freelance', 'offer', 'deal', 'provider', 'custom')",
+            "kind IN ('job', 'freelance', 'offer', 'deal', 'provider', 'client', 'custom')",
             name="ck_hunts_kind",
         ),
         CheckConstraint(
             "status IN ('active', 'paused', 'done')", name="ck_hunts_status"
         ),
         CheckConstraint(
-            "schedule_kind IN ('daily', 'interval', 'weekly', 'monthly_day')",
+            "schedule_kind IN ('once', 'daily', 'interval', 'weekly', 'monthly_day')",
             name="ck_hunts_schedule_kind",
         ),
         CheckConstraint("interval_days BETWEEN 1 AND 30", name="ck_hunts_interval_days"),

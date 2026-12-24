@@ -59,7 +59,7 @@ _DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "hunt", "huntaj", "u lov", "lovim", "loviš", "lovis",
         "potraži mi", "potrazi mi", "nađi mi", "nadi mi", "pronađi mi",
         "pronadi mi", "popusti", "ponude za posao", "tražim posao",
-        "trazim posao", "freelance", "klijent",
+        "trazim posao", "freelance", "klijen",
     ),
 }
 
@@ -68,6 +68,23 @@ for _domain, _stems in _DOMAIN_KEYWORDS.items():
     _STEM_RE[_domain] = [
         re.compile(r"(?<![a-zčćđšž])" + re.escape(stem)) for stem in _stems
     ]
+
+
+# "Find me clients / jobs / offers": a search for the hunt agent, however the
+# rest of the sentence is worded. First person ("da nađem") is a plan of the
+# user's own, so it is left out.
+_HUNT_REQUEST_RE = re.compile(
+    r"(?<![a-zčćđšž])(?:"
+    r"(?:pro)?na(?:đ|dj|d)(?:i|eš|es|ite|ete)"
+    r"|(?:po|is|pre)tra[žz](?:i|iš|is|ite)"
+    r"|tra[žz](?:i|iš|is|ite)\s+(?:mi|nam)"
+    r"|find|search|look\s+for"
+    r")(?![a-zčćđšž])[^.!?\n]{0,120}?(?<![a-zčćđšž])(?:"
+    r"klijen|kup(?:ac|c)|posao|poslov(?!n)|oglas|dobavlja[čc]|sponzor|ponud|popust"
+    r"|freelanc|client|customer|leads|prospect|jobs?(?![a-z])|supplier|deals"
+    r")"
+)
+_NAMES_A_GOAL_RE = re.compile(r"(?<![a-zčćđšž])(?:cilj|goal)")
 
 
 def _scores(message: str) -> dict[str, int]:
@@ -89,6 +106,11 @@ def _scores(message: str) -> dict[str, int]:
     )
     if has_day_month or _MONTH_RE.search(text):
         scores["schedule"] = scores.get("schedule", 0) + 1
+    if _HUNT_REQUEST_RE.search(text):
+        scores["hunt"] += 2
+        # "Hoću da mi nađeš..." is an order for a search, not a goal.
+        if not _NAMES_A_GOAL_RE.search(text):
+            scores["goals"] = 0
     return scores
 
 

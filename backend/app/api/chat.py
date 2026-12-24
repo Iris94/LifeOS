@@ -2277,7 +2277,16 @@ async def _neuro_turn(
         )
 
     web_results = 0
-    if payload.clarification is None and research.asks_for_web(payload.message):
+    # A search the hunt agent took over runs at night; it is not done twice.
+    hunt_took_it = any(
+        item["domain"] == "hunt" and (item["action_applied"] or item.get("pending_action_id"))
+        for item in delegations
+    )
+    if (
+        payload.clarification is None
+        and not hunt_took_it
+        and research.asks_for_web(payload.message)
+    ):
         web = await research.look_up(session, engine, NEURO_SLUG, payload.message, recent)
         input_data["web_search"] = web
         web_results = len(web.get("results") or [])

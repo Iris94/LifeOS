@@ -17,6 +17,7 @@ import {
 } from '@/features/briefing/api'
 import { ProposalModal } from '@/features/briefing/ProposalModal'
 import type { AgentProposal } from '@/features/briefing/schemas'
+import { CopyButton } from '@/features/projects/CopyButton'
 import { useAgentsQuery } from '@/features/settings/api'
 import { formatDayMonth } from '@/lib/format'
 import {
@@ -195,6 +196,7 @@ export function HuntDetail({
   const update = useUpdateHuntMutation()
   const entriesQuery = useHuntEntriesQuery(hunt.id)
   const proposals = useProposalsQuery('pending')
+  const accepted = useProposalsQuery('applied')
   const agents = useAgentsQuery()
   const [filter, setFilter] = useState<HuntEntryStatus | 'all'>('all')
   const [reviewing, setReviewing] = useState<AgentProposal | null>(null)
@@ -203,6 +205,9 @@ export function HuntDetail({
   const mine = (proposals.data ?? []).filter((row) => row.payload.hunt_id === hunt.id)
   const questions = mine.filter((row) => row.kind === 'hunt_question')
   const outreach = mine.filter((row) => row.kind === 'hunt_outreach')
+  const emails = (accepted.data ?? []).filter(
+    (row) => row.kind === 'hunt_outreach' && row.payload.hunt_id === hunt.id,
+  )
   const entries = useMemo(() => {
     const rows = entriesQuery.data ?? []
     return filter === 'all' ? rows : rows.filter((row) => row.status === filter)
@@ -320,6 +325,25 @@ export function HuntDetail({
             </ul>
           )}
         </PageSection>
+        {emails.length > 0 && (
+          <PageSection title="Emails">
+            <div className="flex flex-col gap-6">
+              {emails.map(({ id, payload }) => (
+                <article key={id} className="flex flex-col gap-2">
+                  <div className="flex items-start gap-3">
+                    <h3 className="text-text min-w-0 flex-1 text-sm font-semibold">
+                      {String(payload.subject ?? '')}
+                    </h3>
+                    <CopyButton text={String(payload.draft ?? '')} label="Copy text" />
+                  </div>
+                  <p className="text-text text-sm leading-relaxed whitespace-pre-line">
+                    {String(payload.draft ?? '')}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </PageSection>
+        )}
         {hunt.description && (
           <PageSection title="What it is">
             <p className="text-text text-sm leading-relaxed whitespace-pre-line">

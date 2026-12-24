@@ -12,13 +12,14 @@ import { useCreateHuntMutation, useUpdateHuntMutation } from './api'
 import { KIND_LABELS, STATUS_LABELS, WEEKDAY_LABELS } from './display'
 import type { Hunt, HuntBody, HuntKind, HuntStatus } from './schemas'
 
-type Preset = 'daily' | 'interval' | 'weekly' | 'monthly_day'
+type Preset = 'once' | 'daily' | 'interval' | 'weekly' | 'monthly_day'
 
 const PRESETS: { value: Preset; label: string }[] = [
-  { value: 'daily', label: 'Every day' },
-  { value: 'interval', label: 'Every N days' },
+  { value: 'once', label: 'Once' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'interval', label: 'N days' },
   { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly_day', label: 'Monthly day' },
+  { value: 'monthly_day', label: 'Monthly' },
 ]
 
 function presetOf(hunt?: Hunt): {
@@ -68,6 +69,8 @@ function scheduleOf(
   form: Form,
 ): Pick<HuntBody, 'schedule_kind' | 'interval_days' | 'weekday' | 'month_day'> {
   switch (form.preset) {
+    case 'once':
+      return { schedule_kind: 'once', interval_days: 1, weekday: null, month_day: 15 }
     case 'daily':
       return { schedule_kind: 'daily', interval_days: 1, weekday: null, month_day: 15 }
     case 'interval':
@@ -263,7 +266,9 @@ export function HuntModal({ hunt, onClose }: { hunt?: Hunt; onClose: (saved?: Hu
               />
             )}
             <span className="text-text-muted text-xs font-normal">
-              Searches run only on this schedule. There is no run-now.
+              {form.preset === 'once'
+                ? 'Runs the coming night and is then done.'
+                : 'Searches run only on this schedule. There is no run-now.'}
             </span>
           </div>
           <label className="field-label">
@@ -320,6 +325,7 @@ export function HuntModal({ hunt, onClose }: { hunt?: Hunt; onClose: (saved?: Hu
                 min={1}
                 max={365}
                 value={form.max_age_days}
+                disabled={form.kind === 'client'}
                 onChange={(event) => set({ max_age_days: event.target.value })}
               />
             </label>

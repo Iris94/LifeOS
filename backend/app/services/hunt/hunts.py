@@ -190,6 +190,9 @@ async def update_hunt(
         )
         if existing_due is None or existing_due > today:
             hunt.next_due_at = _next_due(hunt, today)
+    if changes.get("status") == "active" and hunt.next_due_at is None:
+        # A finished one-time hunt that is opened again runs once more.
+        hunt.next_due_at = _next_due(hunt, local_today())
     hunt.updated_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(hunt)
@@ -243,7 +246,7 @@ async def list_entries(
     return rows[offset : offset + limit]
 
 
-def _clear_text(entry: HuntEntry) -> None:
+def clear_text(entry: HuntEntry) -> None:
     entry.snippet = ""
     entry.contact_name = ""
     entry.contact_title = ""
@@ -262,7 +265,7 @@ async def set_entry_status(
         raise HuntNotFoundError("Hunt entry not found")
     entry.status = status
     if status in ("dismissed", "archived"):
-        _clear_text(entry)
+        clear_text(entry)
     entry.updated_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(entry)
@@ -281,7 +284,7 @@ async def archive_stale(session: AsyncSession, hunt: Hunt, today: date) -> int:
             continue
         if entry.last_seen_at < cutoff:
             entry.status = "archived"
-            _clear_text(entry)
+            clear_text(entry)
             entry.updated_at = datetime.now(timezone.utc)
             archived += 1
     if archived:
@@ -335,8 +338,16 @@ async def hunt_facts(session: AsyncSession, hunt: Hunt, today: date) -> dict:
     return {
         "id": str(hunt.id),
         "title": hunt.title,
+        "description": (hunt.description or "")[:3000],
         "kind": hunt.kind,
         "status": hunt.status,
+        "geography": hunt.geography or None,
+        "include_domains": hunt.include_domains or [],
+        "exclude_terms": hunt.exclude_terms or [],
+        "price_min": float(hunt.price_min) if hunt.price_min is not None else None,
+        "price_max": float(hunt.price_max) if hunt.price_max is not None else None,
+        "price_currency": hunt.price_currency or None,
+        "max_age_days": None if hunt.kind == "client" else hunt.max_age_days,
         "schedule_kind": hunt.schedule_kind,
         "interval_days": hunt.interval_days,
         "weekday": hunt.weekday,

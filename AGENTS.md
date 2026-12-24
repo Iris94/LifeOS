@@ -379,7 +379,8 @@
   those belong to code and task contracts.
   Agents write only English, chat replies included, whatever language the
   user writes in: `LANGUAGE_RULE` in `agent_engine.py` is appended last to
-  every run. The only exception is the council's Bosnian translation.
+  every run. The only exceptions are the council's Bosnian translation and
+  the subject and text of an outreach email (the recipient's language).
 - The Projects domain (`docs/PROJECTS_SPEC.md`): frontend
   `frontend/src/features/projects/` (cards, one project opened in place via
   `?project=<id>`) talks to `backend/app/api/projects.py` (`/api/projects`)
@@ -421,7 +422,10 @@
   (`agents_specs/hunt.md`, playbook `playbooks/hunt.md`) watches
   standing searches — jobs, freelance, offers, deals, providers —
   **only on each hunt's own cadence** through the daily `hunt_scan`
-  tick; there is no immediate search anywhere. Python builds the base
+  tick; there is no immediate search anywhere. A request in chat to find
+  clients, jobs or offers becomes a hunt (`_HUNT_REQUEST_RE`), by default a
+  one-time one (`once`): it runs the coming night, reports on the Overview
+  and is done. Python builds the base
   queries from the hunt parameters, the agent may add at most two, and
   `research.py` runs them under the daily caps. Results are stored
   once per hunt (canonical-URL dedupe, `seen_count` on repeats);

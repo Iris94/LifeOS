@@ -63,6 +63,26 @@ const ENTRY = {
   updated_at: '2026-12-24T00:00:00+00:00',
 }
 
+const EMAIL = {
+  id: 'p1',
+  domain: 'hunt',
+  agent_id: null,
+  run_id: null,
+  report_id: null,
+  kind: 'hunt_outreach',
+  title: 'Reusable email',
+  rationale: '',
+  payload: { hunt_id: 'h1', subject: 'QR članarine', draft: 'Poštovani, pišem vam.' },
+  base_template_id: null,
+  base_snapshot: null,
+  presented_at: null,
+  updated_at: '2026-12-24T00:00:00+00:00',
+  status: 'applied',
+  applied_resource_id: 'e1',
+  decided_at: '2026-12-24T00:00:00+00:00',
+  created_at: '2026-12-24T00:00:00+00:00',
+}
+
 function renderPage(path = '/hunt') {
   const calls: { method: string; url: string; body: unknown }[] = []
   vi.stubGlobal(
@@ -79,6 +99,7 @@ function renderPage(path = '/hunt') {
       }
       if (url === '/api/hunt') return reply([HUNT])
       if (url.includes('/entries')) return reply([ENTRY])
+      if (url.includes('status=applied')) return reply([EMAIL])
       return reply([])
     }),
   )
@@ -115,6 +136,23 @@ describe('HuntPage', () => {
         weekday: 0,
       },
     })
+  })
+
+  it('adds a hunt that runs once', async () => {
+    const { calls, user } = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Add hunt' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add hunt' }))
+    await user.type(dialog.getByLabelText('Title'), 'Klijenti')
+    await user.click(dialog.getByText('Once'))
+    await user.click(dialog.getByRole('button', { name: 'Add hunt' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0].body).toMatchObject({ schedule_kind: 'once' })
+  })
+
+  it('keeps an accepted email on the hunt', async () => {
+    renderPage('/hunt?hunt=h1')
+    expect(await screen.findByText('Poštovani, pišem vam.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy text' })).toBeInTheDocument()
   })
 
   it('opens a hunt and shows its results', async () => {

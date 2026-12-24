@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from app.services.finances.dates import LOCAL_TZ
 
 # Rough length of one cycle, for retention maths.
-CYCLE_DAYS = {"daily": 1, "interval": None, "weekly": 7, "monthly_day": 30}
+CYCLE_DAYS = {"once": 1, "daily": 1, "interval": None, "weekly": 7, "monthly_day": 30}
 
 
 def cycle_days(schedule_kind: str, interval_days: int) -> int:
@@ -33,7 +33,10 @@ def _weekly_on_or_after(weekday: int, base: date) -> date:
 
 def first_due_on_or_after(schedule_kind: str, interval_days: int, weekday: int | None, month_day: int, base: date) -> date:
     """The first due date at or after ``base`` (used when a hunt is
-    created or its schedule changes)."""
+    created or its schedule changes). A one-time hunt always waits for the
+    coming night, so the user can still correct it."""
+    if schedule_kind == "once":
+        return base + timedelta(days=1)
     if schedule_kind in ("daily", "interval"):
         return base
     if schedule_kind == "weekly":
@@ -42,7 +45,8 @@ def first_due_on_or_after(schedule_kind: str, interval_days: int, weekday: int |
 
 
 def next_due_after(schedule_kind: str, interval_days: int, weekday: int | None, month_day: int, ran_on: date) -> date:
-    """The next due date strictly after a run on ``ran_on``."""
+    """The next due date strictly after a run on ``ran_on``. A one-time
+    hunt has none: it is done after its run (see work._finish)."""
     if schedule_kind == "daily":
         return ran_on + timedelta(days=1)
     if schedule_kind == "interval":
@@ -71,4 +75,4 @@ def retention_days(schedule_kind: str, interval_days: int) -> int:
 def run_cap(schedule_kind: str) -> int:
     """Searches one run may spend, by cadence (the daily provider caps in
     research still apply on top)."""
-    return {"daily": 2, "interval": 3, "weekly": 4, "monthly_day": 6}[schedule_kind]
+    return {"once": 6, "daily": 2, "interval": 3, "weekly": 4, "monthly_day": 6}[schedule_kind]

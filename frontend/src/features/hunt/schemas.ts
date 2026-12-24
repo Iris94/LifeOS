@@ -2,13 +2,21 @@ import { z } from 'zod'
 
 const moneySchema = z.union([z.number(), z.string()]).transform(Number)
 
-export const huntKindSchema = z.enum(['job', 'freelance', 'offer', 'deal', 'provider', 'custom'])
+export const huntKindSchema = z.enum([
+  'job',
+  'freelance',
+  'offer',
+  'deal',
+  'provider',
+  'client',
+  'custom',
+])
 export type HuntKind = z.infer<typeof huntKindSchema>
 
 export const huntStatusSchema = z.enum(['active', 'paused', 'done'])
 export type HuntStatus = z.infer<typeof huntStatusSchema>
 
-export const huntScheduleKindSchema = z.enum(['daily', 'interval', 'weekly', 'monthly_day'])
+export const huntScheduleKindSchema = z.enum(['once', 'daily', 'interval', 'weekly', 'monthly_day'])
 export type HuntScheduleKind = z.infer<typeof huntScheduleKindSchema>
 
 export const huntSchema = z.object({

@@ -1309,9 +1309,9 @@ class ProjectDocumentOut(BaseModel):
 
 # --- Hunt ---
 
-HuntKind = Literal["job", "freelance", "offer", "deal", "provider", "custom"]
+HuntKind = Literal["job", "freelance", "offer", "deal", "provider", "client", "custom"]
 HuntStatus = Literal["active", "paused", "done"]
-HuntScheduleKind = Literal["daily", "interval", "weekly", "monthly_day"]
+HuntScheduleKind = Literal["once", "daily", "interval", "weekly", "monthly_day"]
 HuntEntryStatus = Literal["new", "seen", "starred", "dismissed", "archived"]
 
 

@@ -36,6 +36,17 @@ def template_queries(hunt: Hunt, cap: int) -> list[SearchQuery]:
         words = hunt.title.strip()
     terms = _KIND_TERMS.get(hunt.kind, "")
     geo = (hunt.geography or "").strip()
+    if hunt.kind == "client":
+        # Every keyword is a different sort of organisation, so each gets its
+        # own search, and of any age: a club's contact page is never news.
+        return [
+            SearchQuery(
+                query=" ".join(part for part in (word, geo, "contact email") if part)[:200],
+                max_results=6,
+                domains=(hunt.include_domains or [])[:10],
+            )
+            for word in (hunt.keywords or [hunt.title.strip()])[:cap]
+        ]
     base = " ".join(part for part in (words, terms, geo) if part).strip()
     queries: list[SearchQuery] = []
     if base:

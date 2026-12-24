@@ -27,11 +27,13 @@ from app.services.hunt.hunts import (
     DOMAIN,
     OUTREACH_KIND,
     archive_stale,
+    clear_text,
     hunt_facts,
     list_entries,
     list_hunts,
 )
 from app.services import research
+from app.services.reports import create_report
 from app.services.finances.dates import local_today
 
 logger = logging.getLogger(__name__)
@@ -45,6 +47,8 @@ class HuntPlanOut(BaseModel):
 
 class EnrichEntry(BaseModel):
     entry_id: str
+    # False for a page that is not what the hunt looks for.
+    match: bool = True
     kind: str = ""
     org: str = ""
     price_amount: Decimal | None = None
@@ -98,7 +102,10 @@ async def _finish(
     hunt.last_run_at = datetime.now(timezone.utc)
     hunt.last_run_note = note[:1000]
     hunt.last_run_failed = failed
-    if advance:
+    if advance and hunt.schedule_kind == "once":
+        hunt.next_due_at = None
+        hunt.status = "done"
+    elif advance:
         day = schedule.next_due_after(
             hunt.schedule_kind, hunt.interval_days, hunt.weekday, hunt.month_day, today
         )
@@ -177,9 +184,9 @@ def _price_in_bounds(hunt: Hunt, amount: Decimal | None) -> bool:
 
 async def _enrich(
     session: AsyncSession, agent, hunt: Hunt, entries: list[HuntEntry], today: date
-) -> tuple[int, int]:
+) -> tuple[int, int, int]:
     """One agent call over the new entries: fill fields, progress note,
-    and outreach proposals. Returns (proposals_created, filtered_out)."""
+    and outreach proposals. Returns (proposals_created, out_of_price, unfit)."""
     run = await AgentEngine(session).run_agent(
         agent.slug,
         {
@@ -205,10 +212,16 @@ async def _enrich(
         json.loads((run.output_data or {}).get("result") or "")
     )
     by_id = {str(row.id): row for row in entries}
-    filtered = 0
+    filtered = unfit = 0
     for item in out.entries:
         entry = by_id.get(item.entry_id)
         if entry is None:
+            continue
+        if not item.match and hunt.kind == "client":
+            entry.status = "archived"
+            clear_text(entry)
+            entry.updated_at = datetime.now(timezone.utc)
+            unfit += 1
             continue
         if item.kind.strip():
             entry.kind = item.kind.strip()[:30]
@@ -266,7 +279,7 @@ async def _enrich(
             )
             created += 1
     await session.commit()
-    return created, filtered
+    return created, filtered, unfit
 
 
 async def _open_outreach(session: AsyncSession, hunt_id: UUID) -> list[AgentProposal]:
@@ -320,22 +333,31 @@ async def _run_hunt(session: AsyncSession, hunt: Hunt, today: date) -> dict:
             await _finish(session, hunt, note, failed=True, advance=False, today=today)
             return {"worked": False, "failed": True, "note": note}
         cap = schedule.run_cap(hunt.schedule_kind)
-        planned = queries.template_queries(hunt, cap)
+        clients = hunt.kind == "client"
+        # Client templates would fill the whole cap; two stay for the agent.
+        planned = queries.template_queries(hunt, max(1, cap - 2) if clients else cap)
         seen_texts = {q.query.lower() for q in planned}
         extras = [
             q for q in await _planned_queries(session, agent, hunt, today)
             if q.query.lower() not in seen_texts
         ][:2]
+        if clients:
+            extras = [q.model_copy(update={"days": None}) for q in extras]
         all_queries = (planned + extras)[:cap]
         results = await research.search(session, all_queries)
+        if not results and hunt.schedule_kind == "once" and hunt.last_run_at is None:
+            # The daily limit may be used up or a service down: one more night.
+            note = "The search returned nothing. It tries once more the next night"
+            await _finish(session, hunt, note, failed=True, advance=False, today=today)
+            return {"worked": True, "failed": True, "note": note}
         new_entries, seen_again, filtered_terms = await _store_results(session, hunt, results)
         archived = await archive_stale(session, hunt, today)
         proposals_created = 0
-        filtered_price = 0
+        filtered_price = unfit = 0
         enrich_failed = False
         if new_entries:
             try:
-                proposals_created, filtered_price = await _enrich(
+                proposals_created, filtered_price, unfit = await _enrich(
                     session, agent, hunt, new_entries, today
                 )
             except Exception:
@@ -348,6 +370,8 @@ async def _run_hunt(session: AsyncSession, hunt: Hunt, today: date) -> dict:
             parts.append(f"{filtered_terms} excluded")
         if filtered_price:
             parts.append(f"{filtered_price} out of price range")
+        if unfit:
+            parts.append(f"{unfit} did not fit")
         if archived:
             parts.append(f"{archived} archived as stale")
         if proposals_created:
@@ -357,6 +381,20 @@ async def _run_hunt(session: AsyncSession, hunt: Hunt, today: date) -> dict:
         note = "; ".join(parts) if results else "No results this run"
         worked = bool(all_queries)
         await _finish(session, hunt, note, failed=False, advance=True, today=today)
+        if hunt.schedule_kind == "once":
+            # The user asked for one answer, so it comes back to them.
+            await create_report(
+                session,
+                domain=DOMAIN,
+                agent_id=agent.id,
+                run_id=None,
+                title=f"Hunt finished: {hunt.title}",
+                summary=(
+                    hunt.progress_md if new_entries and not enrich_failed else ""
+                ) or f"{note}. The results are on the hunt page.",
+                priority=2,
+                payload={"hunt_id": str(hunt.id)},
+            )
         return {"worked": worked, "note": note}
     except Exception as exc:
         logger.exception("Hunt run failed for %s", hunt.id)

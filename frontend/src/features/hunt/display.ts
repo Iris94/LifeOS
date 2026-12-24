@@ -7,6 +7,7 @@ export const KIND_LABELS: Record<HuntKind, string> = {
   offer: 'Offer',
   deal: 'Deal',
   provider: 'Provider',
+  client: 'Clients',
   custom: 'Custom',
 }
 
@@ -28,6 +29,8 @@ export const WEEKDAY_LABELS = [
 
 export function cadenceLabel(hunt: Hunt): string {
   switch (hunt.schedule_kind) {
+    case 'once':
+      return 'Once, overnight'
     case 'daily':
       return 'Every day'
     case 'interval':
