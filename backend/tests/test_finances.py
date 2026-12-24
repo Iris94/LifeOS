@@ -9,6 +9,7 @@ import pytest
 
 import app.api.finances as finances_api
 import app.api.webhooks as webhooks_module
+import app.services.finances.months as months_module
 import app.services.finances.reviews as reviews_module
 import app.services.finances.sorting as sorting_module
 import app.services.finances.transactions as transactions_module
@@ -38,7 +39,7 @@ def today(monkeypatch):
 
     def travel(year: int, month: int, day: int) -> date:
         value = date(year, month, day)
-        for module in (finances_api, transactions_module):
+        for module in (finances_api, months_module, transactions_module):
             monkeypatch.setattr(module, "local_today", lambda: value)
         return value
 
@@ -508,7 +509,7 @@ def test_question_settled_in_the_table_is_withdrawn(finances, fake_session, toda
     today(2027, 3, 1)
     run_daily(fake_session, date(2027, 3, 1))
     overdue = next(p for p in pending(fake_session) if p.payload["topic"] == "overdue")
-    finances.status(overdue.payload["transaction_id"], "completed")
+    finances.status(overdue.payload["transaction_id"], "completed", at="2027-02-28T10:00")
     assert overdue.status == "accepted"
 
 

@@ -27,6 +27,7 @@ from app.models.memory_note import MemoryNote
 from app.models.neuro_briefing import NeuroBriefing
 from app.services import documents
 from app.services.agent_engine import AgentEngine, AgentEngineError
+from app.services.finances.dates import local_today
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,7 @@ async def ensure_daily_briefing(
     """Return today's briefing, (re)generating it when new unpresented
     reports/proposals have arrived since it was last built. Presented
     items are marked only after a message containing them exists."""
-    briefing_date = briefing_date or date.today()
+    briefing_date = briefing_date or local_today()
     result = await session.execute(
         select(NeuroBriefing).where(NeuroBriefing.briefing_date == briefing_date)
     )
@@ -328,7 +329,7 @@ async def upcoming_memory_notes(
 ) -> list[MemoryNote]:
     """Unexpired durable notes, soonest expiry first (no-expiry last)."""
     notes = list((await session.execute(select(MemoryNote))).scalars().all())
-    today = date.today()
+    today = local_today()
     notes = [n for n in notes if n.expires_at is None or n.expires_at >= today]
     notes.sort(
         key=lambda n: (

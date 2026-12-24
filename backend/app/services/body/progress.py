@@ -7,6 +7,7 @@ from app.models.agent import Agent
 from app.models.agent_report import AgentReport
 from app.models.workout_log import WorkoutLog
 from app.services.body.errors import BodyValidationError
+from app.services.finances.dates import local_today
 
 METRICS = ("workouts", "minutes", "reps", "best_set")
 _UNITS = {
@@ -101,7 +102,7 @@ async def get_progress(
     if weeks < 1:
         raise BodyValidationError("weeks must be at least 1")
 
-    today = today or date.today()
+    today = today or local_today()
     current_monday = _monday(today)
     first_monday = current_monday - timedelta(weeks=weeks - 1)
     week_starts = [first_monday + timedelta(weeks=index) for index in range(weeks)]

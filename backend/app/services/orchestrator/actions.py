@@ -27,6 +27,7 @@ from app.models.chat_pending_action import ChatPendingAction
 from app.models.schemas import CarEntryCreate, GoalCreate, VehicleUpdate
 from app.services.car.errors import CarNotFoundError
 from app.services.car.vehicles import create_entry, delete_entry, update_vehicle
+from app.services.finances.dates import local_today
 from app.services.goals.goals import create_goal, delete_goal
 from app.services.schedule.schedule import (
     apply_actions_detailed,
@@ -231,12 +232,10 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
             ids.append(str(row.id))
             applied += 1
         elif kind == "create_food_entry":
-            from datetime import date as _date
-
             from app.models.schemas import FoodEntryCreate
             from app.services.body import food as _food
 
-            eaten = payload.get("eaten_on") or _date.today().isoformat()
+            eaten = payload.get("eaten_on") or local_today().isoformat()
             entry = await _food.add_food_entry(
                 session,
                 FoodEntryCreate.model_validate(
@@ -407,20 +406,17 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
             await _food.delete_food_entry(session, UUID(str(payload["entry_id"])))
             applied += 1
         elif kind == "create_vehicle":
-            from datetime import date as _date
-
             from app.models.schemas import VehicleCreate
             from app.services.car.vehicles import create_vehicle as _create_vehicle
 
             vehicle = await _create_vehicle(
                 session,
                 VehicleCreate.model_validate(payload.get("vehicle") or {}),
-                today=_date.today(),
+                today=local_today(),
             )
             ids.append(str(vehicle.id))
             applied += 1
         elif kind == "create_entry":
-            from app.models.schemas import CarEntryCreate
             from app.services.car.vehicles import create_entry as _create_entry
 
             entry = await _create_entry(
@@ -522,7 +518,6 @@ async def apply_items(session: AsyncSession, items: list[dict]) -> tuple[int, li
         # savings row now — the same Python helpers the finance daily
         # job runs, instead of waiting for a scheduler that is off by
         # default locally. Idempotent via the goal marker.
-        from app.services.finances.dates import local_today
         from app.services.finances.links import create_monthly_goal_savings
         from app.services.goals.goals import refresh_goal_estimates
 

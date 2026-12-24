@@ -307,7 +307,7 @@ def test_goal_extract_fills_bare_existing_goal_and_plans_savings(client, fake_se
     goals = fake_session.store[Goal]
     assert len(goals) == 1  # merged, not duplicated
     assert goals[0].target_amount_bam is not None
-    assert goals[0].target_date == date(2027, 2, 20)
+    assert goals[0].target_date == chat_module._roll_forward(date(2027, 2, 20), local_today())
     # The extract turn knows today (the contracts resolve dates against it).
     assert CALLS[0]["input"]["current_date"] == local_today().isoformat()
     # This month's planned savings row exists immediately, marker and all.

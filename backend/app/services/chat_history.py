@@ -17,6 +17,7 @@ from app.models.agent import Agent
 from app.models.agent_run import AgentRun
 from app.models.chat_message import ChatMessage
 from app.services import documents
+from app.services.finances.dates import local_today
 
 RETENTION_DAYS = 90
 RECENT_LIMIT = 20
@@ -233,7 +234,7 @@ async def run_retention(
     first (it owns the watermark) so nothing is deleted uncompressed."""
     from app.services import neuro
 
-    today = today or date.today()
+    today = today or local_today()
     cutoff = datetime.combine(today - timedelta(days=RETENTION_DAYS), datetime.min.time(), tzinfo=timezone.utc)
 
     drained = 0

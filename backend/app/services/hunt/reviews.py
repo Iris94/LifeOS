@@ -4,7 +4,6 @@ intake; hunts have no weekly living-document review in this phase."""
 
 import json
 import logging
-from datetime import date
 from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.hunt import Hunt
 from app.services.agent_engine import AgentEngine, find_domain_agent
+from app.services.finances.dates import local_today
 from app.services.hunt.hunts import DOMAIN, ask_question, get_hunt, hunt_facts
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ async def run_intake(session: AsyncSession, hunt: Hunt) -> bool:
     agent = await find_domain_agent(session, DOMAIN)
     if agent is None:
         return False
-    facts = await hunt_facts(session, hunt, date.today())
+    facts = await hunt_facts(session, hunt, local_today())
     run = await AgentEngine(session).run_agent(
         agent.slug,
         {"hunt": facts},

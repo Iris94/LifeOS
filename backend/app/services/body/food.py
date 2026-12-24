@@ -15,6 +15,7 @@ from app.models.food_entry import FoodEntry
 from app.models.schemas import FoodAnalysisOut, FoodEntryCreate, FoodEntryUpdate
 from app.services.agent_engine import AgentEngine, find_domain_agent
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
+from app.services.finances.dates import local_today
 
 logger = logging.getLogger(__name__)
 
@@ -320,7 +321,7 @@ async def _current_entry(
 def _period_label(entry: FoodEntry) -> str:
     """Human period for Neuro's opening line, derived in code so the
     wording never depends on the model guessing dates."""
-    today = date.today()
+    today = local_today()
     start, end = entry.eaten_from, entry.eaten_to
     if start == end:
         if end == today:

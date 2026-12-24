@@ -17,6 +17,7 @@ from app.models.food_entry import FoodEntry
 from app.models.memory_note import MemoryNote
 from app.models.workout_log import WorkoutLog
 from app.models.workout_template import WorkoutTemplate
+from app.services.finances.dates import local_today
 from app.services.jobs import (
     JobNotFoundError,
     find_definition,
@@ -81,8 +82,8 @@ class FakeEngine:
                         },
                         {
                             "kind": "date",
-                            "content": "Call on 2026-12-20",
-                            "expires_at": "2026-12-20",
+                            "content": "Call the dentist",
+                            "expires_at": (local_today() + timedelta(days=5)).isoformat(),
                             "confidence": 80,
                         },
                     ],

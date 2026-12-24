@@ -236,4 +236,6 @@ def test_chat_with_goals_agent_creates_goal(client, fake_session, monkeypatch):
     goals = fake_session.store[Goal]
     assert len(goals) == 1
     assert goals[0].title == "Buy a laptop"
-    assert goals[0].target_date.isoformat() == "2027-08-31"
+    # A date that has passed moves to the next year.
+    expected = chat_module._roll_forward(date(2027, 8, 31), chat_module.local_today())
+    assert goals[0].target_date == expected

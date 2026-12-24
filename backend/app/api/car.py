@@ -1,4 +1,3 @@
-from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -20,6 +19,7 @@ from app.services.car import catalog
 from app.services.car.errors import CarCatalogError, CarNotFoundError, CarValidationError
 from app.services.car.reviews import find_car_agent
 from app.services.car.vehicles import get_vehicle
+from app.services.finances.dates import local_today
 from app.services.clarifications import maybe_clarification
 from app.services.car.vehicles import (
     create_entry,
@@ -79,7 +79,7 @@ async def post_vehicle(
     payload: VehicleCreate, session: AsyncSession = Depends(get_db)
 ) -> object:
     try:
-        return await create_vehicle(session, payload, today=date.today())
+        return await create_vehicle(session, payload, today=local_today())
     except (CarNotFoundError, CarValidationError) as exc:
         _raise_service_error(exc)
         raise  # pragma: no cover

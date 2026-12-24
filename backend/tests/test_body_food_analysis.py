@@ -311,7 +311,7 @@ def test_agent_engine_puts_the_contract_after_instructions(
                 content="{}",
                 provider="P",
                 model="M",
-                failures=[],
+                failures=[], tokens_cached=None,
                 tokens_in=1,
                 tokens_out=2,
             )

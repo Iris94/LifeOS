@@ -705,7 +705,7 @@ async def _car_extract_turn(
         vehicles.append(item)
         vehicles_by_id[item["id"]] = item
     input_data["vehicles"] = vehicles
-    input_data["current_date"] = date.today().isoformat()
+    input_data["current_date"] = local_today().isoformat()
     slim["task"] = "car_extract"
     slim["vehicles"] = len(vehicles)
     run = await engine.run_agent(
@@ -1262,7 +1262,7 @@ async def _clarify_turn(
             session,
             domain=agent.domain,
             title=doc.title if doc else f"{agent.domain.title()} notes",
-            heading=f"Entry rule — {date.today().isoformat()}",
+            heading=f"Entry rule — {local_today().isoformat()}",
             section_md=rule,
             cadence="clarify_answer",
             agent_id=agent.id,
