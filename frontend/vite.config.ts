@@ -28,8 +28,11 @@ export default defineConfig(({ mode }) => {
           name: 'Life OS',
           short_name: 'Life OS',
           display: 'standalone',
-          background_color: '#0A0A0B',
-          theme_color: '#0A0A0B',
+          // Must match the flat background baked into icon-maskable-512.png
+          // and the dominant tone of the app's --bg gradient, so the splash
+          // icon composites without a visible square edge.
+          background_color: '#0C0D0F',
+          theme_color: '#0C0D0F',
           icons: [
             { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

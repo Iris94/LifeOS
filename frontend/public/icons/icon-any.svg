@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Splash/home fallback icon: the triangle on transparency; the LIFE OS
+       wordmark is annotated into the PNG (ImageMagick's SVG renderer mangles
+       <text>). Chrome composites the icon over the manifest background_color
+       (#0c0d0f), so it must carry no background of its own. Regenerate with
+       scripts/gen-icons.py from the repo root; the PNGs next to this file are
+       its output. -->
+  <g transform="translate(46,-12) scale(0.821)">
+    <path fill="#b38a3e" d="M72 108L256 436L256 317.5L171 166Z"/>
+    <path fill="#8a6526" d="M440 108L256 436L256 317.5L341 166Z"/>
+    <path fill="#d2ad66" d="M72 108L440 108L341 166L171 166Z"/>
+  </g>
+</svg>
