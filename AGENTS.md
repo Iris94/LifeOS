@@ -445,7 +445,9 @@
   The voice layer (`VoiceOverlay`) has the chat's background (`bg-app-gradient`)
   and bubbles (`ChatBubble`, shared by both): from `laptop` up the avatar is the
   exact centre of the screen and the chat floats on the right without a panel;
-  on phones the chat is under the avatar. There the status line
+  on phones the chat is under the avatar. From `laptop` up it has its own,
+  thinner `NeuralBackground`, which stands still while Neuro speaks; the one
+  behind the pages is off meanwhile, so only one ever runs. There the status line
   shows that Neuro is thinking; `CoreLoader` is not used (it halves Firefox's
   frame rate).
 - Finances (`docs/FINANCES_SPEC.md`): own services under

@@ -351,7 +351,7 @@ export function AppShell() {
       {/* Mobile performance: the animated particle canvas is the single
           biggest frame cost on phones — below laptop the static
           gradient alone carries the background. The voice layer covers it
-          completely, so it does not run under it either. */}
+          completely and has a network of its own, so only one ever runs. */}
       {!isBelowLaptop && !voiceOpen && (
         <Suspense fallback={null}>
           <NeuralBackground />

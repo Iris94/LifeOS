@@ -1,15 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, Send, Square, X } from 'lucide-react'
 
 import { ChatBubble } from '@/components/chat/ChatBubble'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { InlineError } from '@/components/feedback/InlineError'
 import { Button } from '@/components/ui/button'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { useVoiceInput, type VoiceInputPhase } from '@/hooks/useVoiceInput'
 import { apiPost } from '@/lib/api-client'
 import { speak, stopSpeaking } from '@/lib/speech'
 import { useUiStore } from '@/stores/ui-store'
 import { AgentAvatar } from './AgentAvatar'
+
+const NeuralBackground = lazy(() =>
+  import('@/components/background/NeuralBackground').then((m) => ({
+    default: m.NeuralBackground,
+  })),
+)
+
+/** Thinner than behind the pages: the avatar stays the main thing. */
+const NETWORK_DENSITY = 0.6
 
 const VOICE_STATUS: Record<VoiceInputPhase, string> = {
   off: 'Microphone off',
@@ -33,6 +43,7 @@ interface VoiceMessage {
 function VoiceSession() {
   const setVoiceOpen = useUiStore((state) => state.setVoiceOpen)
   const speaking = useUiStore((state) => state.speaking)
+  const isLaptop = useMediaQuery(LAPTOP_QUERY)
   const [messages, setMessages] = useState<VoiceMessage[]>([])
   const [thinking, setThinking] = useState(false)
   const [micOn, setMicOn] = useState(true)
@@ -121,7 +132,13 @@ function VoiceSession() {
       aria-label="Voice chat with Neuro"
       className="bg-app-gradient text-text fixed inset-0 z-[80] flex flex-col overflow-hidden"
     >
-      <div className="laptop:px-8 flex items-center px-3 pt-5">
+      {/* Still while Neuro speaks, so it never moves together with his glow. */}
+      {isLaptop && (
+        <Suspense fallback={null}>
+          <NeuralBackground density={NETWORK_DENSITY} paused={speaking} />
+        </Suspense>
+      )}
+      <div className="laptop:px-8 relative flex items-center px-3 pt-5">
         <span className="cut-sm bg-gold font-heading text-on-gold px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.22em]">
           NEURO
         </span>
