@@ -250,8 +250,7 @@ export function CarPage() {
   const entries = isDesktop
     ? (pagedEntries.data?.items ?? [])
     : (endlessEntries.data?.pages.flatMap((page) => page.items) ?? [])
-  const entriesTotal =
-    pagedEntries.data?.total ?? endlessEntries.data?.pages.at(-1)?.total ?? 0
+  const entriesTotal = pagedEntries.data?.total ?? endlessEntries.data?.pages.at(-1)?.total ?? 0
   const entryPageCount = Math.max(1, Math.ceil(entriesTotal / ENTRY_PAGE_SIZE))
   const mileagePoints = pointsQuery.data?.points ?? []
   const currentKm = pointsQuery.data?.current_km ?? vehicle?.initial_mileage_km ?? null
@@ -335,7 +334,9 @@ export function CarPage() {
   }
 
   // The odometer input always starts from the current reading and the
-  // date is simply today — a manual reading can never go backwards.
+  // date is simply today. A manual reading may go below the current one
+  // to correct an imprecise phone/chat reading: dated today, it becomes
+  // the latest reading and therefore the current km.
   useEffect(() => {
     if (currentKm != null) setMileageKm(String(currentKm))
   }, [currentKm])
@@ -344,7 +345,7 @@ export function CarPage() {
     event.preventDefault()
     if (!vehicle) return
     const km = Number.parseInt(mileageKm, 10)
-    if (!Number.isFinite(km) || (currentKm != null && km < currentKm)) return
+    if (!Number.isFinite(km) || km < 0) return
     try {
       await createEntry.mutateAsync({
         vehicleId: vehicle.id,
@@ -510,7 +511,7 @@ export function CarPage() {
                 Kilometres
                 <Input
                   type="number"
-                  min={currentKm ?? 0}
+                  min={0}
                   value={mileageKm}
                   onChange={(e) => setMileageKm(e.target.value)}
                   placeholder="195400"
@@ -522,7 +523,7 @@ export function CarPage() {
                 disabled={
                   createEntry.isPending ||
                   mileageKm.trim() === '' ||
-                  (currentKm != null && Number.parseInt(mileageKm, 10) < currentKm)
+                  Number.parseInt(mileageKm, 10) < 0
                 }
               >
                 Add km
