@@ -25,6 +25,8 @@ interface AgentInfoLinkProps {
   onAvatarClick?: () => void
   /** When set, the bubble offers to read the message aloud. */
   onPlay?: () => void
+  /** When set, the bubble offers a voice-chat button (mobile header). */
+  onVoiceChat?: () => void
 }
 
 /** How long a fully typed message stays open before it closes by itself. */
@@ -33,9 +35,10 @@ const AUTO_CLOSE_MS = 12_000
 const CLAMP_LENGTH = 160
 
 /**
- * Neuro: the bare AI core, plus a message bubble to its left.
- * The bubble is absolute, so it grows down over the content and never moves
- * anything. It opens when a message arrives and closes by itself once read
+ * Neuro: the bare AI core, plus a message bubble beside it (to its left
+ * from laptop up, full-width below the header on phones).
+ * The bubble overlays the content and never moves anything. It opens when
+ * a message arrives and closes by itself once read
  * (not while hovered or focused; expanded state is per message and resets
  * when a new one arrives); a click on the core toggles it, and a bubble
  * opened that way stays until it is closed. Renders no wrapper:
@@ -53,6 +56,7 @@ export function AgentInfoLink({
   avatarClassName,
   onAvatarClick,
   onPlay,
+  onVoiceChat,
 }: AgentInfoLinkProps) {
   const [speaking, setSpeaking] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -127,7 +131,7 @@ export function AgentInfoLink({
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          className="animate-in fade-in slide-in-from-right-2 absolute top-3 right-full mr-3 w-[min(30rem,calc(100vw-2rem))] px-4 py-3 duration-200 motion-reduce:animate-none"
+          className="animate-in fade-in slide-in-from-right-2 laptop:absolute laptop:inset-x-auto laptop:top-3 laptop:right-full laptop:left-auto laptop:mr-3 laptop:w-[min(30rem,calc(100vw-2rem))] fixed inset-x-3 top-20 z-50 px-4 py-3 duration-200 motion-reduce:animate-none"
         >
           <div className="flex items-center gap-2.5">
             <span className="cut-sm bg-gold font-heading text-on-gold px-2.5 py-[3px] text-[11px] font-semibold tracking-[0.22em]">
@@ -165,14 +169,27 @@ export function AgentInfoLink({
                 />
               </div>
 
-              {onPlay && (
-                <button
-                  type="button"
-                  onClick={onPlay}
-                  className="text-gold-text hover:text-text mt-1.5 mr-4 text-sm transition-colors duration-150 hover:underline hover:decoration-2 hover:underline-offset-[5px]"
-                >
-                  Play
-                </button>
+              {(onPlay || onVoiceChat) && (
+                <div className="mt-1.5 flex items-center gap-4">
+                  {onPlay && (
+                    <button
+                      type="button"
+                      onClick={onPlay}
+                      className="text-gold-text hover:text-text text-sm transition-colors duration-150 hover:underline hover:decoration-2 hover:underline-offset-[5px]"
+                    >
+                      Play
+                    </button>
+                  )}
+                  {onVoiceChat && (
+                    <button
+                      type="button"
+                      onClick={onVoiceChat}
+                      className="text-gold-text hover:text-text text-sm transition-colors duration-150 hover:underline hover:decoration-2 hover:underline-offset-[5px]"
+                    >
+                      Voice chat
+                    </button>
+                  )}
+                </div>
               )}
               {(isBriefing || message.length > CLAMP_LENGTH) && (
                 <button

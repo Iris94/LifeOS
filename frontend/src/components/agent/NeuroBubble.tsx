@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { useBriefingQuery } from '@/features/dashboard/api'
 import { useDayPhase } from '@/hooks/useDayPhase'
+import { LAPTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatTime } from '@/lib/format'
 import { speak } from '@/lib/speech'
 import { useUiStore } from '@/stores/ui-store'
@@ -49,8 +50,13 @@ function markBubbleSeen(key: string) {
  * column and the mobile header. The briefing bubble shows once per
  * greeting phase of day: greeting plus at most three sentences when
  * there is something new, greeting alone when there is nothing new.
- * The Overview prints the same summary, so there it is only spoken; the
- * bubble appears only to offer Play when the browser blocks the sound.
+ * The Overview prints the same summary, so from laptop up there it is
+ * only spoken (the bubble appears only to offer Play when the browser
+ * blocks the sound). Below laptop the text stays readable instead:
+ * the briefing shows on the Overview too and on every launch (the
+ * once-per-phase seen flag is ignored, since autoplay speech is
+ * blocked there and a 12 s bubble is easily missed), tapping the
+ * avatar toggles the bubble, and voice chat is a button inside it.
  * A live chat reply (store agentMessage) always shows. While the
  * chat overlay is open the bubble stays quiet (replies live in the
  * thread).
@@ -67,23 +73,22 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
   const setVoiceOpen = useUiStore((state) => state.setVoiceOpen)
   const voiceSpeaking = useUiStore((state) => state.speaking)
   const blockedSpeech = useUiStore((state) => state.blockedSpeech)
+  const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
 
   const phase = greetingPhase(now)
   const isOverview = useLocation().pathname === '/'
   // Read once per phase, before the effect below marks it as seen, so a tab
   // left open gets the next phase's briefing too.
-  const { heard, printed } = useMemo(
-    () => ({ heard: bubbleSeen(phase.key), printed: isOverview }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phase.key],
-  )
+  const { heard } = useMemo(() => ({ heard: bubbleSeen(phase.key) }), [phase.key])
   const ready = !briefingQuery.isPending
   const briefingText =
     briefingQuery.data && !briefingQuery.data.message.startsWith('No new domain recommendations')
       ? firstSentences(briefingQuery.data.message, 3)
       : ''
-  const briefingMessage =
-    !ready || heard || printed || isOverview ? '' : briefingText || phase.greeting
+  // From laptop up the seen flag and the Overview summary suppress the
+  // bubble; below laptop neither does (see the component comment).
+  const briefingSuppressed = !ready || (!isBelowLaptop && (heard || isOverview))
+  const briefingMessage = briefingSuppressed ? '' : briefingText || phase.greeting
 
   // Speak the briefing once per greeting phase, in Ryan's British voice
   // (server-generated, browser fallback inside lib/speech). It waits for the
@@ -110,11 +115,26 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
       pendingLabel={agentPendingLabel ?? undefined}
       messageId={agentMessageAt ?? briefingQuery.data?.generatedAt ?? `phase:${phase.key}`}
       title={agentMessage || !briefingText ? '' : phase.greeting}
-      message={agentMessage ?? (briefingMessage || (blockedSpeech ? `${phase.greeting}.` : ''))}
+      message={
+        agentMessage ??
+        (briefingMessage ||
+          (blockedSpeech
+            ? briefingText
+              ? `${phase.greeting}. ${briefingText}`
+              : `${phase.greeting}.`
+            : ''))
+      }
       timeLabel={formatTime(now)}
       state={voiceSpeaking ? 'speaking' : briefingQuery.isPending ? 'thinking' : 'idle'}
-      onAvatarClick={() => setVoiceOpen(true)}
-      onPlay={blockedSpeech && !agentMessage ? () => void speak(blockedSpeech) : undefined}
+      onAvatarClick={isBelowLaptop ? undefined : () => setVoiceOpen(true)}
+      onVoiceChat={isBelowLaptop ? () => setVoiceOpen(true) : undefined}
+      onPlay={
+        blockedSpeech && !agentMessage
+          ? () => void speak(blockedSpeech)
+          : isBelowLaptop && !agentMessage && briefingText
+            ? () => void speak(`${phase.greeting}. ${briefingText}`)
+            : undefined
+      }
     />
   )
 }

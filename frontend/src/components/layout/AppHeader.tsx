@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { TriangleMark } from '@/components/brand/TriangleMark'
 import { NeuroBubble } from '@/components/agent/NeuroBubble'
 import { useDayPhase } from '@/hooks/useDayPhase'
@@ -18,35 +19,39 @@ export function AppHeader() {
   const { greeting, now } = useDayPhase()
 
   return (
-    <header className="relative z-20 grid shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center py-3 laptop:flex laptop:h-12 laptop:pb-0 desktop:h-15">
+    <header className="laptop:flex laptop:h-12 laptop:pb-0 desktop:h-15 relative z-20 grid shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center py-3">
       <div className="justify-self-start">
         <MobileNav groups={NAV_GROUPS} />
       </div>
 
-      {/* Brand centred on phones, left-aligned from laptop up. */}
-      <div className="flex flex-col items-center justify-self-center laptop:items-start laptop:justify-self-start">
-        <div className="flex items-center justify-center gap-2.5 laptop:justify-start">
+      {/* Brand centred on phones, left-aligned from laptop up. The mark
+          and wordmark are one link home (the dashboard) at every size. */}
+      <div className="laptop:items-start laptop:justify-self-start flex flex-col items-center justify-self-center">
+        <Link
+          to="/"
+          aria-label="Life OS — dashboard"
+          className="group laptop:justify-start flex items-center justify-center gap-2.5"
+        >
           <TriangleMark
             direction="down"
             variant="outline"
-            className="size-[18px] shrink-0 text-gold desktop:size-[22px]"
+            className="text-gold desktop:size-[22px] size-[18px] shrink-0"
           />
-          <p className="font-heading text-[19px] leading-tight font-semibold tracking-[0.24em] text-text desktop:text-[23px]">
+          <p className="font-heading text-text group-hover:text-gold-text desktop:text-[23px] text-[19px] leading-tight font-semibold tracking-[0.24em] transition-colors duration-150">
             LIFE OS
           </p>
-        </div>
-        <p className="mt-0.5 text-center text-[13px] leading-tight text-text-muted laptop:hidden">
+        </Link>
+        <p className="text-text-muted laptop:hidden mt-0.5 text-center text-[13px] leading-tight">
           {formatLongDate(now)}
         </p>
-        <p className="mt-0.5 text-center text-sm text-text-muted laptop:hidden">
-          {greeting}.
-        </p>
+        <p className="text-text-muted laptop:hidden mt-0.5 text-center text-sm">{greeting}.</p>
       </div>
 
       {/* Neuro avatar: absolute over the header's top-right corner at
-          every size; the bubble anchors to this wrapper and opens left. */}
-      <div className="absolute top-1 right-3 z-40 laptop:top-2 laptop:right-5 desktop:top-3">
-        <NeuroBubble avatarClassName="size-10 laptop:size-24 desktop:size-28" />
+          every size. From laptop up the bubble opens left of the wrapper;
+          below laptop it drops below the header at full width instead. */}
+      <div className="laptop:top-2 laptop:right-5 desktop:top-3 absolute top-1 right-3 z-40">
+        <NeuroBubble avatarClassName="size-14 laptop:size-24 desktop:size-28" />
       </div>
     </header>
   )
