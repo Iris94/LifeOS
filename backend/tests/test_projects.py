@@ -517,6 +517,26 @@ def test_night_starts_once_and_only_in_its_hours(ready, engine, github):
     assert not jobs.is_due(definition, today, last_success_end=None, last_success_at=None)
 
 
+def test_scheduler_process_runs_both_loops(monkeypatch):
+    """Regression: the standalone scheduler once ran only the due-jobs
+    loop, so project night work never fired in production (the API
+    container has its own scheduler forced off)."""
+    import app.scheduler as scheduler
+
+    calls = []
+
+    async def fake_scheduler(interval):
+        calls.append(("scheduler", interval))
+
+    async def fake_nightly(interval):
+        calls.append(("nightly", interval))
+
+    monkeypatch.setattr(scheduler, "_scheduler_loop", fake_scheduler)
+    monkeypatch.setattr(scheduler, "_nightly_loop", fake_nightly)
+    asyncio.run(scheduler._run(60))
+    assert sorted(calls) == [("nightly", 60), ("scheduler", 60)]
+
+
 # --- publishing -------------------------------------------------------------
 
 
