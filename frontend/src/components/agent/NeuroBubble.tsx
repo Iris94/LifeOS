@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from 'react'
-import { useLocation } from 'react-router'
 import { AgentInfoLink } from '@/components/agent/AgentInfoLink'
 import { useBriefingQuery } from '@/features/dashboard/api'
 import { useDayPhase } from '@/hooks/useDayPhase'
@@ -47,16 +46,14 @@ function markBubbleSeen(key: string) {
 
 /**
  * Neuro's avatar with its message bubble, shared by the desktop agent
- * column and the mobile header. The briefing bubble shows once per
- * greeting phase of day: greeting plus at most three sentences when
- * there is something new, greeting alone when there is nothing new.
- * The Overview prints the same summary, so from laptop up there it is
- * only spoken (the bubble appears only to offer Play when the browser
- * blocks the sound). Below laptop the text stays readable instead:
- * the briefing shows on the Overview too and on every launch (the
- * once-per-phase seen flag is ignored, since autoplay speech is
- * blocked there and a 12 s bubble is easily missed), tapping the
- * avatar toggles the bubble, and voice chat is a button inside it.
+ * column and the mobile header. The briefing text shows at every size,
+ * on the Overview too and on every launch: greeting plus at most three
+ * sentences when there is something new, greeting alone when there is
+ * nothing new. The once-per-phase seen flag gates only the spoken
+ * briefing below, never the text — autoplay speech is blocked without
+ * a gesture at most launches, and a 12 s bubble is easily missed.
+ * Below laptop, tapping the avatar toggles the bubble and voice chat
+ * is a button inside it; from laptop up the tap opens voice directly.
  * A live chat reply (store agentMessage) always shows. While the
  * chat overlay is open the bubble stays quiet (replies live in the
  * thread).
@@ -76,19 +73,16 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
   const isBelowLaptop = !useMediaQuery(LAPTOP_QUERY)
 
   const phase = greetingPhase(now)
-  const isOverview = useLocation().pathname === '/'
   // Read once per phase, before the effect below marks it as seen, so a tab
-  // left open gets the next phase's briefing too.
+  // left open gets the next phase's briefing too. Gates the spoken
+  // briefing only; the text above shows regardless (see the comment).
   const { heard } = useMemo(() => ({ heard: bubbleSeen(phase.key) }), [phase.key])
   const ready = !briefingQuery.isPending
   const briefingText =
     briefingQuery.data && !briefingQuery.data.message.startsWith('No new domain recommendations')
       ? firstSentences(briefingQuery.data.message, 3)
       : ''
-  // From laptop up the seen flag and the Overview summary suppress the
-  // bubble; below laptop neither does (see the component comment).
-  const briefingSuppressed = !ready || (!isBelowLaptop && (heard || isOverview))
-  const briefingMessage = briefingSuppressed ? '' : briefingText || phase.greeting
+  const briefingMessage = ready ? briefingText || phase.greeting : ''
 
   // Speak the briefing once per greeting phase, in Ryan's British voice
   // (server-generated, browser fallback inside lib/speech). It waits for the
@@ -131,7 +125,7 @@ export function NeuroBubble({ avatarClassName }: { avatarClassName?: string }) {
       onPlay={
         blockedSpeech && !agentMessage
           ? () => void speak(blockedSpeech)
-          : isBelowLaptop && !agentMessage && briefingText
+          : !agentMessage && briefingText
             ? () => void speak(`${phase.greeting}. ${briefingText}`)
             : undefined
       }
