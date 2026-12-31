@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from datetime import date
 from uuid import UUID
@@ -41,6 +42,7 @@ from app.services.agent_engine import (
     find_domain_agent,
 )
 from app.services.body.errors import BodyNotFoundError, BodyValidationError
+from app.services.body.exercises import catalogue_for_agent, catalogue_ids
 from app.services.car.errors import CarNotFoundError, CarValidationError
 from app.services.finances.errors import FinanceValidationError
 from app.services.car.vehicles import list_entries, list_vehicles
@@ -734,6 +736,16 @@ _ACTION_VERBS = (
     "kreiraj", "platio", "plati", "odradio", "pojeo", "popio",
     "odvoji", "sačuvaj", "sacuvaj", "loguj", "evidentiraj",
 )
+# A turn that may design a new workout gets the full exercise catalogue
+# in its input (food-only turns skip the ~55k chars). Matched over the
+# current message plus the recent exchange, so a short "create it"
+# after a planning discussion still counts.
+_WORKOUT_DESIGN_RE = re.compile(
+    r"trenin|train|workout|vježb|exercise|plan i program|training plan|workout plan|"
+    r"(?:kreiraj|napravi|sastavi|sklopi|dizajnir\w*|create|design|build|make)"
+    r"[^.!?\n]{0,40}(?:plan|program|workout|trening|training)",
+    re.IGNORECASE,
+)
 _QUESTION_STARTERS = (
     "kako", "šta", "sta", "koliko", "kada", "zašto", "zasto", "je li",
     "da li", "možeš li", "mozes li", "smiješ li", "have", "how", "what",
@@ -853,6 +865,54 @@ async def _finance_extract_turn(
     return out, run, applied, items
 
 
+async def _propose_workout_create(
+    session: AsyncSession, agent: Agent, run, template_payload: dict, rationale: str
+) -> str | None:
+    """An agent-designed template from chat becomes a pending
+    workout_create proposal — the user accepts, rejects or modifies it
+    (Modify reopens the chat revision flow) — never a live template.
+    Accepting applies it through the body services like every other
+    proposal. Fail-soft: an invalid payload proposes nothing."""
+    try:
+        validated = TemplateCreate.model_validate(template_payload)
+    except ValidationError as exc:
+        logger.warning("Chat workout proposal dropped (invalid payload): %s", exc)
+        return None
+    proposal = AgentProposal(
+        domain="body",
+        agent_id=agent.id,
+        run_id=run.id,
+        kind="workout_create",
+        title=validated.name,
+        rationale=(rationale or "").strip()[:2000],
+        payload=validated.model_dump(mode="json"),
+        status="pending",
+    )
+    session.add(proposal)
+    await session.commit()
+    await session.refresh(proposal)
+    return str(proposal.id)
+
+
+async def _split_workout_creates(
+    session: AsyncSession, agent: Agent, run, items: list[dict], rationale: str
+) -> tuple[list[dict], list[str]]:
+    """Split extracted items into proposal-bound create_template items
+    and everything else (which keeps the normal apply/confirm policy)."""
+    rest: list[dict] = []
+    proposal_ids: list[str] = []
+    for item in items:
+        if item.get("kind") == "create_template":
+            proposal_id = await _propose_workout_create(
+                session, agent, run, item.get("payload") or {}, rationale
+            )
+            if proposal_id:
+                proposal_ids.append(proposal_id)
+        else:
+            rest.append(item)
+    return rest, proposal_ids
+
+
 async def _body_extract_turn(
     session: AsyncSession,
     engine: AgentEngine,
@@ -865,7 +925,7 @@ async def _body_extract_turn(
 ) -> tuple[BodyExtractOut, object, int, list[dict]]:
     """One body_extract turn (food entry / workout log / new template),
     applied through orchestrator apply_items like every other domain."""
-    from app.services.body.workouts import list_templates
+    from app.services.body.workouts import list_logs, list_templates
 
     input_data, slim, _doc_version = await _domain_input(session, agent, message)
     if recent_override is not None:
@@ -874,12 +934,39 @@ async def _body_extract_turn(
     input_data["current_date"] = local_today().isoformat()
     template_models = await list_templates(session)
     valid_template_ids = {str(t.id) for t in template_models}
-    valid_exercise_ids = {
-        ex.get("exercise_id")
-        for t in template_models
-        for ex in (t.exercises or [])
-        if isinstance(ex, dict) and ex.get("exercise_id")
-    }
+    # An agent-designed template may use any catalogue exercise (the
+    # user-facing picker works the same way); apply-time validation in
+    # the body services re-checks every id against the catalogue.
+    valid_exercise_ids = catalogue_ids()
+    # Recent logged sessions let the agent design from history (real
+    # frequency, environment and loads) instead of asking the user.
+    recent_log_rows, _total_logs = await list_logs(session, limit=8)
+    input_data["recent_logs"] = [
+        {
+            "performed_on": str(log.performed_on),
+            "workout_name": log.workout_name,
+            "exercises": [
+                {
+                    "name": ex.get("name"),
+                    "mode": ex.get("mode"),
+                    "sets": ex.get("sets"),
+                }
+                for ex in (log.exercises or [])
+                if isinstance(ex, dict)
+            ],
+        }
+        for log in recent_log_rows
+    ]
+    slim["recent_logs"] = len(recent_log_rows)
+    recent_texts = [
+        m.get("text", "")
+        for m in (recent_override or input_data.get("recent_messages") or [])
+        if isinstance(m, dict)
+    ]
+    if _WORKOUT_DESIGN_RE.search(" ".join([message, *recent_texts])):
+        catalogue = catalogue_for_agent()
+        input_data["exercise_catalogue"] = catalogue
+        slim["exercise_catalogue"] = len(catalogue)
     input_data["templates"] = [
         {
             "id": str(t.id),
@@ -1475,6 +1562,12 @@ async def _worker_chat(
                 # turns: inferred money/updates wait as a pending card,
                 # explicit imperatives apply now.
                 if items:
+                    # Agent-designed templates become Overview proposals
+                    # (accept/reject/modify there), never live templates.
+                    items, _proposal_ids = await _split_workout_creates(
+                        session, agent, run, items, out.reply.strip()
+                    )
+                if items:
                     if orchestrator_actions.decide(items, out.requires_confirmation) == "confirm":
                         await orchestrator_actions.create_pending(
                             session,
@@ -1579,6 +1672,10 @@ async def _modify_proposal(
             "base_snapshot": proposal.base_snapshot,
         },
     }
+    if proposal.domain == "body":
+        # Revising a workout proposal may swap in exercises that are not
+        # in the current payload yet — give the revision the catalogue.
+        input_data["exercise_catalogue"] = catalogue_for_agent()
     slim = {
         "message": payload.message,
         "agent": agent.slug,
@@ -1676,7 +1773,31 @@ async def _delegate_one(
             "actions_applied": 0,
             "pending_action_id": None,
             "auto_action_id": None,
+            "proposal_ids": [],
         }
+        if not items:
+            return result
+        # Agent-designed templates become Overview proposals, not live
+        # templates; everything else keeps the apply/confirm policy.
+        proposed_names = [
+            str((item.get("payload") or {}).get("name") or "")
+            for item in items
+            if item.get("kind") == "create_template"
+        ]
+        items, proposal_ids = await _split_workout_creates(
+            session, agent, run, items, summary
+        )
+        result["proposal_ids"] = proposal_ids
+        if proposal_ids and on_event is not None:
+            await on_event(
+                {
+                    "type": "progress",
+                    "domain": domain,
+                    "agent": agent.slug,
+                    "agent_name": agent.name,
+                    "label": f"Proposed on the Overview: {proposed_names[0] if proposed_names else 'new workout'}",
+                }
+            )
         if not items:
             return result
         title = orchestrator_actions.action_title(items)
@@ -2181,6 +2302,21 @@ async def _neuro_turn(
             # when no other domain was recognised.
             if named == "title" or (named and not routed_domains):
                 routed_domains = [*routed_domains, "projects"]
+        if (
+            not routed_domains
+            and payload.conversation_id is not None
+            and len(payload.message.split()) <= 10
+        ):
+            # Short follow-ups ("its 2027 thats ok", "potvrđujem") carry
+            # no domain keyword of their own: inherit the domain the
+            # recent exchange was about, instead of answering in a void
+            # where Neuro promises the agent will act but never calls it.
+            recent_ctx = await _recent(
+                session, NEURO_SLUG, limit=6, conversation_id=payload.conversation_id
+            )
+            inherited = route_domain(" ".join(m["text"] for m in recent_ctx[-4:]))
+            if inherited:
+                routed_domains = [inherited]
     # Wave-2 snapshot: inbox facts created by this turn's applied
     # actions (below) chain-react into untouched domains.
     from app.services import inbox as _inbox

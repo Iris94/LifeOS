@@ -25,7 +25,7 @@ _MONTH_RE = re.compile(
 # Domain -> keyword stems (matched as substrings of the lowercased message).
 _DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
     "body": (
-        "trenin", "vježb", "vjezba", "hran", "kalorij", "protein",
+        "trenin", "train", "vježb", "vjezba", "hran", "kalorij", "protein",
         "mišić", "misic", "kardio", "trčan", "trcan", "spavan",
         "workout", "exercise", "food", "diet", "muscle",
     ),

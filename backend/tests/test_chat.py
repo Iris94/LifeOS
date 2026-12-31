@@ -262,3 +262,161 @@ def test_chat_without_seeded_neuro_is_503(client, monkeypatch):
     response = client.post("/api/chat", json={"message": "hi"})
 
     assert response.status_code == 503
+
+
+# Bench press exists only in the exercise catalogue, never in a seeded
+# template: a designed template using it must pass extract validation.
+_BENCH_ID = "Barbell_Bench_Press_-_Medium_Grip"
+
+
+class BodyCreateEngine:
+    def __init__(self, session):
+        captured["session"] = session
+        captured["calls"] = []
+
+    async def get_agent(self, slug):
+        from uuid import uuid4
+
+        return SimpleNamespace(
+            slug=slug,
+            domain="body" if slug == "kinetix" else "neuro",
+            id=uuid4(),
+        )
+
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        import json
+        from uuid import uuid4
+
+        captured["calls"].append({"slug": slug, "input": input_data, "kwargs": kwargs})
+        if slug == "kinetix":
+            result = json.dumps(
+                {
+                    "reply": "I proposed a new upper-body workout; it is "
+                    "waiting for your decision on the Overview.",
+                    "requires_confirmation": True,
+                    "actions": [
+                        {
+                            "action": "create_template",
+                            "template": {
+                                "name": "Upper body A",
+                                "environment": "gym",
+                                "color_key": None,
+                                "icon_key": None,
+                                "is_timed": False,
+                                "duration_sec": None,
+                                "exercises": [
+                                    {
+                                        "exercise_id": _BENCH_ID,
+                                        "mode": "reps",
+                                        "sets": 4,
+                                        "reps": 8,
+                                        "duration_sec": None,
+                                        "weight_kg": 60,
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                }
+            )
+        else:
+            result = "Here is the summary."
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def _noop_compress(monkeypatch):
+    async def _noop_background():
+        return None
+
+    monkeypatch.setattr(
+        neuro_module, "compress_neuro_memory_background", _noop_background
+    )
+
+
+def test_direct_kinetix_create_becomes_pending_proposal(
+    client, fake_session, monkeypatch
+):
+    from app.models.agent_proposal import AgentProposal
+    from app.models.workout_template import WorkoutTemplate
+
+    monkeypatch.setattr(chat_module, "AgentEngine", BodyCreateEngine)
+    _noop_compress(monkeypatch)
+
+    response = client.post(
+        "/api/chat",
+        json={"message": "kreiraj trening za gornji dio tijela", "agent": "kinetix"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert "waiting for your decision" in response.json()["reply"]
+    # The design turn saw the catalogue, and nothing became a live template.
+    kinetix_call = next(c for c in captured["calls"] if c["slug"] == "kinetix")
+    assert any(_BENCH_ID in line for line in kinetix_call["input"]["exercise_catalogue"])
+    proposals = fake_session.store[AgentProposal]
+    assert len(proposals) == 1
+    proposal = proposals[0]
+    assert proposal.kind == "workout_create"
+    assert proposal.status == "pending"
+    assert proposal.payload["exercises"][0]["exercise_id"] == _BENCH_ID
+    assert fake_session.store[WorkoutTemplate] == []
+
+
+def test_short_followup_inherits_domain_and_proposes_workout(
+    client, fake_session, monkeypatch
+):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    from app.models.agent import Agent
+    from app.models.agent_proposal import AgentProposal
+    from app.models.chat_message import ChatMessage
+    from app.models.workout_template import WorkoutTemplate
+
+    monkeypatch.setattr(chat_module, "AgentEngine", BodyCreateEngine)
+    _noop_compress(monkeypatch)
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="neuro", name="Neuro", role="orchestrator",
+            domain=None, provider_id=uuid4(), is_active=True,
+        )
+    )
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="kinetix", name="Kinetix", role="worker",
+            domain="body", provider_id=uuid4(), instructions="coach",
+            is_active=True,
+        )
+    )
+    conversation_id = uuid4()
+    now = datetime.now(timezone.utc)
+    fake_session.add(
+        ChatMessage(
+            id=uuid4(), agent_slug="neuro", role="user",
+            text="treba mi plan i program za trening, da dobijem malo na mišićima",
+            conversation_id=conversation_id, created_at=now - timedelta(minutes=2),
+        )
+    )
+    fake_session.add(
+        ChatMessage(
+            id=uuid4(), agent_slug="neuro", role="assistant",
+            text="Kinetix can build the training program from your sessions; "
+            "protein is the gap.",
+            conversation_id=conversation_id, created_at=now - timedelta(minutes=1),
+        )
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "its 2027 thats ok",
+            "conversation_id": str(conversation_id),
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert any(c["slug"] == "kinetix" for c in captured["calls"])
+    assert len(fake_session.store[AgentProposal]) == 1
+    assert fake_session.store[AgentProposal][0].kind == "workout_create"
+    assert fake_session.store[WorkoutTemplate] == []

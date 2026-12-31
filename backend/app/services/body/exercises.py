@@ -34,6 +34,21 @@ def get_exercise(exercise_id: str) -> dict | None:
     return _by_id().get(exercise_id)
 
 
+def catalogue_ids() -> set[str]:
+    return set(_by_id())
+
+
+def catalogue_for_agent() -> list[str]:
+    """Compact one-line-per-exercise catalogue for agent prompts:
+    ``id|name|primary muscle|equipment`` for every catalogue entry,
+    sorted by name (the frontend picker order). Sent only on turns
+    that may design a workout, never persisted in run inputs."""
+    return [
+        f"{exercise['id']}|{exercise['name']}|{(exercise.get('primaryMuscles') or [''])[0]}|{exercise.get('equipment') or ''}"
+        for exercise in sorted(_load_exercises(), key=lambda e: e["name"].lower())
+    ]
+
+
 def image_url(exercise: dict) -> str | None:
     images = exercise.get("images") or []
     if not images:
