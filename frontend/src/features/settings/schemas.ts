@@ -117,19 +117,3 @@ export const updateAgentBodySchema = z.object({
 })
 
 export type UpdateAgentBody = z.infer<typeof updateAgentBodySchema>
-
-export const importConversationBodySchema = z.object({
-  text: z.string().min(1).max(120000),
-  source: z.string().max(200).default(''),
-})
-
-export type ImportConversationBody = z.infer<typeof importConversationBodySchema>
-
-export const importConversationResultSchema = z.object({
-  items: z.number(),
-  proposals_created: z.number(),
-  memory_notes: z.number(),
-  dropped: z.number(),
-})
-
-export type ImportConversationResult = z.infer<typeof importConversationResultSchema>
