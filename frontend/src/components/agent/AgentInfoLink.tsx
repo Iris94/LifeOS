@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { GlassPanel } from '@/components/widgets/GlassPanel'
+import { stopSpeaking } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { AgentAvatar, type AgentAvatarState } from './AgentAvatar'
 import { AgentSpeech } from './AgentSpeech'
@@ -11,6 +12,13 @@ interface AgentInfoLinkProps {
   message: string
   /** Identifies the message: a new id opens the bubble again. */
   messageId?: string | number
+  /**
+   * When set, closing the bubble is remembered in localStorage under this
+   * key, so the same message does not reopen on the next load (a tap on
+   * the core still reopens it manually). Used for the daily briefing,
+   * whose message id stays stable across reloads.
+   */
+  dismissStorageKey?: string
   /** Set while an answer is awaited: the bubble opens and shows the loader. */
   pendingId?: number | null
   /** What the loader is waiting for; defaults to "Thinking". */
@@ -34,6 +42,23 @@ const AUTO_CLOSE_MS = 12_000
 /** Roughly what fits the three visible lines; longer replies get an expander. */
 const CLAMP_LENGTH = 160
 
+function readDismissed(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeDismissed(key: string, dismissed: boolean) {
+  try {
+    if (dismissed) window.localStorage.setItem(key, '1')
+    else window.localStorage.removeItem(key)
+  } catch {
+    // Storage unavailable: dismissal just is not remembered.
+  }
+}
+
 /**
  * Neuro: the bare AI core, plus a message bubble beside it (to its left
  * from laptop up, full-width below the header on phones).
@@ -41,7 +66,9 @@ const CLAMP_LENGTH = 160
  * a message arrives and closes by itself once read
  * (not while hovered or focused; expanded state is per message and resets
  * when a new one arrives); a click on the core toggles it, and a bubble
- * opened that way stays until it is closed. Renders no wrapper:
+ * opened that way stays until it is closed. Closing by any path stops
+ * the spoken voice with it, and with `dismissStorageKey` the dismissal
+ * is remembered across loads. Renders no wrapper:
  * the parent must be positioned, the bubble is placed against it.
  */
 export function AgentInfoLink({
@@ -57,19 +84,25 @@ export function AgentInfoLink({
   onAvatarClick,
   onPlay,
   onVoiceChat,
+  dismissStorageKey,
 }: AgentInfoLinkProps) {
+  const pending = pendingId !== null
+  const bubbleId = pending ? `pending-${pendingId}` : messageId
+
   const [speaking, setSpeaking] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
-  const [closedId, setClosedId] = useState<string | number | null>(null)
+  // A persisted dismissal for this message starts the bubble closed;
+  // the core tap (toggle) still reopens it manually.
+  const [closedId, setClosedId] = useState<string | number | null>(() =>
+    dismissStorageKey && readDismissed(dismissStorageKey) ? bubbleId : null,
+  )
   const [typedId, setTypedId] = useState<string | number | null>(null)
   const [pinnedId, setPinnedId] = useState<string | number | null>(null)
   // Expanded is keyed by message id, like pinned: a new message always
   // starts collapsed instead of inheriting the previous one's state.
   const [expandedId, setExpandedId] = useState<string | number | null>(null)
 
-  const pending = pendingId !== null
-  const bubbleId = pending ? `pending-${pendingId}` : messageId
   const hasContent = pending || message.length > 0
   const open = hasContent && closedId !== bubbleId
   const typed = typedId === bubbleId
@@ -77,14 +110,33 @@ export function AgentInfoLink({
   const isBriefing = title.length > 0 // Only the briefing opens with a greeting.
   const autoClose = open && typed && pinnedId !== bubbleId && !hovered && !focused
 
-  const close = () => {
+  // The dismissal flag is per (key, message): when the briefing arrives
+  // after mount, or a new version supersedes the old one, apply the
+  // stored state for the incoming message (state adjustment during
+  // render). Skipped while pending, whose bubble id is temporary and
+  // must always show the loader.
+  const dismissInitKey =
+    dismissStorageKey && !pending ? `${dismissStorageKey}|${bubbleId}` : null
+  const [appliedDismissKey, setAppliedDismissKey] = useState(dismissInitKey)
+  if (dismissInitKey !== appliedDismissKey) {
+    setAppliedDismissKey(dismissInitKey)
+    if (dismissInitKey && dismissStorageKey && readDismissed(dismissStorageKey)) {
+      setClosedId(bubbleId)
+    }
+  }
+
+  // Closing the bubble always stops the voice with it: the X, the
+  // auto-close below and the core toggle all go through here.
+  const close = useCallback(() => {
     setClosedId(bubbleId)
     setExpandedId(null)
     setSpeaking(false)
     // The bubble unmounts under the pointer, so no leave/blur event follows.
     setHovered(false)
     setFocused(false)
-  }
+    if (dismissStorageKey) writeDismissed(dismissStorageKey, true)
+    stopSpeaking()
+  }, [bubbleId, dismissStorageKey])
 
   const toggle = () => {
     if (open) {
@@ -93,13 +145,14 @@ export function AgentInfoLink({
     }
     setClosedId(null)
     setPinnedId(bubbleId)
+    if (dismissStorageKey) writeDismissed(dismissStorageKey, false)
   }
 
   useEffect(() => {
     if (!autoClose) return
-    const timeout = window.setTimeout(() => setClosedId(bubbleId), AUTO_CLOSE_MS)
+    const timeout = window.setTimeout(close, AUTO_CLOSE_MS)
     return () => window.clearTimeout(timeout)
-  }, [autoClose, bubbleId])
+  }, [autoClose, close])
 
   return (
     <>

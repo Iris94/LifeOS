@@ -24,7 +24,10 @@ async def briefing(session: AsyncSession = Depends(get_db)) -> dict:
         suggestions = [
             by_id[pid] for pid in current.proposal_ids if pid in by_id
         ][:3]
-    generated_at = current.created_at
+    # generatedAt is the briefing *version*: updated_at changes on every
+    # same-day regeneration, so the avatar bubble can tell a new version
+    # of today's briefing from the one already shown/spoken.
+    generated_at = current.updated_at
     return {
         "agent": "neuro",
         "message": current.message,
