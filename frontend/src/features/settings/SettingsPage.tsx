@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CoreLoader } from '@/components/feedback/CoreLoader'
 import { LogoutButton } from '@/components/layout/LogoutButton'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { SideScroller } from '@/components/layout/SideScroller'
@@ -181,7 +182,10 @@ export function SettingsPage() {
         busy={addPending}
         footer={
           adding === 'import' && (
-            <div className="flex justify-end gap-2">
+            <div className="flex items-center justify-end gap-2">
+              {addPending && (
+                <CoreLoader variant="inline" size={28} label="Importing…" className="mr-auto" />
+              )}
               <Button type="button" variant="secondary" onClick={closeAdd}>
                 Close
               </Button>
