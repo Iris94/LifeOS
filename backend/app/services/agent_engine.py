@@ -1084,9 +1084,19 @@ TASK_CONTRACTS: dict[str, str] = {
         '"date" | "commitment" | "decision" | "open_loop", "content": '
         'string, "domain": string | null, "expires_at": '
         '"YYYY-MM-DD" | null, "confidence": integer | null} — durable '
-        "facts about the user worth remembering long-term (domain set "
-        "when the note clearly belongs to that domain; money history "
-        "is a memory item with domain finances, never a transaction). "
+        "facts about the user worth remembering long-term. `domain` "
+        "uses LifeOS meanings ONLY: body = training, food, sleep, "
+        "health; goals = adopted long-term goals; finances = money, "
+        "budgets and prices; car = vehicle and driving; schedule = "
+        "calendar events, dates and reminders; projects = ONLY "
+        "software/code and GitHub repository work — never personal "
+        "plans, home or office setup, shopping or life projects; "
+        "hunt = job, freelance or deal searches. Tag sparingly, only "
+        "when the note is direct working context for that agent; when "
+        "unsure, use null (memory only). Money history is a memory "
+        "item with domain finances, never a transaction. "
+        "`confidence` is 0-100: how certainly the note itself is "
+        "stated in the text. "
         '{"item_kind": "goal", "goal": {"title": string, "text": string, '
         '"domain": string | null, "extra_domains": [string], '
         '"target_date": "YYYY-MM-DD" | null, "target_amount_bam": '

@@ -239,6 +239,52 @@ def test_accept_memory_import_writes_notes_and_inbox(client, fake_session, monke
     assert len(fake_session.store[AgentInbox]) == 1
 
 
+def test_accept_low_confidence_tagged_note_stays_memory_only(
+    client, fake_session, monkeypatch
+):
+    neuro = _seed_neuro(fake_session)
+    proposal = AgentProposal(
+        id=uuid4(),
+        domain="neuro",
+        agent_id=neuro.id,
+        kind="memory_import",
+        title="Imported memory: test",
+        rationale="notes",
+        payload={
+            "notes": [
+                {
+                    "kind": "fact",
+                    "content": "Confident body fact.",
+                    "domain": "body",
+                    "expires_at": None,
+                    "confidence": 90,
+                },
+                {
+                    "kind": "fact",
+                    "content": "Vague maybe-body fact.",
+                    "domain": "body",
+                    "expires_at": None,
+                    "confidence": 30,
+                },
+            ]
+        },
+        status="pending",
+    )
+    fake_session.add(proposal)
+
+    async def fake_compress(session, *, force=False, extra_material=None):
+        return {"outcome": "done"}
+
+    monkeypatch.setattr(neuro_module, "maybe_compress_neuro_memory", fake_compress)
+
+    response = client.post(f"/api/proposals/{proposal.id}/accept")
+    assert response.status_code == 200, response.text
+    # Both notes are saved to memory; only the confident one fans out.
+    assert len(fake_session.store[MemoryNote]) == 3
+    assert len(fake_session.store[AgentInbox]) == 1
+    assert fake_session.store[AgentInbox][0].payload["content"] == "Confident body fact."
+
+
 def test_modify_memory_import_revises_notes(client, fake_session, monkeypatch):
     import app.api.chat as chat_module
 

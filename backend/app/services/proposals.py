@@ -360,7 +360,9 @@ async def accept_proposal(
                 )
             )
             added.append(note)
-            if note.domain:
+            # Low-confidence tags stay memory-only: a mis-tagged note
+            # must not leak into the wrong agent's inbox and synthesis.
+            if note.domain and (note.confidence is None or note.confidence >= 60):
                 tagged.append((note.domain, note, index))
         await session.commit()
         if tagged:
