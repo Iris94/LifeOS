@@ -5,6 +5,7 @@ body workout services, so every catalogue/validation rule still applies."""
 
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_proposal import AgentProposal
+from app.models.memory_note import MEMORY_NOTE_KINDS, MemoryNote
 from app.models.schemas import (
     GoalCreate,
     ScheduleEventCreate,
@@ -20,6 +22,7 @@ from app.models.schemas import (
 )
 from app.models.workout_template import WorkoutTemplate
 from app.services.agent_engine import append_playbook_amendment
+from app.services.conversation_import import MEMORY_IMPORT_KIND, ImportedMemoryNoteOut
 from app.services.body import workouts as workouts_service
 from app.services.finances import questions as finance_questions
 from app.services.goals.goals import create_goal as create_goal_service
@@ -30,6 +33,8 @@ from app.services.hunt import hunts as hunt_service
 from app.services.projects import plans as project_plans
 from app.services.projects import projects as projects_service
 from app.services.schedule.schedule import create_event as create_event_service
+
+logger = logging.getLogger(__name__)
 
 PLAYBOOK_AMENDMENT_KIND = "playbook_amendment"
 
@@ -158,6 +163,14 @@ async def revise_proposal(
             if key not in ("question", "suggested_answer") and merged.get(key) != value:
                 raise ProposalStateError("Finance question context cannot be revised")
         revised = merged
+    elif proposal.kind == MEMORY_IMPORT_KIND:
+        raw_notes = payload.get("notes")
+        if not isinstance(raw_notes, list) or not raw_notes:
+            raise ProposalStateError("Revised memory import has no notes")
+        notes = [ImportedMemoryNoteOut.model_validate(n) for n in raw_notes[:50]]
+        if any(n.kind not in MEMORY_NOTE_KINDS or not n.content.strip() for n in notes):
+            raise ProposalStateError("Revised memory import has an invalid note")
+        revised = {"notes": [n.model_dump(mode="json") for n in notes]}
     elif proposal.kind == PLAYBOOK_AMENDMENT_KIND:
         amendment = str(payload.get("amendment") or "").strip()
         if not amendment:
@@ -317,6 +330,75 @@ async def accept_proposal(
         )
         proposal.status = "applied"
         proposal.applied_resource_id = str(updated.id)
+        proposal.decided_at = now
+    elif proposal.kind == MEMORY_IMPORT_KIND:
+        notes_in = [
+            ImportedMemoryNoteOut.model_validate(n)
+            for n in ((proposal.payload or {}).get("notes") or [])
+            if isinstance(n, dict)
+        ]
+        existing = {
+            (row.kind, row.content.strip().lower())
+            for row in (await session.execute(select(MemoryNote))).scalars().all()
+        }
+        added: list[ImportedMemoryNoteOut] = []
+        tagged: list[tuple[str, ImportedMemoryNoteOut, int]] = []
+        for index, note in enumerate(notes_in):
+            if note.kind not in MEMORY_NOTE_KINDS or not note.content.strip():
+                continue
+            key = (note.kind, note.content.strip().lower())
+            if key in existing:
+                continue
+            existing.add(key)
+            session.add(
+                MemoryNote(
+                    kind=note.kind,
+                    content=note.content.strip(),
+                    source_run_id=proposal.run_id,
+                    confidence=note.confidence,
+                    expires_at=note.expires_at,
+                )
+            )
+            added.append(note)
+            if note.domain:
+                tagged.append((note.domain, note, index))
+        await session.commit()
+        if tagged:
+            from app.services import inbox as inbox_service
+
+            for domain, note, index in tagged:
+                await inbox_service.emit(
+                    session,
+                    domain=domain,
+                    origin_domain=domain,
+                    source_table="memory_imports",
+                    source_id=f"{proposal.id}:{index}",
+                    kind="memory_note",
+                    payload={
+                        "kind": note.kind,
+                        "content": note.content,
+                        "expires_at": str(note.expires_at) if note.expires_at else None,
+                    },
+                )
+        if added:
+            # Fold the accepted notes into Neuro's memory document now;
+            # a compression failure never undeletes the saved notes.
+            try:
+                from app.services import neuro as neuro_service
+
+                await neuro_service.maybe_compress_neuro_memory(
+                    session,
+                    force=True,
+                    extra_material="\n".join(
+                        f"- ({n.kind}) {n.content}" for n in added
+                    ),
+                )
+            except Exception:
+                logger.exception(
+                    "Memory compression after import accept failed; notes remain saved"
+                )
+        proposal.status = "applied"
+        proposal.applied_resource_id = str(len(added))
         proposal.decided_at = now
     else:  # pragma: no cover - guarded by the CHECK constraint
         raise ProposalStateError(f"Unknown proposal kind '{proposal.kind}'")

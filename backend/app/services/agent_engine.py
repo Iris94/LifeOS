@@ -200,7 +200,10 @@ TASK_CONTRACTS: dict[str, str] = {
         "wording and, when the user's message answers the question "
         "(e.g. names a category), add `suggested_answer` with their "
         "answer as a short string — the user still accepts on the Overview "
-        "where the answer becomes final. Use only exercise_ids from the "
+        "where the answer becomes final; for memory_import "
+        '{"notes": [{"kind": string, "content": string, "domain": '
+        'string | null, "expires_at": string | null, "confidence": '
+        "int | null}]}. Use only exercise_ids from the "
         "payload or the `exercise_catalogue` input when present. "
         "You are only suggesting the revision — the user accepts "
         "or rejects it afterwards; never claim you applied it."
@@ -1070,6 +1073,45 @@ TASK_CONTRACTS: dict[str, str] = {
         "`notes` lists only NEW durable specifics worth recalling later "
         "(important dates with expiry, commitments, firm preferences) — "
         "never repeat notes already in the document."
+    ),
+    "conversation_import": (
+        "TASK CONTRACT: You receive a conversation the user had with "
+        "another AI assistant (`text`), the current date, the fixed "
+        "domain keys, and existing goals/templates/events/memory notes "
+        "for deduplication. Reply with a single JSON object and nothing "
+        "else, shaped as: '{\"items\": [item]}'. Each item is one of: "
+        '{"item_kind": "memory", "note_kind": "fact" | "preference" | '
+        '"date" | "commitment" | "decision" | "open_loop", "content": '
+        'string, "domain": string | null, "expires_at": '
+        '"YYYY-MM-DD" | null, "confidence": integer | null} — durable '
+        "facts about the user worth remembering long-term (domain set "
+        "when the note clearly belongs to that domain; money history "
+        "is a memory item with domain finances, never a transaction). "
+        '{"item_kind": "goal", "goal": {"title": string, "text": string, '
+        '"domain": string | null, "extra_domains": [string], '
+        '"target_date": "YYYY-MM-DD" | null, "target_amount_bam": '
+        "number | null}} — only goals the user actually adopted, not "
+        "ideas the other assistant suggested and the user ignored. "
+        '{"item_kind": "workout", "template": {"name": string, '
+        '"environment": "gym" | "home" | "calisthenics", "color_key": '
+        'string | null, "icon_key": string | null, "is_timed": boolean, '
+        '"duration_sec": int | null, "exercises": [{"exercise_id": '
+        'string, "mode": "reps" | "time", "sets": int, "reps": int | '
+        'null, "duration_sec": int | null, "weight_kg": number | '
+        "null}]}} — only when a concrete workout or program was "
+        "actually settled on; exercise_ids copied exactly from the "
+        "`exercise_catalogue` input. "
+        '{"item_kind": "schedule", "event": {"title": string, '
+        '"event_date": "YYYY-MM-DD", "kind": "event" | "birthday" | '
+        '"deadline" | "appointment" | "reminder", "yearly": boolean, '
+        '"notes": string, "domain": string | null, "extra_domains": '
+        '[string], "amount_bam": number | null}} — only dated things '
+        "the user committed to. Skip anything already in the existing "
+        "lists, anything stale or already past, and anything merely "
+        "considered and dropped. At most 30 items, most important "
+        "first. Dates are absolute with a year (roll forward from "
+        "current_date like a human would). Contents are concise "
+        "third-person notes, not quotes from the conversation."
     ),
 }
 

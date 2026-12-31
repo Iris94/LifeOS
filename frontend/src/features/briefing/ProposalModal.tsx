@@ -42,6 +42,12 @@ export function ProposalModal({
   )
   const busy = acceptMutation.isPending || rejectMutation.isPending
   const error = acceptMutation.error ?? rejectMutation.error
+  const memoryNotes = (
+    Array.isArray(proposal.payload.notes) ? proposal.payload.notes : []
+  ).filter(
+    (note): note is Record<string, unknown> =>
+      typeof note === 'object' && note !== null,
+  )
 
   return (
     <Modal
@@ -170,6 +176,26 @@ export function ProposalModal({
               {String(proposal.payload.old_target_date ?? '—')} →{' '}
               {String(proposal.payload.new_target_date ?? '—')}
             </p>
+          </div>
+        ) : proposal.kind === 'memory_import' ? (
+          <div className="rounded-chat border-edge text-text border p-3">
+            <p className="text-sm">
+              Accepting saves these notes to Neuro's memory; notes tagged with a domain also
+              land in that agent's inbox.
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+              {memoryNotes.map((note, index) => (
+                <li key={index}>
+                  <span className="font-medium">{String(note.content ?? '')}</span>
+                  <span className="text-text-muted text-xs">
+                    {' '}
+                    — {String(note.kind ?? '')}
+                    {note.domain ? ` · ${String(note.domain)}` : ''}
+                    {note.expires_at ? ` · until ${String(note.expires_at)}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : proposal.kind === 'goal_create' || proposal.kind === 'schedule_event_create' ? (
           <div className="rounded-chat border-edge text-text border p-3">

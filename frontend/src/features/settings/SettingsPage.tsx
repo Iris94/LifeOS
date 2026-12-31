@@ -9,13 +9,14 @@ import { AUTH_CONFIGURED, supabase } from '@/lib/supabase'
 import { AgentForm } from './AgentForm'
 import { AgentsPanel } from './AgentsPanel'
 import { useDomainsQuery, useProvidersQuery } from './api'
+import { ImportForm } from './ImportForm'
 import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProviderForm } from './ProviderForm'
 import { ProvidersPanel } from './ProvidersPanel'
 import { ThemeToggle } from './ThemeToggle'
 import type { TestConnectionResult } from './schemas'
 
-type AddKind = 'provider' | 'agent' | null
+type AddKind = 'provider' | 'agent' | 'import' | null
 
 /**
  * Settings route: two AddCardButton cards on top (Add provider, Add agent)
@@ -69,6 +70,7 @@ export function SettingsPage() {
         <ThemeToggle className="laptop:order-last laptop:justify-self-end desktop:col-start-4" />
         <AddCardButton title="Add provider" onClick={() => openAdd('provider')} />
         <AddCardButton title="Add agent" onClick={() => openAdd('agent')} />
+        <AddCardButton title="Import conversation" onClick={() => openAdd('import')} />
       </div>
 
       <hr className="rule-fade my-8" />
@@ -162,6 +164,36 @@ export function SettingsPage() {
             providers={providersQuery.data ?? []}
             domains={domainsQuery.data ?? []}
             onClose={closeAdd}
+            onDirtyChange={setAddDirty}
+            onPendingChange={setAddPending}
+            onValidityChange={setAddValid}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={adding === 'import'}
+        onOpenChange={(open) => {
+          if (!open) closeAdd()
+        }}
+        title="Import conversation"
+        dirty={addDirty}
+        busy={addPending}
+        footer={
+          adding === 'import' && (
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={closeAdd}>
+                Close
+              </Button>
+              <Button type="submit" form="import-form" variant="primary" disabled={!addValid}>
+                Import
+              </Button>
+            </div>
+          )
+        }
+      >
+        {adding === 'import' && (
+          <ImportForm
             onDirtyChange={setAddDirty}
             onPendingChange={setAddPending}
             onValidityChange={setAddValid}

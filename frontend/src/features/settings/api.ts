@@ -4,6 +4,7 @@ import {
   agentSchema,
   agentsSchema,
   domainsSchema,
+  importConversationResultSchema,
   providersSchema,
   providerSchema,
   testConnectionSchema,
@@ -11,6 +12,8 @@ import {
   type CreateAgentBody,
   type CreateProviderBody,
   type DomainOption,
+  type ImportConversationBody,
+  type ImportConversationResult,
   type Provider,
   type TestConnectionResult,
   type UpdateAgentBody,
@@ -89,6 +92,18 @@ export function useDeleteAgentMutation() {
   return useMutation<void, Error, string>({
     mutationFn: (slug) => apiDelete(`/api/agents/${slug}`),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['agents'] }),
+  })
+}
+
+export function useImportConversationMutation() {
+  const queryClient = useQueryClient()
+  return useMutation<ImportConversationResult, Error, ImportConversationBody>({
+    mutationFn: (body) => apiPost('/api/import/conversation', body, importConversationResultSchema),
+    onSuccess: () => {
+      // Extracted items land as pending proposals on the Overview.
+      void queryClient.invalidateQueries({ queryKey: ['briefing-proposals'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 

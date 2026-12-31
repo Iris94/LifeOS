@@ -366,14 +366,18 @@ async def _neuro_chat_runs(session: AsyncSession, doc) -> list[AgentRun]:
 
 
 async def maybe_compress_neuro_memory(
-    session: AsyncSession, *, force: bool = False
+    session: AsyncSession, *, force: bool = False, extra_material: str | None = None
 ) -> dict:
     """Compress unprocessed Neuro chat into the memory document once at
-    least MEMORY_BATCH new messages exist (or immediately when forced)."""
+    least MEMORY_BATCH new messages exist (or immediately when forced).
+    ``extra_material`` (accepted imported notes) joins the transcript as
+    one more exchange, so an accepted import can fold into the memory
+    document without polluting chat history — and even with no fresh
+    chat runs at all."""
     doc = await get_memory_document(session)
     runs = await _neuro_chat_runs(session, doc)
     threshold = 1 if force else MEMORY_BATCH
-    if len(runs) < threshold:
+    if len(runs) < threshold and not extra_material:
         return {"outcome": "not_due", "pending": len(runs)}
     batch = runs[:20]
 
@@ -388,6 +392,14 @@ async def maybe_compress_neuro_memory(
                 "user": (run.input_data or {}).get("message", ""),
                 "neuro": (run.output_data or {}).get("result", ""),
                 "at": str(run.created_at) if run.created_at else None,
+            }
+        )
+    if extra_material:
+        transcript.append(
+            {
+                "user": "[Accepted imported conversation notes]",
+                "neuro": extra_material.strip(),
+                "at": None,
             }
         )
     run = await AgentEngine(session).run_agent(
@@ -440,7 +452,7 @@ async def maybe_compress_neuro_memory(
     if notes_added:
         await session.commit()
 
-    last = batch[-1]
+    last = batch[-1] if batch else None
     doc, revision = await documents.replace_document_content(
         session,
         domain=NEURO_DOMAIN,
@@ -449,8 +461,8 @@ async def maybe_compress_neuro_memory(
         cadence="memory_compress",
         agent_id=neuro.id,
         agent_run_id=run.id,
-        watermark_run_id=last.id,
-        watermark_at=last.created_at,
+        watermark_run_id=last.id if last else None,
+        watermark_at=last.created_at if last else None,
     )
     return {
         "outcome": "done",

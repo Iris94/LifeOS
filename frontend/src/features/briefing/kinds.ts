@@ -14,4 +14,5 @@ export const KIND_LABELS: Record<AgentProposal['kind'], string> = {
   hunt_outreach: 'Outreach email',
   hunt_question: 'Question',
   schedule_event_create: 'New calendar event',
+  memory_import: 'Imported memory',
 }

@@ -44,6 +44,7 @@ export const proposalSchema = z.object({
     'hunt_outreach',
     'hunt_question',
     'schedule_event_create',
+    'memory_import',
   ]),
   title: z.string(),
   rationale: z.string(),
