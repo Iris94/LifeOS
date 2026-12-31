@@ -36,7 +36,7 @@ _DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "subscription", "pretplat", "odvoj", "poklon", "gift",
     ),
     "car": (
-        "auto", "registra", "goriv", "kilomet", "motor", "gum",
+        "auto", "vozil", "registra", "goriv", "kilomet", "motor", "gum",
         "servis", "vožn", "vozn", "car ", "drive", "driving", "fuel",
     ),
     "goals": (

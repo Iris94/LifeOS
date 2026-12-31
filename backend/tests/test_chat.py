@@ -428,6 +428,154 @@ def test_log_shaped_template_is_normalized_into_proposal(
     assert fake_session.store[WorkoutTemplate] == []
 
 
+class CarCreateEngine:
+    """Production shape from the first clean-slate day: explicit nulls
+    for unused action keys (`fields: null` failed CarExtractOut and the
+    vehicle silently never got created, while Neuro claimed success)."""
+
+    def __init__(self, session):
+        captured["session"] = session
+        captured["calls"] = []
+
+    async def get_agent(self, slug):
+        from uuid import uuid4
+
+        return SimpleNamespace(
+            slug=slug, domain="car" if slug == "apex" else "neuro", id=uuid4()
+        )
+
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        import json
+        from uuid import uuid4
+
+        captured["calls"].append({"slug": slug, "input": input_data, "kwargs": kwargs})
+        if slug == "apex":
+            result = json.dumps(
+                {
+                    "reply": "Adding your Seat Ibiza 6J as a new vehicle.",
+                    "requires_confirmation": False,
+                    "actions": [
+                        {
+                            "action": "create_vehicle",
+                            "vehicle_id": None,
+                            "entry_id": None,
+                            "kind": None,
+                            "vehicle": {
+                                "make": "Seat",
+                                "model": "Ibiza",
+                                "year": 2013,
+                                "body_type": "Hatchback",
+                                "engine": "1.2L 3-cyl TDI",
+                                "fuel_type": "Diesel",
+                                "transmission": "Manual",
+                                "drivetrain": "FWD",
+                                "vin": "VSSZZZ6JZDR019510",
+                            },
+                            "fields": None,
+                            "mileage_km": None,
+                            "occurred_on": None,
+                            "text": "",
+                        }
+                    ],
+                }
+            )
+        else:
+            result = "Vehicle added."
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def test_delegated_car_create_with_null_fields_creates_vehicle(
+    client, fake_session, monkeypatch
+):
+    from uuid import uuid4
+
+    from app.models.agent import Agent
+    from app.models.car_vehicle import CarVehicle
+
+    monkeypatch.setattr(chat_module, "AgentEngine", CarCreateEngine)
+    _noop_compress(monkeypatch)
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="neuro", name="Neuro", role="orchestrator",
+            domain=None, provider_id=uuid4(), is_active=True,
+        )
+    )
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="apex", name="Apex", role="worker",
+            domain="car", provider_id=uuid4(), instructions="mechanic",
+            is_active=True,
+        )
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "unesi moje vozilo, zaduzzi agenta za to. "
+            "Next small service (km): (unesi sam) Registration expires: (unesi sam)"
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert any(c["slug"] == "apex" for c in captured["calls"])
+    vehicles = fake_session.store[CarVehicle]
+    assert len(vehicles) == 1
+    assert vehicles[0].make == "Seat"
+    assert vehicles[0].vin == "VSSZZZ6JZDR019510"
+
+
+class FailingCarEngine(CarCreateEngine):
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        import json
+        from uuid import uuid4
+
+        captured["calls"].append({"slug": slug, "input": input_data, "kwargs": kwargs})
+        result = "not json at all" if slug == "apex" else "Here is the summary."
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def test_failed_delegation_tells_neuro_not_to_claim_a_save(
+    client, fake_session, monkeypatch
+):
+    from uuid import uuid4
+
+    from app.models.agent import Agent
+    from app.models.car_vehicle import CarVehicle
+
+    monkeypatch.setattr(chat_module, "AgentEngine", FailingCarEngine)
+    _noop_compress(monkeypatch)
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="neuro", name="Neuro", role="orchestrator",
+            domain=None, provider_id=uuid4(), is_active=True,
+        )
+    )
+    fake_session.add(
+        Agent(
+            id=uuid4(), slug="apex", name="Apex", role="worker",
+            domain="car", provider_id=uuid4(), instructions="mechanic",
+            is_active=True,
+        )
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "unesi moje vozilo, zaduzzi agenta za to. "
+            "Next small service (km): (unesi sam) Registration expires: (unesi sam)"
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    neuro_call = [c for c in captured["calls"] if c["slug"] == "neuro"][-1]
+    assert "nothing was saved" in neuro_call["input"]["delegation_note"]
+    assert fake_session.store[CarVehicle] == []
+
+
 def test_short_followup_inherits_domain_and_proposes_workout(
     client, fake_session, monkeypatch
 ):

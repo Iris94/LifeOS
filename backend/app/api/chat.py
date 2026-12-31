@@ -2396,6 +2396,17 @@ async def _neuro_turn(
     )
 
     input_data: dict = {"message": payload.message}
+    failed_delegations = [d for d in routed_domains if d not in delegated_domains]
+    if failed_delegations:
+        # A failed delegation must never become a claimed save: Neuro
+        # answers directly from the user message alone and would
+        # otherwise happily confirm writes that never happened.
+        input_data["delegation_note"] = (
+            f"Delegation to {', '.join(failed_delegations)} failed this "
+            "turn, so nothing was saved, logged or proposed by them. "
+            "Do not claim any save happened; say the write did not go "
+            "through and ask the user to retry."
+        )
     # Context is topical, not route-based: Neuro receives its durable
     # memory (the shared history when the topic is unspecified) plus an
     # excerpt of every living domain document, and picks the relevant

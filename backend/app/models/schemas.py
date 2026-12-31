@@ -1030,10 +1030,13 @@ class CarActionInput(BaseModel):
     kind: Literal["mileage", "note", "service"] | None = None
     vehicle: VehicleCreate | None = None
     # VehicleUpdate-shaped fields for update_vehicle (only what the user stated).
-    fields: dict = Field(default_factory=dict)
+    # The car_extract contract advertises these as `object | null`, and
+    # models emit explicit nulls for unused action keys — a bare dict
+    # here failed the whole turn to a summary fallback.
+    fields: dict | None = None
     mileage_km: int | None = Field(default=None, ge=0)
     occurred_on: date | None = None
-    text: str = Field(default="", max_length=2000)
+    text: str | None = Field(default=None, max_length=2000)
 
 
 class CarExtractOut(BaseModel):
