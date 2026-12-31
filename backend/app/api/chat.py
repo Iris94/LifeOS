@@ -650,7 +650,7 @@ def _car_action_items(agent: Agent, out: CarExtractOut, vehicles_by_id: dict) ->
                     "payload": {"entry_id": str(action.entry_id)},
                 }
             )
-        else:
+        elif action.action == "create_mileage_entry" and action.vehicle_id:
             items.append(
                 {
                     "agent_slug": agent.slug,
@@ -725,6 +725,13 @@ async def _car_extract_turn(
     except (ValueError, ValidationError) as exc:
         raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
     items = _car_action_items(agent, out, vehicles_by_id)
+    if out.actions and not items:
+        # Never let the reply claim a change the builder dropped.
+        out.reply = (
+            out.reply.rstrip()
+            + "\n\nNote: I could not apply that change because required "
+            "details were missing or unrecognised — please retry."
+        )
     applied = 0
     if apply and items:
         applied, _ids = await orchestrator_actions.apply_items(session, items)
@@ -1154,6 +1161,7 @@ async def _body_extract_turn(
         # LLM call on the summary fallback.
     created_templates = sum(1 for a in out.actions if a.action == "create_template")
     proposed_templates = sum(1 for i in items if i.get("kind") == "create_template")
+    noted = False
     if created_templates > proposed_templates:
         # Never let the reply claim a proposal that does not exist.
         logger.warning(
@@ -1165,6 +1173,13 @@ async def _body_extract_turn(
             out.reply.rstrip()
             + "\n\nNote: I could not propose that template because some "
             "exercises were not recognised — please ask me to retry."
+        )
+        noted = True
+    if out.actions and not items and not noted:
+        out.reply = (
+            out.reply.rstrip()
+            + "\n\nNote: I could not apply that change because some "
+            "details were missing or unrecognised — please retry."
         )
     applied = 0
     if apply and items:
@@ -1574,6 +1589,7 @@ async def _worker_chat(
                 user_message_id=user_id,
                 assistant_message_id=assistant_id,
             )
+        extract_failed = False
         if agent.domain in ("finances", "body") and not _looks_like_question(payload.message):
             # Extract-first direct chat; a non-JSON reply (questions,
             # weak models) falls through to the plain summary turn below
@@ -1626,10 +1642,18 @@ async def _worker_chat(
                 BodyNotFoundError,
                 FinanceValidationError,
             ):
-                pass
+                extract_failed = True
         input_data, slim, _doc_version = await _domain_input(
             session, agent, payload.message
         )
+        if extract_failed:
+            # The summary must not invent the save the extract failed to do.
+            input_data["extraction_note"] = (
+                "A structured extraction attempt for this turn just failed, "
+                "so nothing was saved, logged or proposed by it. Do not say "
+                "anything was created, saved, proposed or booked; tell the "
+                "user the write did not go through and to retry."
+            )
         run = await engine.run_agent(
             agent.slug, input_data, triggered_by="user", persist_input=slim
         )

@@ -27,6 +27,8 @@ export function useProposalsQuery(status: string | undefined = 'pending') {
     queryFn: ({ signal }) =>
       apiGet(`/api/proposals${query ? `?${query}` : ''}`, proposalsSchema, signal),
     staleTime: 15_000,
+    // Scheduler-created proposals appear without a manual refresh.
+    refetchInterval: 30_000,
   })
 }
 

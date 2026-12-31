@@ -576,6 +576,94 @@ def test_failed_delegation_tells_neuro_not_to_claim_a_save(
     assert fake_session.store[CarVehicle] == []
 
 
+class FlakyBodyEngine:
+    """First kinetix call (body_extract) returns non-JSON; the summary
+    fallback must be told nothing was saved."""
+
+    def __init__(self, session):
+        captured["calls"] = []
+
+    async def get_agent(self, slug):
+        from uuid import uuid4
+
+        return SimpleNamespace(slug=slug, domain="body", id=uuid4())
+
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        from uuid import uuid4
+
+        captured["calls"].append({"slug": slug, "input": input_data, "kwargs": kwargs})
+        kinetix_calls = [c for c in captured["calls"] if c["slug"] == "kinetix"]
+        result = "not json at all" if len(kinetix_calls) == 1 else "Summary reply."
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def test_direct_extract_failure_tells_summary_nothing_was_saved(
+    client, fake_session, monkeypatch
+):
+    monkeypatch.setattr(chat_module, "AgentEngine", FlakyBodyEngine)
+    _noop_compress(monkeypatch)
+
+    response = client.post(
+        "/api/chat",
+        json={"message": "kreiraj trening za gornji dio tijela", "agent": "kinetix"},
+    )
+
+    assert response.status_code == 200, response.text
+    summary_call = captured["calls"][-1]
+    assert "nothing was saved" in summary_call["input"]["extraction_note"]
+
+
+class CarDropEngine(CarCreateEngine):
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        import json
+        from uuid import uuid4
+
+        captured["calls"].append({"slug": slug, "input": input_data, "kwargs": kwargs})
+        result = json.dumps(
+            {
+                "reply": "Adding your vehicle now.",
+                "requires_confirmation": False,
+                "actions": [
+                    {
+                        "action": "create_vehicle",
+                        "vehicle_id": None,
+                        "entry_id": None,
+                        "kind": None,
+                        "vehicle": None,
+                        "fields": None,
+                        "mileage_km": None,
+                        "occurred_on": None,
+                        "text": "",
+                    }
+                ],
+            }
+        )
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def test_car_action_without_vehicle_payload_says_so(client, fake_session, monkeypatch):
+    from app.models.car_vehicle import CarVehicle
+
+    monkeypatch.setattr(chat_module, "AgentEngine", CarDropEngine)
+    _noop_compress(monkeypatch)
+
+    response = client.post(
+        "/api/chat",
+        json={
+            "message": "unesi moje vozilo. Registration expires: (unesi sam)",
+            "agent": "apex",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert "could not apply that change" in response.json()["reply"]
+    assert fake_session.store[CarVehicle] == []
+
+
 def test_short_followup_inherits_domain_and_proposes_workout(
     client, fake_session, monkeypatch
 ):
