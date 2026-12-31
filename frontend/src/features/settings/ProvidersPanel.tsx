@@ -125,12 +125,12 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                     )}
                   </div>
 
-                  <div className="mt-auto flex items-center gap-2 pt-1">
+                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                       disabled={testMutation.isPending}
                       onClick={() =>
                         testMutation.mutate(provider.id, {
@@ -145,7 +145,7 @@ export function ProvidersPanel({ testResults, onTested }: ProvidersPanelProps) {
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                       disabled={balanceMutation.isPending}
                       onClick={() => balanceMutation.mutate(provider.id)}
                     >
