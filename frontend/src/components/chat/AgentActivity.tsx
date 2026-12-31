@@ -38,7 +38,10 @@ export function AgentActivity({
   return (
     <div
       role="status"
-      className={cn('bg-facet-base relative overflow-hidden border-l-[3px] px-3 py-2.5', className)}
+      className={cn(
+        'bg-facet-base relative shrink-0 overflow-hidden border-l-[3px] px-3 py-2.5',
+        className,
+      )}
       style={{ borderLeftColor: tone }}
     >
       <div className="flex items-center gap-3">

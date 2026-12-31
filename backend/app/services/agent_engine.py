@@ -519,6 +519,10 @@ TASK_CONTRACTS: dict[str, str] = {
         "`template` is a full template "
         "object using exercise_ids from the `exercise_catalogue` input "
         "when present, otherwise only ids already in the input templates. "
+        "Each template exercise is planned-shape "
+        '{"exercise_id": string, "mode": "reps" | "time", "sets": int, '
+        '"reps": int | null, "duration_sec": int | null, '
+        '"weight_kg": number | null} — never the per-set log shape. '
         "update_template uses `template_id` + `fields` (only changed "
         "fields, template-update shaped); delete_template uses "
         "`template_id`; update_log uses `log_id` plus any of "

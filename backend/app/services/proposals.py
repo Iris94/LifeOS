@@ -137,8 +137,10 @@ async def revise_proposal(
         raise ProposalStateError(f"Proposal is {proposal.status}, cannot be revised")
 
     if proposal.kind == "workout_create":
+        payload = workouts_service.normalize_template_payload(payload)
         revised = TemplateCreate.model_validate(payload).model_dump(mode="json")
     elif proposal.kind == "workout_update":
+        payload = workouts_service.normalize_template_payload(payload)
         revised = TemplateUpdate.model_validate(payload).model_dump(mode="json")
     elif proposal.kind in ("question", projects_service.QUESTION_KIND, hunt_service.QUESTION_KIND):
         question = str(payload.get("question") or "").strip()

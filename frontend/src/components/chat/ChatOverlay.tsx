@@ -160,7 +160,7 @@ function ChatActionCard({ action }: { action: ChatAction }) {
         ? 'DONE — AUTO-APPLIED'
         : action.status.toUpperCase()
   return (
-    <div className="rounded-chat laptop:max-w-[75%] border-edge bg-surface-card text-text shadow-highlight max-w-[88%] self-start border px-4 py-3 text-sm">
+    <div className="rounded-chat laptop:max-w-[75%] border-edge bg-surface-card text-text shadow-highlight max-w-[88%] shrink-0 self-start border px-4 py-3 text-sm">
       <span className="text-gold-text block text-[11px] font-semibold">{heading}</span>
       <p className="mt-1 font-medium">{action.title}</p>
       {items.length > 0 && (
@@ -301,6 +301,11 @@ export function ChatOverlay({
         ? 'Neuro is answering'
         : `Waiting for ${phaseName}…`
 
+  // Content can grow without the message count changing (a session
+  // segment is replaced by its stored twin, the pending card grows with
+  // its summary, action cards append) — track those signals too, or the
+  // newest bubble ends up clipped at the viewport's bottom edge.
+  const lastMessage = displayed.at(-1)
   useEffect(() => {
     // Scroll after layout settles (history fetch + fonts can still grow
     // the thread after the first paint), so opening a long earlier
@@ -316,7 +321,17 @@ export function ChatOverlay({
       window.cancelAnimationFrame(outer)
       window.cancelAnimationFrame(inner)
     }
-  }, [displayed.length, pending, open, mounted, chatPhase?.label, chatPhase?.summary])
+  }, [
+    displayed.length,
+    lastMessage?.id,
+    lastMessage?.text.length,
+    pendingActions.length,
+    pending,
+    open,
+    mounted,
+    chatPhase?.label,
+    chatPhase?.summary,
+  ])
 
   if (!mounted) return null
 
@@ -559,7 +574,7 @@ export function ChatOverlay({
             aria-live="polite"
           >
             {clarifying && (
-              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat self-stretch border px-4 py-3 text-sm">
+              <div className="border-edge bg-surface-card text-text shadow-highlight rounded-chat shrink-0 self-stretch border px-4 py-3 text-sm">
                 <span className="text-gold-text block text-[11px] font-semibold">
                   {clarifyAgentName} asks
                 </span>

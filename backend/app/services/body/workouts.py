@@ -14,6 +14,58 @@ from app.services.body.errors import BodyNotFoundError, BodyValidationError
 from app.services.body.exercises import get_exercise
 
 
+def normalize_template_payload(
+    payload: dict, default_environment: str = "gym"
+) -> dict:
+    """Collapse a model-emitted template payload into the planned shape
+    ``TemplateCreate`` expects. Models routinely copy the *log* shape
+    (per-set entries, sometimes no environment/mode) into templates;
+    without this the whole extract turn fails validation and falls
+    back to a summary that claims a save which never happened.
+    Per-set variance collapses to the first set's numbers (the planned
+    shape carries one reps/duration per exercise); the user can refine
+    via proposal Modify. The exercise ``name`` is dropped — the server
+    writes it from the catalogue at apply time."""
+    if not isinstance(payload, dict):
+        return payload
+    normalized = dict(payload)
+    if not normalized.get("environment"):
+        normalized["environment"] = default_environment
+    exercises: list[dict] = []
+    for entry in normalized.get("exercises") or []:
+        if not isinstance(entry, dict):
+            continue
+        exercise = {k: v for k, v in entry.items() if k != "name"}
+        sets = exercise.get("sets")
+        if isinstance(sets, list):
+            entries = [s for s in sets if isinstance(s, dict)]
+            reps_values = [s["reps"] for s in entries if s.get("reps") is not None]
+            duration_values = [
+                s["duration_sec"] for s in entries if s.get("duration_sec") is not None
+            ]
+            weight_values = [
+                s["weight_kg"] for s in entries if s.get("weight_kg") is not None
+            ]
+            exercise["sets"] = len(entries) or None
+            if duration_values and not reps_values:
+                exercise["mode"] = "time"
+                exercise["duration_sec"] = duration_values[0]
+                exercise["reps"] = None
+            else:
+                exercise["mode"] = "reps"
+                exercise["reps"] = reps_values[0] if reps_values else None
+                exercise["duration_sec"] = None
+            if weight_values:
+                exercise["weight_kg"] = weight_values[0]
+        if not exercise.get("mode"):
+            exercise["mode"] = (
+                "time" if exercise.get("duration_sec") is not None else "reps"
+            )
+        exercises.append(exercise)
+    normalized["exercises"] = exercises
+    return normalized
+
+
 def _planned_exercises(payload: TemplateCreate | TemplateUpdate) -> list[dict]:
     """Validates the planned exercises against the catalogue and normalizes
     them into the stored JSON shape (the server writes the exercise name,

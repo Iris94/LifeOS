@@ -363,6 +363,71 @@ def test_direct_kinetix_create_becomes_pending_proposal(
     assert fake_session.store[WorkoutTemplate] == []
 
 
+class LogShapeEngine(BodyCreateEngine):
+    """The exact shape production models emit: per-set log entries in
+    the template, no environment — this used to fail validation and
+    silently fall back to a summary claiming a save."""
+
+    async def run_agent(self, slug, input_data, triggered_by, **kwargs):
+        import json
+        from uuid import uuid4
+
+        result = json.dumps(
+            {
+                "reply": "Proposed — waiting on your Overview, not saved yet.",
+                "requires_confirmation": True,
+                "actions": [
+                    {
+                        "action": "create_template",
+                        "template": {
+                            "name": "Upper body",
+                            "exercises": [
+                                {
+                                    "exercise_id": _BENCH_ID,
+                                    "name": "Barbell Bench Press - Medium Grip",
+                                    "sets": [
+                                        {"reps": 8, "duration_sec": None, "weight_kg": None},
+                                        {"reps": 8, "duration_sec": None, "weight_kg": None},
+                                        {"reps": 10, "duration_sec": None, "weight_kg": None},
+                                    ],
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        )
+        return SimpleNamespace(
+            id=uuid4(), status="done", output_data={"result": result}
+        )
+
+
+def test_log_shaped_template_is_normalized_into_proposal(
+    client, fake_session, monkeypatch
+):
+    from app.models.agent_proposal import AgentProposal
+    from app.models.workout_template import WorkoutTemplate
+
+    monkeypatch.setattr(chat_module, "AgentEngine", LogShapeEngine)
+    _noop_compress(monkeypatch)
+
+    response = client.post(
+        "/api/chat",
+        json={"message": "kreiraj trening za gornji dio tijela", "agent": "kinetix"},
+    )
+
+    assert response.status_code == 200, response.text
+    proposals = fake_session.store[AgentProposal]
+    assert len(proposals) == 1
+    exercise = proposals[0].payload["exercises"][0]
+    assert exercise["exercise_id"] == _BENCH_ID
+    assert exercise["mode"] == "reps"
+    assert exercise["sets"] == 3
+    assert exercise["reps"] == 8
+    assert proposals[0].payload["environment"] == "gym"
+    assert fake_session.store[WorkoutTemplate] == []
+
+
 def test_short_followup_inherits_domain_and_proposes_workout(
     client, fake_session, monkeypatch
 ):

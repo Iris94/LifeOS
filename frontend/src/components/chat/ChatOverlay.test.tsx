@@ -41,6 +41,18 @@ describe('ChatOverlay', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps thread bubbles unshrinkable so tall messages never clip in the scroll column', () => {
+    useUiStore.setState({
+      chatMessages: [{ id: '1', role: 'agent', text: 'Dugačak odgovor agenta.', at: 1 }],
+    })
+    const { container } = render(<ChatOverlay open onClose={vi.fn()} />)
+
+    // Regression: bubbles are flex items in the overflow-y-auto column;
+    // without shrink-0 a tall bubble is squeezed to the remaining
+    // viewport height and its bottom clips (seen live mid-stream).
+    expect(container.querySelector('#chat-message-1')?.className).toContain('shrink-0')
+  })
+
   it('shows thinking after the user message without repeating the previous reply', () => {
     useUiStore.setState({
       chatMessages: [

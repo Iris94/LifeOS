@@ -925,7 +925,11 @@ async def _body_extract_turn(
 ) -> tuple[BodyExtractOut, object, int, list[dict]]:
     """One body_extract turn (food entry / workout log / new template),
     applied through orchestrator apply_items like every other domain."""
-    from app.services.body.workouts import list_logs, list_templates
+    from app.services.body.workouts import (
+        list_logs,
+        list_templates,
+        normalize_template_payload,
+    )
 
     input_data, slim, _doc_version = await _domain_input(session, agent, message)
     if recent_override is not None:
@@ -992,9 +996,20 @@ async def _body_extract_turn(
         persist_input=slim,
     )
     try:
-        out = BodyExtractOut.model_validate(
-            json.loads((run.output_data or {}).get("result") or "")
-        )
+        raw_out = json.loads((run.output_data or {}).get("result") or "")
+        if isinstance(raw_out, dict):
+            # Models copy the per-set log shape into templates (and omit
+            # environment); collapse to the planned shape Python expects
+            # instead of failing the whole turn to a summary fallback.
+            default_environment = (
+                recent_log_rows[0].environment if recent_log_rows else "gym"
+            )
+            for action in raw_out.get("actions") or []:
+                if isinstance(action, dict) and isinstance(action.get("template"), dict):
+                    action["template"] = normalize_template_payload(
+                        action["template"], default_environment=default_environment
+                    )
+        out = BodyExtractOut.model_validate(raw_out)
     except (ValueError, ValidationError) as exc:
         raise ValueError(f"Agent returned an invalid reply: {exc}") from exc
     today = local_today().isoformat()
@@ -1136,7 +1151,21 @@ async def _body_extract_turn(
             raise ValueError(f"Unknown body action '{action.action}'")
         # Known action with invalid parameters (unknown template or
         # exercise ids): dropped here so apply never burns a second
-        # LLM call on the summary fallback; the reply already says so.
+        # LLM call on the summary fallback.
+    created_templates = sum(1 for a in out.actions if a.action == "create_template")
+    proposed_templates = sum(1 for i in items if i.get("kind") == "create_template")
+    if created_templates > proposed_templates:
+        # Never let the reply claim a proposal that does not exist.
+        logger.warning(
+            "Body extract dropped %d create_template action(s) with "
+            "unrecognised exercise ids; telling the user",
+            created_templates - proposed_templates,
+        )
+        out.reply = (
+            out.reply.rstrip()
+            + "\n\nNote: I could not propose that template because some "
+            "exercises were not recognised — please ask me to retry."
+        )
     applied = 0
     if apply and items:
         applied, _ids = await orchestrator_actions.apply_items(session, items)
@@ -1979,6 +2008,7 @@ async def _delegate_one(
                 [], model_requires=False, summary=f"Not done: {exc}.", run=run,
                 task="hunt_extract",
             )
+    extract_failed = False
     if domain in ("finances", "body") and not _looks_like_question(payload.message):
         # Extract-first delegation with summary fallback: a weak model
         # that answers prose instead of action JSON still contributes
@@ -2013,6 +2043,7 @@ async def _delegate_one(
                 "Extract delegation to %s failed (%s); falling back to summary",
                 domain, exc,
             )
+            extract_failed = True
     doc = await documents.get_document(session, domain) if domain else None
     input_data: dict = {
         "message": payload.message,
@@ -2032,6 +2063,14 @@ async def _delegate_one(
     inbox_facts = await inbox_service.unread(session, domain)
     if inbox_facts:
         input_data["inbox_facts"] = inbox_facts
+    if extract_failed:
+        # The summary must not invent the save the extract failed to do.
+        input_data["extraction_note"] = (
+            "A structured extraction attempt for this turn just failed, "
+            "so nothing was saved, logged or proposed by it. Do not say "
+            "anything was created, saved, proposed or booked; tell the "
+            "user the write did not go through and to retry."
+        )
     slim = {
         "message": payload.message,
         "agent": agent.slug,
@@ -2040,6 +2079,8 @@ async def _delegate_one(
         "domain_doc_version": doc.version if doc else None,
         "recent_messages": len(input_data["recent_messages"]),
     }
+    if extract_failed:
+        slim["extraction_failed"] = True
     run = await engine.run_agent(
         agent.slug,
         input_data,

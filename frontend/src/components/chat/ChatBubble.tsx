@@ -23,7 +23,10 @@ export function ChatBubble({
     <div
       id={id}
       className={cn(
-        'px-4 py-3 text-sm leading-relaxed whitespace-pre-line',
+        // shrink-0: this bubble is a flex item in the thread's scroll
+        // column; without it a tall bubble gets squeezed to the
+        // remaining viewport height and its text clips at the bottom.
+        'shrink-0 px-4 py-3 text-sm leading-relaxed whitespace-pre-line',
         speaker
           ? 'bg-bubble text-text rounded-r-chat self-start border-l-[3px]'
           : 'bg-bubble-user text-on-bubble-user rounded-chat self-end',
